@@ -219,6 +219,10 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
         public const string TikTokPrivacy = "tiktok_privacy";
         public const string YouTubePrivacy = "youtube_privacy";
         public const string VideoOAuthState = "video_oauth_state";
+        /// <summary>Model AI do obrazów w galerii marki (OpenRouter, model z wyjściem „image”).</summary>
+        public const string BrandImageModel = "brand_image_model";
+        /// <summary>Rozdzielczość obrazów AI: 1K | 2K | 4K (modele, które jej nie obsługują, dają swoją domyślną).</summary>
+        public const string BrandImageSize = "brand_image_size";
         // Studio reklam (Panel → Studio reklam)
         public const string StudioKnowledge = "studio_knowledge";
         public const string StudioKnowledgeRequested = "studio_knowledge_requested";
@@ -382,6 +386,8 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
     private static readonly Dictionary<string, string> Defaults = new()
     {
         [Keys.MainDomain] = "hantly.pl",
+        [Keys.BrandImageModel] = "google/gemini-3-pro-image-preview",
+        [Keys.BrandImageSize] = "4K",
         [Keys.NpmAutoRegister] = "true",
         [Keys.BackupDir] = "/opt/ptscheduler/backups",
         [Keys.BackupSchedule] = "daily",

@@ -86,6 +86,10 @@ public static class MascotArt
     public static string Svg(string mood) =>
         $"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">{Body}{Face(mood)}{Extras(mood)}</svg>""";
 
+    /// <summary>Wnętrze SVG (bez znacznika &lt;svg&gt;) w układzie 120×120 — do składania z dodatkami (czapka, szalik…).
+    /// <paramref name="extras"/> = false: bez ozdobników nastroju (np. gdy na głowie jest czapka).</summary>
+    public static string Parts(string mood, bool extras = true) => Body + Face(mood) + (extras ? Extras(mood) : "");
+
     public static string DataUri(string mood) =>
         "data:image/svg+xml;base64," + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(Svg(mood)));
 

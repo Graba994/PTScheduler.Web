@@ -81,7 +81,7 @@ public class LibraryService(
 
         if (source is null or "upload")
             foreach (var m in meta.Where(m => m.Source == "upload"))
-                list.Add(new Entry("upload", m.Ref, "image", m.Title, ParseTags(m.Tags), $"/api/panel/library/{m.Id}.jpg", m.Width, m.Height, null, m.CreatedAt, m.Uses, m.Id,
+                list.Add(new Entry("upload", m.Ref, "image", m.Title, ParseTags(m.Tags), $"/api/panel/library/{m.Id}.jpg?w=400", m.Width, m.Height, null, m.CreatedAt, m.Uses, m.Id,
                     $"/api/panel/library/{m.Id}.jpg?download=true"));
 
         if (source is null or "post")
