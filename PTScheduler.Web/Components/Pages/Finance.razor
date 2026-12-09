@@ -19,6 +19,8 @@
 @inject AuthenticationStateProvider AuthState
 @inject EntitlementService Entitlements
 @inject ILoggerFactory LoggerFactory
+@inject IAppClock Clock
+@inject NavigationManager Nav
 @attribute [Authorize(Roles = $"{Roles.Admin},{Roles.Trainer},{Roles.Subordinate}")]
 
 @* Znacznik: w finansach tło kafelków z monetami zamiast hantli (app.css). *@
@@ -75,12 +77,10 @@ else
                     <i class="bi bi-eye-slash me-1"></i>Ukryte
                 </a>
             }
-            <div class="btn-group btn-group-sm">
-                <button type="button" class="btn @(_months == 6 ? "btn-primary" : "btn-outline-secondary")" @onclick="() => ChangeRange(6)">6M</button>
-                <button type="button" class="btn @(_months == 12 ? "btn-primary" : "btn-outline-secondary")" @onclick="() => ChangeRange(12)">12M</button>
-                <button type="button" class="btn @(_months == 24 ? "btn-primary" : "btn-outline-secondary")" @onclick="() => ChangeRange(24)">2 lata</button>
-            </div>
         </div>
+    </div>
+    <div class="mb-3">
+        <FinancePeriodPicker Value="_period" ValueChanged="ChangePeriodAsync" Today="StudioClock.Today" YearTotals="YearTotalsAsync" />
     </div>
 
     <div class="row g-3 mb-3">
@@ -484,7 +484,7 @@ else
         <div class="col-12 col-lg-8">
             <div class="card h-100">
                 <div class="card-header py-2 fw-semibold" style="font-size:.875rem">
-                    <i class="bi bi-bar-chart-fill me-2" style="color:var(--c-primary)"></i>Przychody miesięcznie (zł)
+                    <i class="bi bi-bar-chart-fill me-2" style="color:var(--c-primary)"></i>@(_period.IsSingleMonth ? "Przychody dziennie" : "Przychody miesięcznie") (zł) · @_period.Label
                 </div>
                 <div class="card-body" style="height:220px;position:relative">
                     <canvas id="finance-bar"></canvas>
@@ -853,7 +853,11 @@ else
 
 @code {
     private bool _loaded;
-    private int _months = 6;
+    [SupplyParameterFromQuery(Name = "okres")] public string? PeriodQuery { get; set; }
+    private FinancePeriod _period = FinancePeriod.LastMonths(6, StudioClock.Today);
+    /// <summary>Liczba miesięcy okresu — ZUS, zdrowotne i koszty stałe liczą się za tyle miesięcy.</summary>
+    private int _months => _period.Months;
+    private readonly Dictionary<int, decimal[]> _yearTotals = [];
     private string? _trainerUserId;
     private string _userRole = "";
     private bool _canViewHidden;
@@ -894,6 +898,7 @@ else
             : "";
         _canViewHidden = await PermissionService.HasPermissionAsync(_userRole, Permissions.ViewHiddenFinance);
         _taxConfig = await FinanceService.GetTaxConfigAsync("standard");
+        if (FinancePeriod.FromQuery(PeriodQuery, StudioClock.Today) is { } fromUrl) _period = fromUrl;
         await LoadDataAsync();
     }
 
@@ -906,29 +911,51 @@ else
         }
     }
 
-    private async Task ChangeRange(int months)
+    private async Task ChangePeriodAsync(FinancePeriod period)
     {
-        _months = months;
-        _loaded = false;
-        StateHasChanged();
+        _period = period;
+        // Okres w adresie (?okres=2026-11) — odświeżenie strony albo link dla księgowej pokazują to samo.
+        Nav.NavigateTo(Nav.GetUriWithQueryParameter("okres", period.ToQuery()), replace: true);
         await LoadDataAsync();
     }
 
+    private DateTime FromUtc => Clock.ToUtc(_period.From);
+    private DateTime ToUtc => Clock.ToUtc(_period.To);
+
     private async Task LoadDataAsync()
     {
-        var from = DateTime.UtcNow.AddMonths(-_months);
+        var (from, to) = (FromUtc, ToUtc);
         var all = await PackageService.GetAllPackagesAsync(_trainerUserId);
         _allPackages = all.Where(p => !p.IsHidden).ToList();
-        _packages = _allPackages.Where(p => p.PurchasedAt >= from).ToList();
+        _packages = _allPackages.Where(p => p.PurchasedAt >= from && p.PurchasedAt < to).ToList();
         _unpaid = _packages.Where(p => !p.IsPaid && p.Status != PackageStatus.Cancelled).ToList();
-        _onlineOrders = await PaymentService.GetPaidOrdersAsync(from);
-        _offPkg = await FinanceService.GetOffPackagePaymentsAsync(from, _trainerUserId, hidden: false);
+        await ReloadOrdersAsync();
+        _offPkg = (await FinanceService.GetOffPackagePaymentsAsync(from, _trainerUserId, hidden: false)).Where(x => x.PaidAt < to).ToList();
+        _yearTotals.Clear();
         _loaded = true;
         _chartNeedsRender = true;
     }
 
     private async Task ReloadOrdersAsync() =>
-        _onlineOrders = await PaymentService.GetPaidOrdersAsync(DateTime.UtcNow.AddMonths(-_months));
+        _onlineOrders = (await PaymentService.GetPaidOrdersAsync(FromUtc)).Where(o => o.PaidAt is not DateTime paid || paid < ToUtc).ToList();
+
+    /// <summary>Przychód w miesiącach roku (pakiety opłacone + płatności online + treningi poza pakietem) — do kalendarza okresów.</summary>
+    private async Task<decimal[]> YearTotalsAsync(int year)
+    {
+        if (_yearTotals.TryGetValue(year, out var cached)) return cached;
+        var year0 = FinancePeriod.Year(year);
+        var (from, to) = (Clock.ToUtc(year0.From), Clock.ToUtc(year0.To));
+        var totals = new decimal[12];
+        void Add(DateTime utc, decimal amount)
+        {
+            if (utc < from || utc >= to) return;
+            totals[Clock.ToWallClock(utc).Month - 1] += amount;
+        }
+        foreach (var p in _allPackages.Where(p => p.IsPaid)) Add(p.PurchasedAt, p.TotalPrice);
+        foreach (var o in await PaymentService.GetPaidOrdersAsync(from)) if (o.PaidAt is DateTime paid) Add(paid, o.Amount);
+        foreach (var x in await FinanceService.GetOffPackagePaymentsAsync(from, _trainerUserId, hidden: false)) Add(x.PaidAt, x.Amount);
+        return _yearTotals[year] = totals;
+    }
 
     // Edycja ręcznej płatności (pakiet albo trening poza pakietem).
     private sealed record PayEdit(string Title, string Subtitle, int? PackageId, int? SessionId, int Sessions, bool IsPaid, string? Via, DateTime? PaidAt, decimal Total);
@@ -1085,28 +1112,28 @@ else
 
     private async Task RenderChartsAsync()
     {
-        var monthSlots = Enumerable.Range(0, _months)
-            .Select(i => StudioClock.Now.AddMonths(-(_months - 1 - i)))
-            .Select(d => (Label: d.ToString("MM.yy"), Year: d.Year, Month: d.Month))
-            .ToList();
+        // Jeden miesiąc — słupek na każdy dzień; dłuższy okres — słupek na miesiąc.
+        var daily = _period.IsSingleMonth;
+        var slots = daily
+            ? Enumerable.Range(0, DateTime.DaysInMonth(_period.From.Year, _period.From.Month)).Select(d => _period.From.AddDays(d)).ToList()
+            : _period.MonthStarts().ToList();
+        int Slot(DateTime utc)
+        {
+            var w = Clock.ToWallClock(utc);
+            if (!_period.Contains(w)) return -1;
+            return daily ? w.Day - 1 : (w.Year - _period.From.Year) * 12 + w.Month - _period.From.Month;
+        }
+        var barLabels = slots.Select(d => daily ? d.Day.ToString() : FinancePeriod.BarLabel(d)).ToArray();
+        var barRevenue = new double[slots.Count];
+        foreach (var p in _packages.Where(p => p.IsPaid))
+            if (Slot(p.PurchasedAt) is var i and >= 0) barRevenue[i] += (double)p.TotalPrice;
+        foreach (var x in _offPkg)
+            if (Slot(x.PaidAt) is var i and >= 0) barRevenue[i] += (double)x.Amount;
+        var barOnline = new double[slots.Count];
+        foreach (var o in _onlineOrders)
+            if (o.PaidAt is DateTime paid && Slot(paid) is var i and >= 0) barOnline[i] += (double)o.Amount;
 
-        var barLabels = monthSlots.Select(m => m.Label).ToArray();
-        var barRevenue = monthSlots
-            .Select(m => (double)_packages
-                .Where(p => p.IsPaid
-                    && p.PurchasedAt.ToLocalTime().Year == m.Year
-                    && p.PurchasedAt.ToLocalTime().Month == m.Month)
-                .Sum(p => p.TotalPrice))
-            .ToArray();
-        var barOnline = monthSlots
-            .Select(m => (double)_onlineOrders
-                .Where(o => o.PaidAt.HasValue
-                    && o.PaidAt.Value.ToLocalTime().Year == m.Year
-                    && o.PaidAt.Value.ToLocalTime().Month == m.Month)
-                .Sum(o => o.Amount))
-            .ToArray();
-
-        var datasets = new List<object> { new { label = "Pakiety (zł)", data = barRevenue } };
+        var datasets = new List<object> { new { label = "Pakiety i treningi (zł)", data = barRevenue } };
         if (barOnline.Any(v => v > 0))
             datasets.Add(new { label = "Online (zł)", data = barOnline });
 
