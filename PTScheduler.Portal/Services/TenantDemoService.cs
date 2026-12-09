@@ -10,7 +10,7 @@ namespace PTScheduler.Portal.Services;
 /// Dane demo w instancji trenera — tylko dla kont oznaczonych jako testowe. Portal woła aplikację trenera
 /// (POST /internal/demo/…) z sekretem instancji; sama aplikacja nie ma przycisku, więc trener nie załaduje demo sam.
 /// </summary>
-public class TenantDemoService(IDbContextFactory<PortalDbContext> dbFactory, IConfiguration config, ILogger<TenantDemoService> logger)
+public class TenantDemoService(IDbContextFactory<PortalDbContext> dbFactory, SiteSettingsService settings, IConfiguration config, ILogger<TenantDemoService> logger)
 {
     // Pełny scenariusz to kilkadziesiąt tysięcy wierszy — dajemy czas.
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(10) };
@@ -67,12 +67,50 @@ public class TenantDemoService(IDbContextFactory<PortalDbContext> dbFactory, ICo
         return await PostAsync(tenant, "/internal/demo/clear", "demo_cleared");
     }
 
-    private async Task<Outcome> PostAsync(Tenant tenant, string path, string eventType)
+    /// <summary>
+    /// Wygląd pokazowy (nazwa „· demo”, logo, ikona, kolory, tło logowania, strona główna) — tylko konto testowe.
+    /// Wybór zapamiętujemy, żeby nocny reset publicznego demo przywracał ten sam wygląd.
+    /// </summary>
+    public async Task<Outcome> ShowcaseAsync(int tenantId, string presetKey, string? name)
+    {
+        var tenant = await TenantAsync(tenantId);
+        if (tenant is null) return Fail("Nie znaleziono trenera.");
+        if (!tenant.IsTestAccount) return Fail("Wygląd pokazowy można ustawić tylko na koncie testowym.");
+        var preset = DemoShowcase.Find(presetKey);
+        await settings.SetAsync(SiteSettingsService.Keys.DemoShowcasePreset, preset.Key);
+        await settings.SetAsync(SiteSettingsService.Keys.DemoShowcaseName, string.IsNullOrWhiteSpace(name) || name.Trim() == preset.Name ? "" : name.Trim());
+        var body = DemoShowcase.ToJson(DemoShowcase.Build(preset, name, "kontakt@" + DemoShowcaseDomain));
+        return await PostAsync(tenant, "/internal/demo/showcase", $"demo_showcase:{preset.Key}", body);
+    }
+
+    /// <summary>Adres kontaktowy na stronie pokazowej — w nieistniejącej domenie (jak klienci demo), żeby nikt nie pisał do prawdziwej osoby.</summary>
+    public const string DemoShowcaseDomain = "demo.invalid";
+
+    /// <summary>Zapamiętany wygląd pokazowy (do nocnego resetu); null — nie ustawiano.</summary>
+    public async Task<(string Preset, string? Name)?> SavedShowcaseAsync()
+    {
+        var s = await settings.GetAllAsync(SiteSettingsService.Keys.DemoShowcasePreset, SiteSettingsService.Keys.DemoShowcaseName);
+        var key = s[SiteSettingsService.Keys.DemoShowcasePreset];
+        return string.IsNullOrWhiteSpace(key) ? null : (key, string.IsNullOrWhiteSpace(s[SiteSettingsService.Keys.DemoShowcaseName]) ? null : s[SiteSettingsService.Keys.DemoShowcaseName]);
+    }
+
+    /// <summary>Ustawienia fabryczne konta testowego: wygląd pokazowy, a potem świeże dane demo z wybranego scenariusza.</summary>
+    public async Task<Outcome> FactoryResetAsync(int tenantId, string presetKey, string? name, string scenario)
+    {
+        var look = await ShowcaseAsync(tenantId, presetKey, name);
+        if (!look.Ok) return look;
+        var data = await LoadAsync(tenantId, scenario);
+        return data with { Ok = data.Ok, Message = look.Message + " " + data.Message };
+    }
+
+    private async Task<Outcome> PostAsync(Tenant tenant, string path, string eventType, string? jsonBody = null)
     {
         try
         {
-            using var resp = await Http.SendAsync(await RequestAsync(tenant, HttpMethod.Post, path));
-            if (resp.StatusCode == System.Net.HttpStatusCode.NotFound) return Fail("Instancja nie obsługuje jeszcze danych demo — zaktualizuj aplikację trenera.");
+            using var req = await RequestAsync(tenant, HttpMethod.Post, path);
+            if (jsonBody is not null) req.Content = new StringContent(jsonBody, System.Text.Encoding.UTF8, "application/json");
+            using var resp = await Http.SendAsync(req);
+            if (resp.StatusCode == System.Net.HttpStatusCode.NotFound) return Fail("Instancja nie obsługuje jeszcze tej funkcji — zaktualizuj aplikację trenera (Trenerzy → „Wdróż najnowszą wersję”).");
             var r = await resp.Content.ReadFromJsonAsync<RemoteOutcome>(Json);
             var outcome = new Outcome(r?.Ok == true, r?.Message ?? "Brak odpowiedzi.", r?.Counts ?? [], r?.Skipped ?? [], r?.Logins ?? []);
             await using var db = await dbFactory.CreateDbContextAsync();
