@@ -1,0 +1,582 @@
+@using PTScheduler.Portal.Services.Social
+@inject BrandKitService Kit
+@inject LibraryService Library
+@inject AiService Ai
+
+@* Galeria marki: logo, Hantelek i tła do pobrania w wysokiej rozdzielczości (z dodatkami na okazje),
+   kreator grafik (AI podpowiada projekt, rysunek jest wektorowy) i obrazy z modelu AI. Logika: BrandKitService, BrandArt. *@
+
+<div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+    <div class="pp-seg" role="group" aria-label="Część galerii">
+        <button type="button" class="@(_part == "pobierz" ? "active" : "")" @onclick='() => _part = "pobierz"'><i class="bi bi-download"></i>Pobierz</button>
+        <button type="button" class="@(_part == "kreator" ? "active" : "")" @onclick="OpenCreatorAsync"><i class="bi bi-palette"></i>Kreator</button>
+        <button type="button" class="@(_part == "ai" ? "active" : "")" @onclick='() => _part = "ai"'><i class="bi bi-stars"></i>Obraz AI</button>
+        <button type="button" class="@(_part == "zapisane" ? "active" : "")" @onclick="OpenSavedAsync"><i class="bi bi-images"></i>Zapisane</button>
+    </div>
+    <span class="small text-muted ms-auto">Wszystko z wektorów — ostre w każdym rozmiarze. Zapisane grafiki są też w Bibliotece.</span>
+</div>
+
+@if (_part == "pobierz")
+{
+    <section class="pp-card">
+        <div class="pp-card-head">
+            <h2 class="pp-card-title">Hantelek</h2>
+            <span class="small text-muted">przezroczyste tło (PNG)</span>
+        </div>
+        <div class="bk-options">
+            <div>
+                <div class="bk-label">Dodatek na okazję</div>
+                <div class="ad-chips">
+                    @foreach (var a in BrandArt.Accessories)
+                    {
+                        var key = a.Key;
+                        <button type="button" class="pp-chip @(_mascotAcc == key ? "pp-tone-accent" : "")" title="@a.Hint" @onclick="() => _mascotAcc = key">@a.Label</button>
+                    }
+                </div>
+            </div>
+            <div>
+                <div class="bk-label">Wielkość</div>
+                <div class="ad-chips">
+                    @foreach (var px in BrandKitService.MascotSizes)
+                    {
+                        var size = px;
+                        <button type="button" class="pp-chip @(_mascotPx == size ? "pp-tone-accent" : "")" @onclick="() => _mascotPx = size">@size px</button>
+                    }
+                </div>
+            </div>
+        </div>
+        <div class="bk-grid">
+            @foreach (var m in MascotArt.Moods)
+            {
+                <figure class="bk-tile" @key="m.Key">
+                    <div class="bk-thumb bk-check"><img src="@($"/api/panel/brand/mascot/{m.Key}.png?acc={_mascotAcc}&px=320")" alt="Hantelek — @m.Label" loading="lazy" /></div>
+                    <figcaption>
+                        <span>@m.Label</span>
+                        <a class="btn btn-outline-primary btn-sm" href="@($"/api/panel/brand/mascot/{m.Key}.png?acc={_mascotAcc}&px={_mascotPx}&download=true")" download><i class="bi bi-download me-1"></i>PNG</a>
+                    </figcaption>
+                </figure>
+            }
+        </div>
+    </section>
+
+    <section class="pp-card">
+        <div class="pp-card-head">
+            <h2 class="pp-card-title">Logo</h2>
+            <span class="small text-muted">PNG z przezroczystym tłem albo oryginał SVG (do druku i grafików)</span>
+        </div>
+        <div class="bk-options">
+            <div>
+                <div class="bk-label">Dodatek na znaku</div>
+                <div class="ad-chips">
+                    @foreach (var a in BrandArt.Accessories.Where(a => BrandArt.LogoAccessories.Contains(a.Key)))
+                    {
+                        var key = a.Key;
+                        <button type="button" class="pp-chip @(_logoAcc == key ? "pp-tone-accent" : "")" @onclick="() => _logoAcc = key">@a.Label</button>
+                    }
+                </div>
+            </div>
+            <div>
+                <div class="bk-label">Szerokość</div>
+                <div class="ad-chips">
+                    @foreach (var px in BrandKitService.LogoWidths)
+                    {
+                        var size = px;
+                        <button type="button" class="pp-chip @(_logoPx == size ? "pp-tone-accent" : "")" @onclick="() => _logoPx = size">@size px</button>
+                    }
+                </div>
+            </div>
+        </div>
+        <div class="bk-grid bk-grid-wide">
+            @foreach (var l in BrandArt.Logos)
+            {
+                var dark = l.Key.EndsWith("-dark");
+                <figure class="bk-tile" @key="l.Key">
+                    <div class="bk-thumb bk-logo @(dark ? "is-dark" : "bk-check")"><img src="@($"/api/panel/brand/logo/{l.Key}.png?acc={_logoAcc}&px=600")" alt="@l.Label" loading="lazy" /></div>
+                    <figcaption>
+                        <span>@l.Label</span>
+                        <span class="d-flex gap-1">
+                            <a class="btn btn-outline-primary btn-sm" href="@($"/api/panel/brand/logo/{l.Key}.png?acc={_logoAcc}&px={_logoPx}&download=true")" download><i class="bi bi-download me-1"></i>PNG</a>
+                            @if (_logoAcc == "none") { <a class="btn btn-outline-secondary btn-sm" href="@($"/brand/{l.Key}.svg")" download>SVG</a> }
+                        </span>
+                    </figcaption>
+                </figure>
+            }
+        </div>
+        @if (_logoAcc != "none") { <p class="small text-muted mb-0 mt-2">Dodatek pojawia się na znaku; sam napis zostaje bez zmian.</p> }
+    </section>
+
+    <section class="pp-card">
+        <div class="pp-card-head">
+            <h2 class="pp-card-title">Tła</h2>
+            <span class="small text-muted">podkład pod własne grafiki, bez tekstu</span>
+        </div>
+        <div class="bk-options">
+            <label class="bk-field">
+                <span class="bk-label">Format</span>
+                <select class="form-select form-select-sm" @bind="_bgFormat">
+                    @foreach (var f in BrandArt.Formats) { <option value="@f.Key">@f.Label</option> }
+                </select>
+            </label>
+            <label class="bk-field">
+                <span class="bk-label">Ozdoby</span>
+                <select class="form-select form-select-sm" @bind="_bgDecor">
+                    @foreach (var d in BrandArt.Decors) { <option value="@d.Key">@d.Label</option> }
+                </select>
+            </label>
+            <label class="bk-field">
+                <span class="bk-label">Rozdzielczość</span>
+                <select class="form-select form-select-sm" @bind="_bgScale">
+                    @foreach (var s in BrandArt.Scales) { <option value="@s">@ScaleLabel(BrandArt.FindFormat(_bgFormat), s)</option> }
+                </select>
+            </label>
+        </div>
+        <div class="bk-grid">
+            @foreach (var p in BrandArt.Palettes)
+            {
+                <figure class="bk-tile" @key="p.Key">
+                    <div class="bk-thumb"><img src="@($"/api/panel/brand/bg/{p.Key}.jpg?format={_bgFormat}&decor={_bgDecor}")" alt="Tło — @p.Label" loading="lazy" /></div>
+                    <figcaption>
+                        <span>@p.Label</span>
+                        <a class="btn btn-outline-primary btn-sm" href="@($"/api/panel/brand/bg/{p.Key}.png?format={_bgFormat}&decor={_bgDecor}&scale={_bgScale}&download=true")" download><i class="bi bi-download me-1"></i>PNG</a>
+                    </figcaption>
+                </figure>
+            }
+        </div>
+    </section>
+
+    <section class="pp-card">
+        <div class="pp-card-head"><h2 class="pp-card-title">Zdjęcie profilowe i tło Facebooka</h2></div>
+        <p class="small text-muted mb-2">Gotowe pliki pod profile marki są w Bibliotece, w źródle „Marka”. Własną wersję (np. świąteczną) zrobisz w kreatorze: format „Zdjęcie w tle Facebooka” albo „Kwadrat” z samym Hantelkiem.</p>
+        <button class="btn btn-outline-secondary btn-sm" @onclick='() => Go.InvokeAsync(("biblioteka", null))'><i class="bi bi-collection me-1"></i>Otwórz Bibliotekę</button>
+    </section>
+}
+else if (_part == "kreator")
+{
+    <div class="bk-creator">
+        <div class="bk-form">
+            <section class="pp-card">
+                <label class="form-label small fw-semibold mb-1" for="bk-brief"><i class="bi bi-stars me-1"></i>Opisz grafikę — AI ułoży projekt</label>
+                <textarea id="bk-brief" class="form-control form-control-sm" rows="2" maxlength="600" @bind="_brief" @bind:event="oninput"
+                          placeholder="np. Promocja świąteczna: plan roczny −20% do 24.12, Hantelek w czapce Mikołaja"></textarea>
+                <div class="d-flex gap-2 align-items-center mt-2">
+                    <button class="btn btn-primary btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(_brief) || _aiOff is not null)" @onclick="SuggestAsync">
+                        @if (_busy) { <span class="spinner-border spinner-border-sm me-1"></span> } else { <i class="bi bi-magic me-1"></i> }Zaprojektuj
+                    </button>
+                    <span class="small text-muted">@(_aiOff ?? "Bez danych klientów — AI widzi tylko ten opis.")</span>
+                </div>
+            </section>
+
+            <section class="pp-card">
+                <div class="bk-form-grid">
+                    <label class="bk-field">
+                        <span class="bk-label">Format</span>
+                        <select class="form-select form-select-sm" @bind="Format" @bind:after="RefreshAsync">
+                            @foreach (var f in BrandArt.Formats) { <option value="@f.Key">@f.Label</option> }
+                        </select>
+                    </label>
+                    <label class="bk-field">
+                        <span class="bk-label">Ozdoby</span>
+                        <select class="form-select form-select-sm" @bind="Decor" @bind:after="RefreshAsync">
+                            @foreach (var d in BrandArt.Decors) { <option value="@d.Key">@d.Label</option> }
+                        </select>
+                    </label>
+                </div>
+                <div class="bk-label mt-2">Motyw</div>
+                <div class="bk-swatches" role="radiogroup" aria-label="Motyw">
+                    @foreach (var p in BrandArt.Palettes)
+                    {
+                        var key = p.Key;
+                        <button type="button" role="radio" aria-checked="@(_d.Palette == key ? "true" : "false")" class="bk-swatch @(_d.Palette == key ? "active" : "")"
+                                style="background: linear-gradient(135deg, @p.From, @p.To); color: @p.Ink" title="@p.Label" @onclick="() => SetAsync(_d with { Palette = key })">
+                            <span>@p.Label</span>
+                        </button>
+                    }
+                </div>
+
+                <div class="bk-form-grid mt-3">
+                    <label class="bk-field bk-span"><span class="bk-label">Etykieta nad nagłówkiem</span>
+                        <input class="form-control form-control-sm" maxlength="40" @bind="Eyebrow" @bind:after="RefreshAsync" placeholder="np. Promocja świąteczna" /></label>
+                    <label class="bk-field bk-span"><span class="bk-label">Nagłówek</span>
+                        <input class="form-control form-control-sm" maxlength="120" @bind="Headline" @bind:after="RefreshAsync" placeholder="pusty = sam Hantelek na tle" /></label>
+                    <label class="bk-field bk-span"><span class="bk-label">Tekst pod nagłówkiem</span>
+                        <textarea class="form-control form-control-sm" rows="2" maxlength="220" @bind="Sub" @bind:after="RefreshAsync"></textarea></label>
+                    <label class="bk-field"><span class="bk-label">Naklejka</span>
+                        <input class="form-control form-control-sm" maxlength="14" @bind="Badge" @bind:after="RefreshAsync" placeholder="−30%, GRATIS, NOWOŚĆ" /></label>
+                    <label class="bk-field"><span class="bk-label">Pod naklejką</span>
+                        <input class="form-control form-control-sm" maxlength="24" @bind="BadgeNote" @bind:after="RefreshAsync" placeholder="do 24.12" /></label>
+                    <label class="bk-field"><span class="bk-label">Przycisk</span>
+                        <input class="form-control form-control-sm" maxlength="32" @bind="Cta" @bind:after="RefreshAsync" placeholder="hantly.pl albo Link w bio" /></label>
+                    <label class="bk-field bk-check-field"><input type="checkbox" class="form-check-input" @bind="ShowLogo" @bind:after="RefreshAsync" /> Logo</label>
+                </div>
+
+                <div class="bk-form-grid mt-3">
+                    <label class="bk-field bk-check-field"><input type="checkbox" class="form-check-input" @bind="ShowMascot" @bind:after="RefreshAsync" /> Hantelek</label>
+                    <label class="bk-field">
+                        <span class="bk-label">Nastrój</span>
+                        <select class="form-select form-select-sm" @bind="Mood" @bind:after="RefreshAsync" disabled="@(!_d.Mascot)">
+                            @foreach (var m in MascotArt.Moods) { <option value="@m.Key">@m.Label</option> }
+                        </select>
+                    </label>
+                    <label class="bk-field">
+                        <span class="bk-label">Dodatek</span>
+                        <select class="form-select form-select-sm" @bind="Accessory" @bind:after="RefreshAsync" disabled="@(!_d.Mascot)">
+                            @foreach (var a in BrandArt.Accessories) { <option value="@a.Key">@a.Label</option> }
+                        </select>
+                    </label>
+                </div>
+
+                <div class="bk-form-grid mt-3">
+                    <label class="bk-field bk-span">
+                        <span class="bk-label">Zdjęcie albo obraz AI w tle</span>
+                        <select class="form-select form-select-sm" @bind="PhotoId" @bind:after="LoadPhotoAsync">
+                            <option value="0">Bez zdjęcia — tło motywu</option>
+                            @foreach (var s in _photos) { <option value="@s.Id">@s.Title (@s.Width×@s.Height)</option> }
+                        </select>
+                    </label>
+                    @if (_photo is not null)
+                    {
+                        <label class="bk-field bk-span">
+                            <span class="bk-label">Przyciemnienie zdjęcia: @_d.Shade%</span>
+                            <input type="range" class="form-range" min="0" max="80" step="5" @bind="Shade" @bind:event="oninput" @bind:after="RefreshAsync" />
+                        </label>
+                    }
+                </div>
+            </section>
+        </div>
+
+        <div class="bk-side">
+            <section class="pp-card bk-preview-card">
+                <div class="bk-preview" style="aspect-ratio: @(Fmt.W) / @(Fmt.H)">
+                    @if (_preview is not null) { <img src="@_preview" alt="Podgląd grafiki" /> }
+                </div>
+                @if (_previewError is not null) { <div class="small text-danger mt-2">@_previewError</div> }
+                <div class="bk-form-grid mt-3">
+                    <label class="bk-field">
+                        <span class="bk-label">Rozdzielczość</span>
+                        <select class="form-select form-select-sm" @bind="_scale">
+                            @foreach (var s in BrandArt.Scales) { <option value="@s">@ScaleLabel(Fmt, s)</option> }
+                        </select>
+                    </label>
+                    <label class="bk-field"><span class="bk-label">Tytuł w Bibliotece</span>
+                        <input class="form-control form-control-sm" maxlength="200" @bind="_title" placeholder="np. Święta 2026 — promocja" /></label>
+                </div>
+                <div class="d-flex flex-wrap gap-2 mt-3">
+                    <button class="btn btn-primary btn-sm" disabled="@_busy" @onclick="SaveDesignAsync">
+                        @if (_busy) { <span class="spinner-border spinner-border-sm me-1"></span> } else { <i class="bi bi-floppy me-1"></i> }Zapisz w wysokiej rozdzielczości
+                    </button>
+                    @if (_savedId is int sid)
+                    {
+                        <a class="btn btn-outline-primary btn-sm" href="@($"/api/panel/library/{sid}.jpg?download=true")" download><i class="bi bi-download me-1"></i>Pobierz</a>
+                        <button class="btn btn-outline-secondary btn-sm" disabled="@_busy" @onclick="() => NewPostAsync(sid)"><i class="bi bi-plus-lg me-1"></i>Nowy post</button>
+                    }
+                </div>
+                <p class="small text-muted mb-0 mt-2">Naklejka i teksty są ostre w każdej rozdzielczości. 2× wystarcza na każdy telefon; 3–4× — do druku.</p>
+            </section>
+        </div>
+    </div>
+}
+else if (_part == "ai")
+{
+    <div class="bk-creator">
+        <div class="bk-form">
+            <section class="pp-card">
+                @if (_aiOff is not null)
+                {
+                    <div class="pp-callout pp-tone-warn small mb-3"><i class="bi bi-exclamation-triangle"></i><div>@_aiOff Włącz AI i dodaj klucz OpenRouter w Ustawieniach → AI.</div></div>
+                }
+                <div class="bk-label">Co wygenerować</div>
+                <div class="ad-modes mb-3">
+                    @foreach (var k in BrandKitService.ImageKinds)
+                    {
+                        var key = k.Key;
+                        <label class="ad-mode @(_kind == key ? "active" : "")">
+                            <input type="radio" name="bk-kind" class="form-check-input mt-1" checked="@(_kind == key)" @onchange="() => _kind = key" />
+                            <span><b>@k.Label</b><small>@k.Hint</small></span>
+                        </label>
+                    }
+                </div>
+                <label class="form-label small fw-semibold mb-1" for="bk-prompt">Opis</label>
+                <textarea id="bk-prompt" class="form-control form-control-sm" rows="3" maxlength="800" @bind="_prompt" @bind:event="oninput"
+                          placeholder="@(_kind == "hantelek" ? "np. podnosi sztangę pod choinką, w tle prezenty" : _kind == "tlo" ? "np. przytulna siłownia zimą, ciepłe światło, śnieg za oknem" : "np. kalendarz treningów na telefonie, hantle obok")"></textarea>
+                <div class="bk-form-grid mt-2">
+                    <label class="bk-field">
+                        <span class="bk-label">Format</span>
+                        <select class="form-select form-select-sm" @bind="_aiFormat">
+                            @foreach (var f in BrandArt.Formats) { <option value="@f.Key">@f.Label</option> }
+                        </select>
+                    </label>
+                    @if (_kind == "hantelek")
+                    {
+                        <label class="bk-field">
+                            <span class="bk-label">Wzór: nastrój</span>
+                            <select class="form-select form-select-sm" @bind="_aiMood">
+                                @foreach (var m in MascotArt.Moods) { <option value="@m.Key">@m.Label</option> }
+                            </select>
+                        </label>
+                        <label class="bk-field">
+                            <span class="bk-label">Wzór: dodatek</span>
+                            <select class="form-select form-select-sm" @bind="_aiAcc">
+                                @foreach (var a in BrandArt.Accessories) { <option value="@a.Key">@a.Label</option> }
+                            </select>
+                        </label>
+                    }
+                </div>
+                <div class="d-flex flex-wrap gap-2 align-items-center mt-3">
+                    <button class="btn btn-primary btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(_prompt) || _aiOff is not null)" @onclick="GenerateAsync">
+                        @if (_busy) { <span class="spinner-border spinner-border-sm me-1"></span><span>Generuję — to trwa do 2 minut…</span> }
+                        else { <i class="bi bi-stars me-1"></i><span>Generuj obraz</span> }
+                    </button>
+                    <span class="small text-muted">Płatne z budżetu AI (zwykle kilka–kilkadziesiąt groszy za obraz).</span>
+                </div>
+                <ul class="small text-muted mt-3 mb-0 ps-3">
+                    <li>Napisy dodaj w kreatorze — AI nie dodaje tekstu, bo myli polskie znaki; w kreatorze tekst jest ostry.</li>
+                    <li>Logo zostaje wektorowe (karta „Pobierz”) — AI zniekształca litery.</li>
+                    <li>Nie opisuj prawdziwych osób ani klientów.</li>
+                </ul>
+            </section>
+            <details class="pp-card bk-settings">
+                <summary class="small fw-semibold">Model AI do obrazów</summary>
+                <div class="bk-form-grid mt-2">
+                    <label class="bk-field bk-span"><span class="bk-label">Model (OpenRouter, z wyjściem „image”)</span>
+                        <input class="form-control form-control-sm" @bind="_model" placeholder="google/gemini-3-pro-image-preview" /></label>
+                    <label class="bk-field"><span class="bk-label">Rozdzielczość</span>
+                        <select class="form-select form-select-sm" @bind="_size">
+                            <option value="1K">1K (najtaniej)</option><option value="2K">2K</option><option value="4K">4K (najostrzej)</option>
+                        </select></label>
+                </div>
+                <button class="btn btn-outline-secondary btn-sm mt-2" @onclick="SaveModelAsync">Zapisz</button>
+                <p class="small text-muted mb-0 mt-2">Rozdzielczość 2K/4K obsługują modele, które ją mają (np. Gemini 3 Pro Image); inne zwracają swoją domyślną (ok. 1024 px).</p>
+            </details>
+        </div>
+        <div class="bk-side">
+            <section class="pp-card">
+                @if (_aiResult is int rid)
+                {
+                    <img class="bk-result" src="@($"/api/panel/library/{rid}.jpg?w=900")" alt="Obraz wygenerowany przez AI" />
+                    <div class="d-flex flex-wrap gap-2 mt-3">
+                        <a class="btn btn-outline-primary btn-sm" href="@($"/api/panel/library/{rid}.jpg?download=true")" download><i class="bi bi-download me-1"></i>Pobierz</a>
+                        <button class="btn btn-primary btn-sm" @onclick="() => UseAsBackgroundAsync(rid)"><i class="bi bi-palette me-1"></i>Dodaj napisy w kreatorze</button>
+                        <button class="btn btn-outline-secondary btn-sm" disabled="@_busy" @onclick="() => NewPostAsync(rid)"><i class="bi bi-plus-lg me-1"></i>Nowy post</button>
+                    </div>
+                }
+                else
+                {
+                    <div class="pp-empty"><i class="bi bi-stars"></i><div class="pp-empty-title">Tu pojawi się obraz</div><p>Każdy obraz zapisuje się w Bibliotece z tagiem #ai.</p></div>
+                }
+            </section>
+        </div>
+    </div>
+}
+else
+{
+    @if (_saved is null)
+    {
+        <div class="text-muted small py-4 text-center"><span class="spinner-border spinner-border-sm me-2"></span>Wczytuję…</div>
+    }
+    else if (_saved.Count == 0)
+    {
+        <div class="pp-card"><div class="pp-empty"><i class="bi bi-images"></i><div class="pp-empty-title">Jeszcze nic nie zapisano</div><p>Grafiki z kreatora i obrazy AI pojawią się tutaj (i w Bibliotece).</p></div></div>
+    }
+    else
+    {
+        <div class="lib-grid">
+            @foreach (var s in _saved)
+            {
+                var item = s;
+                <article class="lib-tile" @key="item.Id">
+                    <div class="lib-thumb"><img src="@($"/api/panel/library/{item.Id}.jpg?w=400")" alt="@item.Title" loading="lazy" /></div>
+                    <div class="lib-body">
+                        <div class="lib-title" title="@item.Title">@item.Title</div>
+                        <div class="small text-muted">@item.Width×@item.Height px · @(item.Tags.Contains("ai") ? "AI" : "kreator")</div>
+                        <div class="d-flex gap-1 align-items-center mt-1">
+                            <button class="btn btn-outline-primary btn-sm" disabled="@_busy" @onclick="() => NewPostAsync(item.Id)"><i class="bi bi-plus-lg me-1"></i>Nowy post</button>
+                            <a class="btn btn-link btn-sm p-0 ms-auto" href="@($"/api/panel/library/{item.Id}.jpg?download=true")" download title="Pobierz" aria-label="Pobierz"><i class="bi bi-download"></i></a>
+                            <button class="btn btn-link btn-sm p-0" title="Jako tło w kreatorze" aria-label="Jako tło w kreatorze" @onclick="() => UseAsBackgroundAsync(item.Id)"><i class="bi bi-palette"></i></button>
+                            <button class="btn btn-link btn-sm p-0 text-danger" title="Usuń" aria-label="Usuń" @onclick="() => DeleteAsync(item.Id)"><i class="bi bi-trash3"></i></button>
+                        </div>
+                    </div>
+                </article>
+            }
+        </div>
+    }
+}
+
+@code {
+    [Parameter] public EventCallback<(string, int?)> Go { get; set; }
+    [Parameter] public EventCallback<(bool, string)> Flash { get; set; }
+
+    private string _part = "pobierz";
+    private string? _aiOff;
+    private bool _busy;
+
+    // Pobierz
+    private string _mascotAcc = "none", _logoAcc = "none";
+    private int _mascotPx = 2048, _logoPx = 2048;
+    private string _bgFormat = "post", _bgDecor = "auto";
+    private int _bgScale = 2;
+
+    // Kreator
+    private BrandArt.Design _d = new()
+    {
+        Palette = BrandArt.Palettes.First().Key, Headline = "Mniej papierologii. Więcej treningów.", Sub = "Grafik, karnety i płatności w jednej aplikacji.",
+        Cta = "hantly.pl", Mood = "hello"
+    };
+    private string _brief = "", _title = "";
+    private string? _preview, _previewError;
+    private int _scale = 2;
+    private int? _savedId;
+    private byte[]? _photo;
+    private List<LibraryItem> _photos = [];
+
+    private BrandArt.Format Fmt => BrandArt.FindFormat(_d.Format);
+
+    private string Format { get => _d.Format; set => _d = _d with { Format = value }; }
+    private string Decor { get => _d.Decor; set => _d = _d with { Decor = value }; }
+    private string? Eyebrow { get => _d.Eyebrow; set => _d = _d with { Eyebrow = value }; }
+    private string? Headline { get => _d.Headline; set => _d = _d with { Headline = value }; }
+    private string? Sub { get => _d.Sub; set => _d = _d with { Sub = value }; }
+    private string? Badge { get => _d.Badge; set => _d = _d with { Badge = value }; }
+    private string? BadgeNote { get => _d.BadgeNote; set => _d = _d with { BadgeNote = value }; }
+    private string? Cta { get => _d.Cta; set => _d = _d with { Cta = value }; }
+    private bool ShowLogo { get => _d.Logo; set => _d = _d with { Logo = value }; }
+    private bool ShowMascot { get => _d.Mascot; set => _d = _d with { Mascot = value }; }
+    private string Mood { get => _d.Mood; set => _d = _d with { Mood = value }; }
+    private string Accessory { get => _d.Accessory; set => _d = _d with { Accessory = value }; }
+    private int Shade { get => _d.Shade; set => _d = _d with { Shade = value }; }
+    private int PhotoId { get; set; }
+
+    // Obraz AI
+    private string _kind = "tlo", _prompt = "", _aiFormat = "post", _aiMood = "hello", _aiAcc = "none", _model = "", _size = "4K";
+    private int? _aiResult;
+
+    // Zapisane
+    private List<LibraryItem>? _saved;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _aiOff = await Ai.UnavailableReasonAsync();
+        (_model, _size) = await Kit.ImageSettingsAsync();
+    }
+
+    private static string ScaleLabel(BrandArt.Format f, int s)
+    {
+        var k = BrandArt.SafeScale(f, s);
+        return $"{s}× — {f.W * k}×{f.H * k} px" + (k < s ? " (najwięcej)" : "");
+    }
+
+    private async Task OpenCreatorAsync()
+    {
+        _part = "kreator";
+        await LoadPhotosAsync();
+        if (_preview is null) await RefreshAsync();
+    }
+
+    private async Task OpenSavedAsync()
+    {
+        _part = "zapisane";
+        _saved = null;
+        _saved = await Kit.SavedAsync();
+    }
+
+    private async Task LoadPhotosAsync() => _photos = await Kit.UploadsAsync();
+
+    private async Task SetAsync(BrandArt.Design d)
+    {
+        _d = d;
+        await RefreshAsync();
+    }
+
+    private Task RefreshAsync()
+    {
+        _savedId = null;
+        try
+        {
+            var o = Kit.Preview(_d, _photo);
+            _preview = $"data:{o.ContentType};base64,{Convert.ToBase64String(o.Data)}";
+            _previewError = null;
+        }
+        catch (Exception ex) when (ex is QuestPDF.Drawing.Exceptions.DocumentLayoutException or InvalidOperationException)
+        {
+            _previewError = "Za dużo tekstu na ten format — skróć nagłówek albo opis.";
+        }
+        return Task.CompletedTask;
+    }
+
+    private async Task LoadPhotoAsync()
+    {
+        _photo = PhotoId > 0 ? await Kit.BytesAsync(PhotoId) : null;
+        await RefreshAsync();
+    }
+
+    private async Task SuggestAsync()
+    {
+        _busy = true;
+        var (d, error) = await Kit.SuggestAsync(_brief, _d);
+        _busy = false;
+        if (d is null) { await Flash.InvokeAsync((false, error ?? "Nie udało się.")); return; }
+        _d = d with { Shade = _d.Shade };
+        await RefreshAsync();
+    }
+
+    private async Task SaveDesignAsync()
+    {
+        _busy = true;
+        try
+        {
+            var (ok, message, id) = await Kit.SaveDesignAsync(_d, _scale, _photo, _title);
+            _savedId = id;
+            await Flash.InvokeAsync((ok, message));
+        }
+        catch (Exception ex) when (ex is QuestPDF.Drawing.Exceptions.DocumentLayoutException or InvalidOperationException)
+        {
+            await Flash.InvokeAsync((false, "Za dużo tekstu na ten format — skróć nagłówek albo opis."));
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task GenerateAsync()
+    {
+        _busy = true;
+        StateHasChanged();
+        var (ok, message, id) = await Kit.ImageAsync(_kind, _prompt, _aiFormat, _aiMood, _aiAcc);
+        _busy = false;
+        if (ok) _aiResult = id;
+        await Flash.InvokeAsync((ok, message));
+    }
+
+    private async Task SaveModelAsync()
+    {
+        await Kit.SaveImageSettingsAsync(_model, _size);
+        (_model, _size) = await Kit.ImageSettingsAsync();
+        await Flash.InvokeAsync((true, "Zapisano model do obrazów."));
+    }
+
+    private async Task UseAsBackgroundAsync(int id)
+    {
+        await LoadPhotosAsync();
+        PhotoId = id;
+        _photo = await Kit.BytesAsync(id);
+        var (w, h) = _photo is null ? (0, 0) : InstagramRules.ImageSize(_photo);
+        // Format grafiki dopasowany do proporcji obrazu (AI generuje w wybranym formacie).
+        var match = BrandArt.Formats.MinBy(f => Math.Abs((double)f.W / f.H - (h > 0 ? (double)w / h : 0.8)));
+        _d = _d with { Format = match?.Key ?? _d.Format, Shade = _d.Shade == 0 ? 45 : _d.Shade };
+        _part = "kreator";
+        await RefreshAsync();
+    }
+
+    private async Task NewPostAsync(int id)
+    {
+        _busy = true;
+        var r = await Kit.RefAsync(id);
+        var (ok, message, postId) = r is null ? (false, "Nie znaleziono pliku.", null) : await Library.UseAsync("upload", r.Value.Ref, null, r.Value.Title);
+        _busy = false;
+        await Flash.InvokeAsync((ok, message));
+        if (ok && postId is int pid) await Go.InvokeAsync(("plan", pid));
+    }
+
+    private async Task DeleteAsync(int id)
+    {
+        await Library.DeleteUploadAsync(id);
+        _saved = await Kit.SavedAsync();
+    }
+}

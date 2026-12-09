@@ -123,6 +123,7 @@ builder.Services.AddScoped<PTScheduler.Portal.Services.Social.MessagesClient>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.DmService>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.FilmPublisher>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.LibraryService>();
+builder.Services.AddScoped<PTScheduler.Portal.Services.Social.BrandKitService>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.AdsClient>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.AdsService>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.WatchClient>();
@@ -765,15 +766,54 @@ app.MapGet("/media/film/{id:int}/{signature}.mp4", async (int id, string signatu
     await films.FileAsync(id, signature) is { } path ? Results.File(path, "video/mp4", enableRangeProcessing: true) : Results.NotFound());
 
 // Biblioteka treści: własne pliki (podgląd w panelu).
-app.MapGet("/api/panel/library/{id:int}.jpg", async (int id, bool? download, PTScheduler.Portal.Services.Social.LibraryService library) =>
-    await library.UploadBytesAsync(id) is { } data
-        ? Results.File(data, PTScheduler.Portal.Services.Social.LibraryService.ContentType(data),
-            download == true ? $"hantly-{id}.{PTScheduler.Portal.Services.Social.LibraryService.ContentType(data).Split('/')[1]}" : null)
-        : Results.NotFound()).RequireAuthorization(p => p.RequireRole("Admin"));
+// w — miniatura (najdłuższy bok w px) do siatek w panelu; bez w — oryginał.
+app.MapGet("/api/panel/library/{id:int}.jpg", async (int id, bool? download, int? w, HttpContext ctx, PTScheduler.Portal.Services.Social.LibraryService library) =>
+{
+    if (await library.UploadBytesAsync(id) is not { } data) return Results.NotFound();
+    if (w is int max && download != true)
+    {
+        ctx.Response.Headers.CacheControl = "private, max-age=86400";
+        var thumb = PTScheduler.Portal.Services.BrandArt.Thumbnail(data, Math.Clamp(max, 64, 1600));
+        return Results.File(thumb, PTScheduler.Portal.Services.Social.LibraryService.ContentType(thumb));
+    }
+    var type = PTScheduler.Portal.Services.Social.LibraryService.ContentType(data);
+    return Results.File(data, type, download == true ? $"hantly-{id}.{(type == "image/jpeg" ? "jpg" : type.Split('/')[1])}" : null);
+}).RequireAuthorization(p => p.RequireRole("Admin"));
 app.MapGet("/api/panel/library/screen/{file}", async (string file, PTScheduler.Portal.Services.Social.LibraryService library) =>
     await library.ScreenFileAsync(file) is { } s
         ? Results.File(s.Data, PTScheduler.Portal.Services.Social.LibraryService.ContentType(s.Data), s.Name)
         : Results.NotFound()).RequireAuthorization(p => p.RequireRole("Admin"));
+
+// Galeria marki: Hantelek, logo i tła jako PNG w wybranej wielkości (z dodatkami na okazje). Rysowane z wektorów na żądanie.
+static IResult BrandPng(HttpContext ctx, PTScheduler.Portal.Services.BrandArt.Output? o, string name, bool? download)
+{
+    if (o is null) return Results.NotFound();
+    ctx.Response.Headers.CacheControl = "private, max-age=86400";
+    return Results.File(o.Data, o.ContentType, download == true ? $"{name}-{o.W}x{o.H}.png" : null);
+}
+app.MapGet("/api/panel/brand/mascot/{mood}.png", (string mood, string? acc, int? px, bool? download, HttpContext ctx) =>
+    PTScheduler.Portal.Services.MascotArt.IsMood(mood)
+        ? BrandPng(ctx, PTScheduler.Portal.Services.BrandArt.MascotPng(mood, acc, Math.Clamp(px ?? 1024, 64, 4096)),
+            $"hantelek-{mood}{(acc is null or "none" ? "" : "-" + acc)}", download)
+        : Results.NotFound()).RequireAuthorization(p => p.RequireRole("Admin"));
+app.MapGet("/api/panel/brand/logo/{name}.png", (string name, string? acc, int? px, bool? download, HttpContext ctx, PTScheduler.Portal.Services.Social.BrandKitService kit) =>
+    BrandPng(ctx, kit.Logo(name, acc, px ?? 2048), $"{name}{(acc is null or "none" ? "" : "-" + acc)}", download))
+    .RequireAuthorization(p => p.RequireRole("Admin"));
+app.MapGet("/api/panel/brand/bg/{palette}.png", (string palette, string? format, string? decor, int? scale, bool? download, HttpContext ctx) =>
+    PTScheduler.Portal.Services.BrandArt.Palettes.Any(x => x.Key == palette)
+        ? BrandPng(ctx, PTScheduler.Portal.Services.BrandArt.Background(format ?? "post", palette, decor, Math.Clamp(scale ?? 2, 1, 4)), $"hantly-tlo-{palette}-{format ?? "post"}", download)
+        : Results.NotFound()).RequireAuthorization(p => p.RequireRole("Admin"));
+// Miniatury do galerii (mały JPEG, szybko).
+app.MapGet("/api/panel/brand/bg/{palette}.jpg", (string palette, string? format, string? decor, HttpContext ctx) =>
+{
+    if (!PTScheduler.Portal.Services.BrandArt.Palettes.Any(x => x.Key == palette)) return Results.NotFound();
+    var f = PTScheduler.Portal.Services.BrandArt.FindFormat(format);
+    var p = PTScheduler.Portal.Services.BrandArt.FindPalette(palette);
+    var o = PTScheduler.Portal.Services.BrandArt.Raster(PTScheduler.Portal.Services.BrandArt.BackgroundSvg(f.W, f.H, p, decor is null or "auto" ? p.Decor : decor),
+        f.W * 400 / Math.Max(f.W, f.H), f.H * 400 / Math.Max(f.W, f.H), p.From, png: false);
+    ctx.Response.Headers.CacheControl = "private, max-age=86400";
+    return Results.File(o.Data, o.ContentType);
+}).RequireAuthorization(p => p.RequireRole("Admin"));
 
 // Studio reklam: teksty reklam do Excela (średnik, UTF-8 z BOM).
 app.MapGet("/api/panel/studio/{id:int}/reklamy.csv", async (int id, PTScheduler.Portal.Services.Studio.StudioService studio) =>

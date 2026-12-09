@@ -22,7 +22,9 @@ public class AiService(
     IConfiguration config,
     ILogger<AiService> logger)
 {
-    private const string Endpoint = "https://openrouter.ai/api/v1/chat/completions";
+    private const string DefaultEndpoint = "https://openrouter.ai/api/v1/chat/completions";
+    /// <summary>Adres API (w testach lokalnych można podmienić przez Ai:Endpoint).</summary>
+    private string Endpoint => config.GetValue<string>("Ai:Endpoint") is { Length: > 0 } e ? e : DefaultEndpoint;
     private IDataProtector Secrets => dataProtection.CreateProtector("ai-api-key");
 
     public sealed record Result(string? Text, string? Error, decimal CostUsd, string Model);
@@ -156,6 +158,110 @@ public class AiService(
             catch (Exception ex) { logger.LogWarning(ex, "Nie udało się zapisać wywołania AI w dzienniku."); }
         }
     }
+
+    public sealed record ImageResult(byte[]? Data, string? Error, decimal CostUsd, string Model, string? Text = null);
+
+    /// <summary>
+    /// Obraz z modelu AI (OpenRouter, odpowiedź z „modalities: image”). <paramref name="references"/> — obrazy wzorcowe
+    /// (np. Hantelek), na których model ma się oprzeć. Zwraca bajty obrazu albo błąd (nigdy wyjątek); każde wywołanie trafia do dziennika AI.
+    /// </summary>
+    public async Task<ImageResult> ImageAsync(string feature, string prompt, string model, string aspectRatio, string? imageSize,
+        IReadOnlyList<byte[]>? references = null, CancellationToken ct = default)
+    {
+        model = model.Trim();
+        if (string.IsNullOrEmpty(model)) return new(null, "Nie wybrano modelu do obrazów.", 0, model);
+        if (await UnavailableReasonAsync() is { } reason) return new(null, reason, 0, model);
+        var key = await GetApiKeyAsync();
+        if (string.IsNullOrEmpty(key)) return new(null, "Brak klucza OpenRouter.", 0, model);
+
+        object content = references is not { Count: > 0 } refs ? prompt
+            : new object[] { new { type = "text", text = prompt } }
+                .Concat(refs.Select(b => (object)new { type = "image_url", image_url = new { url = $"data:{ImageMime(b)};base64," + Convert.ToBase64String(b) } }))
+                .ToArray();
+        var log = new AiUsageLog { Feature = feature, Model = model };
+        try
+        {
+            var imageConfig = new Dictionary<string, string> { ["aspect_ratio"] = aspectRatio };
+            if (imageSize is "1K" or "2K" or "4K") imageConfig["image_size"] = imageSize;
+            using var req = new HttpRequestMessage(HttpMethod.Post, Endpoint)
+            {
+                Content = JsonContent.Create(new
+                {
+                    model,
+                    messages = new object[] { new { role = "user", content } },
+                    modalities = new[] { "image", "text" },
+                    image_config = imageConfig,
+                    usage = new { include = true }
+                })
+            };
+            req.Headers.Authorization = new("Bearer", key);
+            if (config.GetValue<string>("Portal:PublicUrl") is { Length: > 0 } site) req.Headers.TryAddWithoutValidation("HTTP-Referer", site);
+            req.Headers.TryAddWithoutValidation("X-Title", await settings.GetAsync(K.BrandName) is { Length: > 0 } brand ? brand : ReferralService.PlatformName);
+
+            var http = httpFactory.CreateClient();
+            http.Timeout = TimeSpan.FromSeconds(240);
+            using var resp = await http.SendAsync(req, ct);
+            var body = await resp.Content.ReadAsStringAsync(ct);
+            if (!resp.IsSuccessStatusCode)
+            {
+                log.Error = $"HTTP {(int)resp.StatusCode}: {Trim(ErrorMessage(body), 400)}";
+                return new(null, log.Error, 0, model);
+            }
+            var (data, text, cost, prompts, completions) = ParseImage(body);
+            log.PromptTokens = prompts;
+            log.CompletionTokens = completions;
+            log.CostUsd = cost;
+            if (data is null)
+            {
+                log.Error = string.IsNullOrWhiteSpace(text) ? "Model nie zwrócił obrazu." : "Model nie zwrócił obrazu: " + Trim(text, 300);
+                return new(null, log.Error, cost, model, text);
+            }
+            log.Ok = true;
+            return new(data, null, cost, model, text);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or FormatException)
+        {
+            log.Error = ex is TaskCanceledException ? "Przekroczony czas odpowiedzi." : Trim(ex.Message, 400);
+            return new(null, log.Error, 0, model);
+        }
+        finally
+        {
+            try
+            {
+                await using var db = await dbFactory.CreateDbContextAsync(CancellationToken.None);
+                db.AiUsageLogs.Add(log);
+                await db.SaveChangesAsync(CancellationToken.None);
+            }
+            catch (Exception ex) { logger.LogWarning(ex, "Nie udało się zapisać wywołania AI w dzienniku."); }
+        }
+    }
+
+    /// <summary>Pierwszy obraz z odpowiedzi (message.images[].image_url.url jako data URL), tekst modelu i koszt.</summary>
+    public static (byte[]? Data, string? Text, decimal Cost, int Prompt, int Completion) ParseImage(string body)
+    {
+        using var doc = JsonDocument.Parse(body);
+        var root = doc.RootElement;
+        decimal cost = 0; int prompt = 0, completion = 0;
+        if (root.TryGetProperty("usage", out var u) && u.ValueKind == JsonValueKind.Object)
+        {
+            if (u.TryGetProperty("cost", out var c) && c.ValueKind == JsonValueKind.Number) cost = c.GetDecimal();
+            if (u.TryGetProperty("prompt_tokens", out var pt) && pt.ValueKind == JsonValueKind.Number) prompt = pt.GetInt32();
+            if (u.TryGetProperty("completion_tokens", out var ctk) && ctk.ValueKind == JsonValueKind.Number) completion = ctk.GetInt32();
+        }
+        if (!root.TryGetProperty("choices", out var choices) || choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() == 0
+            || !choices[0].TryGetProperty("message", out var msg))
+            return (null, null, cost, prompt, completion);
+        var text = msg.TryGetProperty("content", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() : null;
+        if (msg.TryGetProperty("images", out var images) && images.ValueKind == JsonValueKind.Array)
+            foreach (var img in images.EnumerateArray())
+                if (img.TryGetProperty("image_url", out var iu) && iu.TryGetProperty("url", out var url) && url.GetString() is { } s
+                    && s.StartsWith("data:image/", StringComparison.Ordinal) && s.IndexOf(";base64,", StringComparison.Ordinal) is var i and > 0)
+                    return (Convert.FromBase64String(s[(i + 8)..]), text, cost, prompt, completion);
+        return (null, text, cost, prompt, completion);
+    }
+
+    private static string ImageMime(byte[] d) =>
+        d.Length > 4 && d[0] == 0x89 && d[1] == 'P' ? "image/png" : d.Length > 12 && d[0] == 'R' && d[8] == 'W' ? "image/webp" : "image/jpeg";
 
     private async Task<decimal> EstimateAsync(int prompt, int completion)
     {
