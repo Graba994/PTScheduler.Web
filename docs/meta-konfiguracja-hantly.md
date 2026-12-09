@@ -69,7 +69,7 @@ pages_messaging
 **Ustawienia aplikacji → Podstawowe**:
 - **Adres URL polityki prywatności:** `https://hantly.pl/polityka-prywatnosci`
 - **Instrukcje usuwania danych użytkownika (URL):** `https://hantly.pl/polityka-prywatnosci`
-- **Ikona aplikacji (1024×1024):** właściciel wgrywa plik `grafiki-facebook/hantly-facebook-profilowe.png` z repozytorium
+- **Ikona aplikacji (1024×1024):** właściciel wgrywa plik `https://hantly.pl/brand/social/hantly-profilowe.png` (Panel → Media społecznościowe → Biblioteka → Marka)
   (albo inne logo Hantly).
 - **Kategoria:** Biznes i strony (albo „Biznes”).
 - **Zapisz zmiany.**
