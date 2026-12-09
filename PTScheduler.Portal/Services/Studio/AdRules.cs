@@ -19,11 +19,11 @@ public static class AdRules
 
     /// <summary>Ujęcia z limitami tekstów. *gwiazdki* = wyróżnione słowa (mogą objąć kilka słów i stać przed interpunkcją).</summary>
     public const string Catalog = """
-        - "ad-hook" – otwarcie: wiadomości od klientów wpadają jedna po drugiej, potem wielki napis i puenta.
+        - "ad-hook" – otwarcie jak ekran blokady: „big” widać od pierwszej klatki (miniatura filmu!), wiadomości od klientów wpadają z wibracją, potem puenta.
           {"template":"ad-hook","messages":["0–4 wiadomości od klientów, każda ≤ 38 znaków"],"big":"≤ 8 znaków, np. 23:07 albo 3 h","line":"≤ 48 znaków, z *wyróżnieniem*","mood":"think|remind|sleep"}
         - "ad-mascot" – Hantelek duży na środku, mówi do widza dymkiem.
           {"template":"ad-mascot","bubble":"≤ 70 znaków","mood":"hello|happy","name":"podpis ≤ 30 znaków, np. Twój asystent AI w Hantly"}
-        - "ad-screen" – PRAWDZIWY ekran aplikacji w telefonie (wjazd 3D, powolne przewijanie) i dymki przy telefonie.
+        - "ad-screen" – PRAWDZIWY ekran aplikacji w telefonie (wjazd 3D, powolne przewijanie); kamera po kolei przybliża punkty (callouts) i pokazuje opis przy każdym.
           {"template":"ad-screen","screen":"dokładna nazwa pliku z listy zrzutów","caption":"nagłówek ≤ 40 znaków z *wyróżnieniem*","callouts":[{"text":"≤ 26 znaków","y":0.0–1.0}],"scroll":0.0–1.0,"side":"right|left","mood":"happy|think|celebrate"}
           callouts: 0–3, "y" weź z dymków w opisie zrzutu (pozycja przy scroll=0). "scroll" > 0 tylko, gdy ekran jest wyższy niż 2,2× szerokości i ciekawe rzeczy są niżej.
         - "ad-assistant" – czat z asystentem AI: AI pisze (kropki), podpowiada, trener odpowiada krótko.

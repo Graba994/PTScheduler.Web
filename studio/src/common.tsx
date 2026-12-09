@@ -1,15 +1,14 @@
 import React, { useMemo } from "react";
 import { AbsoluteFill, Audio, Easing, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { useAudioData, visualizeAudio } from "@remotion/media-utils";
-import { loadFont } from "@remotion/google-fonts/Montserrat";
 import { FPS, Timeline, Word } from "./types";
 
 /** Wspólne klocki reklamy i posta: czcionka, długości scen, napisy karaoke, błysk, ruch ust, muzyka. */
 
-export const { fontFamily } = loadFont("normal", {
-  weights: ["600", "700", "800", "900"],
-  subsets: ["latin", "latin-ext"],
-});
+import { body, display } from "./fonts";
+export { body, display };
+/** Nagłówki (Sora) — dawniej Montserrat z Google; teraz lokalne fonty marki. */
+export const fontFamily = display;
 export const EMOJI = `"Segoe UI Emoji","Noto Color Emoji","Apple Color Emoji",sans-serif`;
 
 const TAIL_MS = 380; // ile ciszy zostawić po ostatnim słowie sceny
@@ -71,8 +70,8 @@ export const Captions: React.FC<{ words: Word[]; accent: string; top?: number; s
             <span
               key={i}
               style={{
-                fontFamily,
-                fontWeight: 900,
+                fontFamily: body,
+                fontWeight: 800,
                 fontSize: size,
                 textTransform: "uppercase",
                 color: active ? "#1B1B3A" : key ? accent : "#fff",
@@ -130,15 +129,15 @@ export const useMouth = (audioFile: string, words: Word[]) => {
  * Muzyka w tle (cicho, z wejściem i wyjściem). Pliki leżą w bibliotece (data/library),
  * wygenerowane raz (ElevenLabs Music). Brak pliku = brak muzyki.
  */
-export const Music: React.FC<{ file?: string | null; volume?: number; total: number; libraryBase: string }> = ({
-  file, volume = 0.09, total, libraryBase,
+export const Music: React.FC<{ file?: string | null; volume?: number; total: number; libraryBase: string; gain?: (frame: number) => number }> = ({
+  file, volume = 0.09, total, libraryBase, gain,
 }) => {
   if (!file) return null;
   return (
     <Audio
       src={libraryBase + file}
       loop
-      volume={(f) => volume * interpolate(f, [0, 20, total - 40, total], [0, 1, 1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })}
+      volume={(f) => volume * (gain ? gain(f) : 1) * interpolate(f, [0, 20, total - 40, total], [0, 1, 1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })}
     />
   );
 };

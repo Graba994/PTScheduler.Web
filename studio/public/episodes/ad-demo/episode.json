@@ -65,19 +65,19 @@
         "caption": "Zapisy *24/7*, bez Twojego telefonu",
         "callouts": [
           {
-            "text": "7 250 zł od 8 osób",
-            "y": 0.12
-          },
-          {
-            "text": "Od 173 dni – 1 350 zł",
+            "text": "7 250 zł w tym miesiącu",
             "y": 0.2
           },
           {
-            "text": "Gotówka, przelew, karta",
-            "y": 0.29
+            "text": "Klienci zapisują się sami",
+            "y": 0.52
+          },
+          {
+            "text": "Ostatni trening z pakietu",
+            "y": 0.8
           }
         ],
-        "scroll": 0.4,
+        "scroll": 0.15,
         "mood": "happy",
         "side": "left"
       }
@@ -164,5 +164,10 @@
       }
     }
   ],
-  "screens": {}
+  "screens": {
+    "dzis.png": {
+      "w": 780,
+      "h": 1972
+    }
+  }
 }

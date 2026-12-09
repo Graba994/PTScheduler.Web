@@ -92,7 +92,10 @@ async function render(slug) {
       composition,
       serveUrl,
       codec: "h264",
-      crf: 20,
+      // jakość pod Reels/TikTok: niższe CRF (ziarno i gradienty bez „schodków”), kolory BT.709 (bez wyblakłych barw na telefonach)
+      crf: 18,
+      colorSpace: "bt709",
+      audioBitrate: "256k",
       outputLocation: tmp,
       inputProps,
       concurrency: CONCURRENCY,
