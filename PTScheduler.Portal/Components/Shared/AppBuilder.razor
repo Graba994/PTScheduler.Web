@@ -5,6 +5,7 @@
 @inject SiteSettingsService Settings
 @inject AppLaunchService Launcher
 @inject RegistrationGateService Gates
+@inject RegistrationLockService Lock
 @inject ReferralService Referrals
 @inject FunnelService Funnel
 @inject LegalService Legal
@@ -1419,6 +1420,12 @@
         {
             _invite = await Gates.FindInviteAsync(_inviteCode);
             if (_invite is null) { _error = "Ten kod zaproszenia jest nieważny albo został już wykorzystany. Usuń go, żeby kontynuować."; return; }
+        }
+        // Zamknięte zapisy (Panel → Strona publiczna): publiczny kreator nie opublikuje aplikacji; Panel admina — zawsze.
+        if (!AdminMode && !await Lock.AllowsPublicAsync(_invite is not null))
+        {
+            _error = "Zapisy są chwilowo zamknięte. Zostaw e-mail na stronie hantly.pl/start — damy znać, gdy ruszymy.";
+            return;
         }
 
         await using (var db = await DbFactory.CreateDbContextAsync())

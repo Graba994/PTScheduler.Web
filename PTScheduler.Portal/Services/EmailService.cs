@@ -732,6 +732,14 @@ public class EmailService(SiteSettingsService settings, ILogger<EmailService> lo
         <p style="color: #6b7280; font-size: 0.9rem;">Ta wiadomość nie jest dla Ciebie? Wystarczy ją zignorować — więcej nie napiszemy.</p>
         """);
 
+    /// <summary>Do osób z listy „powiadom mnie o starcie”: zapisy trenerów są otwarte.</summary>
+    public string LaunchEmailBody(string link) => Shell($"""
+        <h1 style="color: #7c3aed; font-size: 1.35rem;">Zapisy do Hantly są otwarte</h1>
+        <p>Cześć! Ten adres trafił na hantly.pl na listę „powiadom mnie o starcie” — właśnie ruszyliśmy. Aplikację dla swoich klientów zbudujesz w kilka minut: nazwa, wygląd, oferta i gotowe. Okres próbny jest za darmo.</p>
+        {Btn(link, "Zbuduj swoją aplikację")}
+        <p style="color: #6b7280; font-size: 0.9rem;">To jedyna wiadomość z tej listy — więcej nie napiszemy, a adres usuniemy.</p>
+        """);
+
     /// <summary>Do osoby, która zgłosiła błąd, gdy administrator oznaczy go jako naprawiony.</summary>
     public string BugFixedEmailBody(string? name, string comment, string? note)
     {

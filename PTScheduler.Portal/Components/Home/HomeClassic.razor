@@ -2,6 +2,7 @@
 @inject SiteSettingsService Settings
 @inject IDbContextFactory<PortalDbContext> DbFactory
 @inject AssistantService Assistant
+@inject PublicDemoService Demo
 
 <PageTitle>Hantly — aplikacja dla trenerów personalnych</PageTitle>
 <HeadContent>
@@ -99,6 +100,12 @@
         </div>
     </div>
 </section>
+
+@if (_demo.Enabled)
+{
+    <!-- KONTO TESTOWE -->
+    <DemoBand ResetHour="_demo.ResetHour" Id="classic" />
+}
 
 <!-- KONIEC Z… -->
 <div class="lp-pain">
@@ -840,8 +847,11 @@
 
     private static readonly HomeShared.FaqItem[] _faqs = HomeShared.Faqs;
 
+    private PublicDemoService.Config _demo = new(false, null, PublicDemoService.DefaultScenario, null, null);
+
     protected override async Task OnInitializedAsync()
     {
+        _demo = await Demo.GetConfigAsync();
         try { _look = await Assistant.GetPublicLookAsync(); }
         catch (Exception ex) when (ex is InvalidOperationException or Npgsql.NpgsqlException) { } // strona działa też bez ustawień asystenta
 

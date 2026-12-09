@@ -51,6 +51,7 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options)
     public DbSet<CommentRule> CommentRules => Set<CommentRule>();
     public DbSet<ContentSeries> ContentSeries => Set<ContentSeries>();
     public DbSet<LibraryItem> LibraryItems => Set<LibraryItem>();
+    public DbSet<LaunchSignup> LaunchSignups => Set<LaunchSignup>();
     public DbSet<AdPromotion> AdPromotions => Set<AdPromotion>();
     public DbSet<WatchItem> WatchItems => Set<WatchItem>();
     public DbSet<WatchDay> WatchDays => Set<WatchDay>();
@@ -675,6 +676,12 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options)
             e.Property(x => x.Ref).HasMaxLength(200);
             e.Property(x => x.Title).HasMaxLength(200);
             e.Property(x => x.Tags).HasMaxLength(500);
+        });
+        b.Entity<LaunchSignup>(e =>
+        {
+            e.HasIndex(x => x.Email).IsUnique();
+            e.Property(x => x.Email).HasMaxLength(160);
+            e.Property(x => x.Source).HasMaxLength(40);
         });
         b.Entity<CommentRule>(e =>
         {

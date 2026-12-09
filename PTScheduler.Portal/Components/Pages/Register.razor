@@ -1,6 +1,35 @@
 @page "/register"
 @layout PublicLayout
 @rendermode InteractiveServer
+@inject RegistrationLockService Lock
+@inject RegistrationGateService Gates
+@inject NavigationManager Nav
 
-@* Kreator „Zbuduj swoją aplikację w 60 sekund” dla trenerów (publiczny). *@
-<AppBuilder />
+@* Kreator „Zbuduj swoją aplikację w 60 sekund” dla trenerów (publiczny). Przy zamkniętych zapisach — strona /start
+   (odliczanie, „powiadom mnie”); wpuszczamy tylko powroty z płatności i wznowienia oraz ważny kod zaproszenia (jeśli tak ustawiono). *@
+@if (_ready)
+{
+    <AppBuilder />
+}
+
+@code {
+    private bool _ready;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var q = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Nav.Uri).Query);
+        var state = await Lock.GetAsync();
+        if (state.Closed && !q.ContainsKey("session_id") && !q.ContainsKey("wznow"))
+        {
+            var invite = state.AllowInvites && q.TryGetValue("kod", out var kod) && await Gates.FindInviteAsync(kod.ToString()) is not null;
+            if (!invite)
+            {
+                var src = q.TryGetValue("src", out var s) && PTScheduler.Portal.Services.Social.LinkService.ValidCode(s.ToString().ToLowerInvariant())
+                    ? "?src=" + s.ToString().ToLowerInvariant() : "";
+                Nav.NavigateTo("/start" + src);
+                return;
+            }
+        }
+        _ready = true;
+    }
+}

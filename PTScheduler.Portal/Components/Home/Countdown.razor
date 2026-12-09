@@ -1,0 +1,17 @@
+@* Odliczanie do otwarcia zapisów. Liczby wpisuje serwer (działa bez JavaScriptu), countdown.js odświeża je co sekundę,
+   a po dojściu do zera przeładowuje stronę — zapisy otwierają się same. *@
+@{ var (d, h, m, s) = RegistrationLockService.Left(Target, DateTime.UtcNow); }
+<div class="cd @Css" data-countdown="@Target.ToString("o", System.Globalization.CultureInfo.InvariantCulture)" data-cd-reload="@(Reload ? "true" : null)"
+     role="timer" aria-label="Do otwarcia zapisów: @d dni, @h godzin, @m minut">
+    <div class="cd-unit"><b data-cd="d">@d</b><span data-cd="dl">@(d == 1 ? "dzień" : "dni")</span></div>
+    <div class="cd-unit"><b data-cd="h">@h.ToString("00")</b><span>godz.</span></div>
+    <div class="cd-unit"><b data-cd="m">@m.ToString("00")</b><span>min</span></div>
+    <div class="cd-unit"><b data-cd="s">@s.ToString("00")</b><span>sek</span></div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public DateTime Target { get; set; }
+    [Parameter] public string Css { get; set; } = "";
+    /// <summary>Po zerze przeładuj stronę (na /start → przekierowanie do kreatora).</summary>
+    [Parameter] public bool Reload { get; set; }
+}
