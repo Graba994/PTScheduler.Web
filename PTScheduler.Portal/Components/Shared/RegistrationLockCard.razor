@@ -1,0 +1,233 @@
+@inject RegistrationLockService Lock
+
+@* Panel → Strona publiczna: zamknięte zapisy trenerów (np. kampania przed startem) — od kiedy, do kiedy, teksty strony /start
+   z odliczaniem, kod zaproszenia i lista „powiadom mnie”. Logika: RegistrationLockService. Konta z Panelu działają zawsze. *@
+<div class="card border-0 shadow-sm mb-4" id="zapisy">
+    <div class="card-header pp-card-header">
+        <span class="pp-icon pp-icon-sm"><i class="bi bi-door-closed"></i></span>Zapisy dla trenerów
+        @if (_state is not null)
+        {
+            <span class="badge ms-2 @(_state.Closed ? "text-bg-warning" : _state.Scheduled ? "text-bg-info" : "text-bg-success")">
+                @(_state.Closed ? "zamknięte" : _state.Scheduled ? "zamknięcie zaplanowane" : "otwarte")
+            </span>
+        }
+    </div>
+    <div class="card-body">
+        <p class="text-muted small mb-3">
+            Gdy zapisy są zamknięte, przyciski na hantly.pl prowadzą na stronę <a href="/start?podglad=1" target="_blank" rel="noopener">/start</a>
+            z odliczaniem do otwarcia, formularzem „powiadom mnie” i kontem testowym, a kreator nie opublikuje nowej aplikacji.
+            O podanej godzinie zapisy otwierają się same. Konta dla trenerów nadal założysz w Panelu — <a href="/panel/build">Zbuduj dla trenera</a>.
+        </p>
+
+        @if (_state is null)
+        {
+            <div class="text-center py-3"><div class="spinner-border spinner-border-sm text-primary"></div></div>
+        }
+        else
+        {
+            if (_message is not null)
+            {
+                <div class="alert @(_ok ? "alert-success" : "alert-danger") py-2 small">@_message</div>
+            }
+            <label class="form-check form-switch mb-3">
+                <input class="form-check-input" type="checkbox" @bind="_enabled" />
+                <span class="form-check-label fw-semibold">Zamknij publiczne zapisy</span>
+            </label>
+
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold" for="rl-from">Zamknij od</label>
+                    <input id="rl-from" type="datetime-local" class="form-control form-control-sm" @bind="_from" @bind:format="yyyy-MM-ddTHH:mm" />
+                    <div class="form-text small">Puste — od razu po zapisaniu.</div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold" for="rl-open">Otwórz automatycznie</label>
+                    <input id="rl-open" type="datetime-local" class="form-control form-control-sm" @bind="_open" @bind:format="yyyy-MM-ddTHH:mm" />
+                    <div class="form-text small">Czas polski. Puste — do odwołania (bez odliczania).</div>
+                </div>
+                <div class="col-md-4">
+                    <span class="form-label small fw-semibold d-block">Szybko</span>
+                    <div class="d-flex flex-wrap gap-1">
+                        @foreach (var days in new[] { 3, 7, 14, 30 })
+                        {
+                            var n = days;
+                            <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => OpenIn(n)">za @n dni</button>
+                        }
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small fw-semibold" for="rl-title">Tytuł strony /start</label>
+                    <input id="rl-title" class="form-control form-control-sm" maxlength="90" @bind="_title" placeholder="@RegistrationLockService.DefaultTitle" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small fw-semibold" for="rl-text">Tekst pod tytułem</label>
+                    <textarea id="rl-text" class="form-control form-control-sm" rows="2" maxlength="400" @bind="_text" placeholder="@RegistrationLockService.DefaultText"></textarea>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-check mb-0">
+                        <input class="form-check-input" type="checkbox" @bind="_invites" />
+                        <span class="form-check-label small"><b>Wpuszczaj z kodem zaproszenia</b> — osoby z <a href="/panel/invites">kodem</a> zbudują aplikację mimo zamkniętych zapisów (np. testerzy).</span>
+                    </label>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-check mb-0">
+                        <input class="form-check-input" type="checkbox" @bind="_waitlist" />
+                        <span class="form-check-label small"><b>Formularz „powiadom mnie”</b> — e-mail ze zgodą trafia na listę poniżej; Ty decydujesz, kiedy wysłać wiadomość o starcie.</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2 align-items-center mt-3">
+                <button class="btn btn-primary btn-sm" disabled="@_busy" @onclick="SaveAsync"><i class="bi bi-floppy me-1"></i>Zapisz</button>
+                <a class="btn btn-outline-secondary btn-sm" href="/start?podglad=1" target="_blank" rel="noopener"><i class="bi bi-eye me-1"></i>Podgląd strony /start</a>
+                <span class="small text-muted">@StatusText</span>
+            </div>
+
+            <hr class="my-4" />
+
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                <h3 class="h6 mb-0">Lista „powiadom mnie”</h3>
+                @if (_list is not null)
+                {
+                    <span class="badge text-bg-primary">@_list.Waiting czeka</span>
+                    if (_list.Notified > 0) { <span class="badge text-bg-secondary">@_list.Notified powiadomionych</span> }
+                }
+            </div>
+            @if (_list is null || _list.Latest.Count == 0)
+            {
+                <p class="small text-muted mb-0">Na razie pusto. Adresy pojawią się tu, gdy ktoś zostawi e-mail na stronie /start.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm small align-middle mb-2">
+                        <thead><tr><th>E-mail</th><th>Zapisano</th><th>Źródło</th><th>Powiadomiono</th></tr></thead>
+                        <tbody>
+                            @foreach (var r in _list.Latest)
+                            {
+                                <tr @key="r.Id">
+                                    <td>@r.Email</td>
+                                    <td class="text-nowrap">@RegistrationLockService.ToPoland(r.CreatedAt).ToString("d.MM HH:mm")</td>
+                                    <td>@(r.Source ?? "—")</td>
+                                    <td>@(r.NotifiedAt is DateTime n ? RegistrationLockService.ToPoland(n).ToString("d.MM HH:mm") : "—")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    <a class="btn btn-outline-secondary btn-sm" href="/api/panel/start/lista.csv" download><i class="bi bi-filetype-csv me-1"></i>Pobierz CSV</a>
+                    @if (_list.Waiting > 0)
+                    {
+                        if (_confirmSend)
+                        {
+                            <span class="small">Wysłać e-mail „Zapisy są otwarte” do @_list.Waiting @(_list.Waiting == 1 ? "osoby" : "osób")?</span>
+                            <button class="btn btn-warning btn-sm" disabled="@_busy" @onclick="NotifyAsync">Tak, wyślij</button>
+                            <button class="btn btn-link btn-sm" @onclick="() => _confirmSend = false">Anuluj</button>
+                        }
+                        else
+                        {
+                            <button class="btn btn-outline-primary btn-sm" disabled="@_busy" @onclick="() => _confirmSend = true"><i class="bi bi-send me-1"></i>Wyślij powiadomienie o starcie</button>
+                        }
+                    }
+                    @if (_confirmClear)
+                    {
+                        <span class="small">Usunąć wszystkie adresy z listy?</span>
+                        <button class="btn btn-danger btn-sm" disabled="@_busy" @onclick="ClearAsync">Tak, usuń</button>
+                        <button class="btn btn-link btn-sm" @onclick="() => _confirmClear = false">Anuluj</button>
+                    }
+                    else
+                    {
+                        <button class="btn btn-link btn-sm text-danger ms-auto" @onclick="() => _confirmClear = true">Wyczyść listę</button>
+                    }
+                </div>
+                @if (_state.Closed && _list.Waiting > 0)
+                {
+                    <p class="small text-muted mt-2 mb-0">Wiadomość o starcie wyślij po otwarciu zapisów — link w niej prowadzi do kreatora.</p>
+                }
+            }
+        }
+    </div>
+</div>
+
+@code {
+    private RegistrationLockService.LockState? _state;
+    private RegistrationLockService.WaitlistSummary? _list;
+    private bool _enabled, _invites = true, _waitlist = true, _busy, _ok, _confirmSend, _confirmClear;
+    private DateTime? _from, _open;
+    private string? _title, _text, _message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        _list = await Lock.WaitlistAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _state = await Lock.GetAsync();
+        _enabled = _state.Enabled;
+        _from = _state.ClosedFrom is DateTime f ? RegistrationLockService.ToPoland(f) : null;
+        _open = _state.OpensAt is DateTime o ? RegistrationLockService.ToPoland(o) : null;
+        _title = _state.Title == RegistrationLockService.DefaultTitle ? null : _state.Title;
+        _text = _state.Text == RegistrationLockService.DefaultText ? null : _state.Text;
+        _invites = _state.AllowInvites;
+        _waitlist = _state.Waitlist;
+    }
+
+    private string StatusText => _state switch
+    {
+        null => "",
+        { Closed: true, OpensAt: DateTime o } => $"Teraz zamknięte — otwarcie {RegistrationLockService.Friendly(o)}.",
+        { Closed: true } => "Teraz zamknięte do odwołania.",
+        { Scheduled: true, ClosedFrom: DateTime f } => $"Zamkniemy {RegistrationLockService.Friendly(f)}.",
+        _ => "Teraz otwarte — kreator działa normalnie.",
+    };
+
+    private void OpenIn(int days)
+    {
+        var today = RegistrationLockService.ToPoland(DateTime.UtcNow).Date;
+        _open = today.AddDays(days).AddHours(12);
+        _enabled = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        _message = null;
+        var fromUtc = _from is DateTime f ? RegistrationLockService.FromPoland(f) : (DateTime?)null;
+        var openUtc = _open is DateTime o ? RegistrationLockService.FromPoland(o) : (DateTime?)null;
+        if (fromUtc is DateTime a && openUtc is DateTime b && b <= a)
+        {
+            (_ok, _message) = (false, "Otwarcie musi być później niż zamknięcie.");
+            return;
+        }
+        _busy = true;
+        await Lock.SaveAsync(_enabled, fromUtc, openUtc, _title, _text, _invites, _waitlist);
+        await LoadAsync();
+        _busy = false;
+        _ok = true;
+        _message = _enabled && openUtc is DateTime past && past <= DateTime.UtcNow
+            ? "Zapisano — ale termin otwarcia już minął, więc zapisy są otwarte. Ustaw późniejszą datę albo ją wyczyść."
+            : "Zapisano. " + StatusText;
+    }
+
+    private async Task NotifyAsync()
+    {
+        _busy = true;
+        var (sent, failed) = await Lock.NotifyAsync();
+        _busy = false;
+        _confirmSend = false;
+        (_ok, _message) = (failed == 0, failed == 0 ? $"Wysłano {sent} wiadomości." : $"Wysłano {sent}, nie wyszło {failed} — sprawdź ustawienia poczty i spróbuj ponownie (wysyłka dotyczy tylko osób, które jeszcze nie dostały wiadomości).");
+        _list = await Lock.WaitlistAsync();
+    }
+
+    private async Task ClearAsync()
+    {
+        _busy = true;
+        var n = await Lock.ClearAsync();
+        _busy = false;
+        _confirmClear = false;
+        (_ok, _message) = (true, $"Usunięto {n} adresów.");
+        _list = await Lock.WaitlistAsync();
+    }
+}

@@ -1059,3 +1059,5 @@ a.lp-proof-item:hover { color: var(--pts-primary); }
     .lp-ai [class*="hm-anim-"], .lp-hero [class*="hm-anim-"] { animation: none; }
 }
 .pts-nav-ai .bi { color: var(--pts-primary); }
+.pts-nav-demo { font-weight: 600; color: var(--pts-primary); }
+.pts-nav-demo .bi { color: var(--pts-primary); }

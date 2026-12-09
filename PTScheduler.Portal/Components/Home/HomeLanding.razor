@@ -1,6 +1,8 @@
 @inject SiteSettingsService Settings
 @inject IDbContextFactory<PortalDbContext> DbFactory
 @inject AssistantService Assistant
+@inject RegistrationLockService Lock
+@inject PublicDemoService Demo
 
 @* Szablon „Nowa” strony głównej: sprzedażowa strona na prawdziwych ekranach i nagraniach z aplikacji
    Zamiast zrzutów — zaprojektowane, animowane sceny (HomeScene) i podgląd aplikacji na żywo w hero (nazwa + kolor → /register).
@@ -31,20 +33,45 @@
             }
             <p class="ld-sub">@HeroSubtitle</p>
             @* Jedna główna ścieżka: przycisk zakupu. Demo i „zobacz, jak działa” to ciche linki pod nim. *@
+            @if (_lock.Closed)
+            {
+                @* Zapisy zamknięte (Panel → Strona publiczna → Zapisy): odliczanie i „powiadom mnie” zamiast kreatora. *@
+                <div class="ld-launch">
+                    <span class="ld-launch-k"><i class="bi bi-calendar-event"></i>@(_lock.OpensAt is DateTime o ? $"Zapisy ruszają {RegistrationLockService.Friendly(o)}" : "Zapisy ruszają wkrótce")</span>
+                    @if (_lock.OpensAt is DateTime t && t > DateTime.UtcNow)
+                    {
+                        <Countdown Target="t" Css="cd-sm" />
+                    }
+                </div>
+            }
             <div class="ld-ctas">
-                <a href="@_s("hero_cta_url", "/register")" class="lp-btn lp-btn-energy"><i class="bi bi-rocket-takeoff"></i>@_s("hero_cta", "Zbuduj swoją aplikację")</a>
+                @if (_lock.Closed)
+                {
+                    <a href="/start" class="lp-btn lp-btn-energy"><i class="bi bi-bell"></i>Powiadom mnie o starcie</a>
+                }
+                else
+                {
+                    <a href="@_s("hero_cta_url", "/register")" class="lp-btn lp-btn-energy"><i class="bi bi-rocket-takeoff"></i>@_s("hero_cta", "Zbuduj swoją aplikację")</a>
+                }
+                @if (DemoOn)
+                {
+                    <a href="/demo" class="lp-btn lp-btn-ghost" data-enhance-nav="false"><i class="bi bi-play-circle"></i>Wypróbuj konto testowe</a>
+                }
             </div>
             <p class="ld-demo-note">
                 @if (DemoOn)
                 {
-                    <a href="/demo" data-enhance-nav="false">Wypróbuj demo bez konta</a><span aria-hidden="true"> · </span><a href="/demo?jako=klient" data-enhance-nav="false">widok klienta</a>
+                    <span>Bez rejestracji — </span><a href="/demo?jako=klient" data-enhance-nav="false">zobacz też widok klienta</a><span aria-hidden="true"> · </span><a href="#demo">jak działa konto testowe</a>
                 }
                 else
                 {
                     <a href="#dzien">Zobacz, jak działa</a>
                 }
             </p>
-            <LaterLink Sent="@LinkSent" Css="ld-later-hero" />
+            @if (!_lock.Closed)
+            {
+                <LaterLink Sent="@LinkSent" Css="ld-later-hero" />
+            }
             <ul class="ld-trust">
                 <li><i class="bi bi-check-circle-fill"></i>Okres próbny za 0 zł</li>
                 <li><i class="bi bi-check-circle-fill"></i>Bez umowy i wypowiedzenia</li>
@@ -58,7 +85,7 @@
         </div>
 
         <div class="ld-hero-stage ldl" data-ld-live>
-            <form class="ldl-form" action="/register" method="get" data-enhance="false">
+            <form class="ldl-form" action="@(_lock.Closed ? "/start" : "/register")" method="get" data-enhance="false">
                 <div class="ldl-form-k"><i class="bi bi-magic"></i>Sprawdź na żywo</div>
                 <label for="ldl-name">Jak nazywa się Twoje studio?</label>
                 <input id="ldl-name" name="nazwa" maxlength="40" autocomplete="organization" placeholder="np. Kasia Fit Studio" />
@@ -71,8 +98,16 @@
                         </label>
                     }
                 </div>
-                <button type="submit" class="lp-btn lp-btn-primary"><i class="bi bi-arrow-right-circle"></i>Zbuduj tę aplikację</button>
-                <small>Za darmo, bez karty.</small>
+                @if (_lock.Closed)
+                {
+                    <button type="submit" class="lp-btn lp-btn-primary"><i class="bi bi-bell"></i>Powiadom mnie o starcie</button>
+                    <small>Zapisy ruszają wkrótce.</small>
+                }
+                else
+                {
+                    <button type="submit" class="lp-btn lp-btn-primary"><i class="bi bi-arrow-right-circle"></i>Zbuduj tę aplikację</button>
+                    <small>Za darmo, bez karty.</small>
+                }
             </form>
             <div class="ldl-phone" style="--app:@_heroColors[0].Hex;--app2:@_heroColors[0].Hex2" aria-label="Podgląd aplikacji dla Twoich klientów">
                 <div class="ldl-scr">
@@ -120,6 +155,12 @@
         </ul>
     </div>
 </section>
+
+@if (DemoOn)
+{
+    <!-- KONTO TESTOWE: wejście jako trener albo klient, bez rejestracji -->
+    <DemoBand ResetHour="_demoHour" Id="home" />
+}
 
 @if (_garmin && _plans.Any(p => p.Wearables))
 {
@@ -518,22 +559,41 @@
         <h2>@_s("cta_title", "Oddaj papierologię aplikacji. Wróć do trenowania.")</h2>
         <p>@_s("cta_subtitle", "Zbuduj aplikację w kilka minut i zaproś pierwszych klientów jeszcze dziś. Okres próbny jest za darmo.")</p>
         <div class="ld-ctas ld-cta-btns">
-            <a href="/register" class="lp-btn lp-btn-energy"><i class="bi bi-rocket-takeoff"></i>@_s("cta_button", "Zbuduj swoją aplikację")</a>
+            @if (_lock.Closed)
+            {
+                <a href="/start" class="lp-btn lp-btn-energy"><i class="bi bi-bell"></i>Powiadom mnie o starcie</a>
+            }
+            else
+            {
+                <a href="/register" class="lp-btn lp-btn-energy"><i class="bi bi-rocket-takeoff"></i>@_s("cta_button", "Zbuduj swoją aplikację")</a>
+            }
+            @if (DemoOn)
+            {
+                <a href="/demo" class="lp-btn lp-btn-white" data-enhance-nav="false"><i class="bi bi-play-circle"></i>Wypróbuj konto testowe</a>
+            }
         </div>
-        @if (DemoOn)
+        @if (!_lock.Closed)
         {
-            <p class="ld-demo-note ld-demo-note-dark"><a href="/demo" data-enhance-nav="false">Najpierw wypróbuj demo bez konta</a></p>
+            <LaterLink Sent="@LinkSent" Css="ld-later-dark" />
         }
-        <LaterLink Sent="@LinkSent" Css="ld-later-dark" />
     </div>
 </section>
 
-<a href="/register" class="lp-sticky-cta"><i class="bi bi-rocket-takeoff"></i>Zbuduj swoją aplikację</a>
+@if (_lock.Closed)
+{
+    <a href="/start" class="lp-sticky-cta"><i class="bi bi-bell"></i>Zapisy wkrótce — powiadom mnie</a>
+}
+else
+{
+    <a href="/register" class="lp-sticky-cta"><i class="bi bi-rocket-takeoff"></i>Zbuduj swoją aplikację</a>
+}
 
 </div>
 
 @code {
     private Dictionary<string, string> _settings = new();
+    private RegistrationLockService.LockState _lock = RegistrationLockService.Evaluate(new Dictionary<string, string>(), DateTime.UtcNow);
+    private int? _demoHour;
     /// <summary>Garmin włączony globalnie w Portalu — wtedy sekcja o zegarkach i pozycja w cenniku.</summary>
     private bool _garmin, _sms;
     private string _trialPlanId = "";
@@ -661,6 +721,8 @@
             SiteSettingsService.Keys.HeroCtaUrl, SiteSettingsService.Keys.CtaTitle, SiteSettingsService.Keys.CtaSubtitle,
             SiteSettingsService.Keys.CtaButton, SiteSettingsService.Keys.DemoEnabled, SiteSettingsService.Keys.GarminEnabled);
         _garmin = _settings.GetValueOrDefault(SiteSettingsService.Keys.GarminEnabled) == "true";
+        _lock = await Lock.GetAsync();
+        if (DemoOn) _demoHour = (await Demo.GetConfigAsync()).ResetHour;
         _sms = await Settings.PlatformSmsOnAsync();
         _trialPlanId = await Settings.GetAsync(SiteSettingsService.Keys.TrialPlanId);
 

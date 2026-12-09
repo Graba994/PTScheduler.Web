@@ -65,6 +65,18 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
         public const string RegistrationDailyLimit = "registration_daily_limit";
         /// <summary>Ile aplikacji w planie darmowym (bez karty) startuje dziennie automatycznie; reszta czeka w kolejce.</summary>
         public const string RegistrationFreeDailyLimit = "registration_free_daily_limit";
+        // Zamknięte zapisy (np. przed startem kampanii): strona /start z odliczaniem, lista „powiadom mnie”.
+        public const string RegistrationClosed = "registration_closed";
+        /// <summary>Od kiedy zamknięte (UTC, ISO 8601; pusty = od razu).</summary>
+        public const string RegistrationClosedFrom = "registration_closed_from";
+        /// <summary>Kiedy zapisy otworzą się same (UTC, ISO 8601; pusty = do odwołania).</summary>
+        public const string RegistrationOpenAt = "registration_open_at";
+        public const string RegistrationClosedTitle = "registration_closed_title";
+        public const string RegistrationClosedText = "registration_closed_text";
+        /// <summary>Z ważnym kodem zaproszenia można się zarejestrować mimo zamkniętych zapisów.</summary>
+        public const string RegistrationClosedInvites = "registration_closed_invites";
+        /// <summary>Formularz „powiadom mnie o starcie” na stronie /start.</summary>
+        public const string RegistrationWaitlist = "registration_waitlist";
         /// <summary>Płatność przy publikacji z kreatora: „auto” (Stripe, a bez niego bramka sklepu), „stripe”, „autopay”, „payu”, „przelewy24”.</summary>
         public const string RegistrationGateway = "registration_gateway";
         /// <summary>Kwota płatności weryfikacyjnej przez Autopay / PayU / Przelewy24 (domyślnie 1 zł).</summary>
@@ -386,6 +398,8 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
     private static readonly Dictionary<string, string> Defaults = new()
     {
         [Keys.MainDomain] = "hantly.pl",
+        [Keys.RegistrationClosedInvites] = "true",
+        [Keys.RegistrationWaitlist] = "true",
         [Keys.BrandImageModel] = "google/gemini-3-pro-image-preview",
         [Keys.BrandImageSize] = "4K",
         [Keys.NpmAutoRegister] = "true",

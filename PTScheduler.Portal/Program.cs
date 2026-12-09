@@ -124,6 +124,7 @@ builder.Services.AddScoped<PTScheduler.Portal.Services.Social.DmService>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.FilmPublisher>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.LibraryService>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.BrandKitService>();
+builder.Services.AddScoped<RegistrationLockService>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.AdsClient>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.AdsService>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.WatchClient>();
@@ -192,7 +193,7 @@ builder.Services.AddRateLimiter(o =>
     {
         // Wejście do publicznego demo: każde tworzy jednorazowy token — limit na adres IP.
         // „Wyślij mi link” ze strony głównej — każde wysłanie to e-mail, więc limit na adres IP.
-        if (ctx.Request.Path.StartsWithSegments("/link-na-pozniej"))
+        if (ctx.Request.Path.StartsWithSegments("/link-na-pozniej") || ctx.Request.Path.StartsWithSegments("/powiadom-o-starcie"))
             return System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter("later:" + (ctx.Connection.RemoteIpAddress?.ToString() ?? "?"), _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
             {
                 PermitLimit = 5,
@@ -461,6 +462,28 @@ app.MapGet("/api/internal/git-config", async (HttpContext ctx, SiteSettingsServi
 
 // „Nie teraz? Wyślemy Ci link” ze strony głównej: jeden e-mail z linkiem do kreatora (z nazwą studia
 // i kolorem z kreatora na żywo). Adresu nie zapisujemy; ten sam adres dostaje link najwyżej raz na 10 minut.
+// Zapisy zamknięte: „powiadom mnie o starcie” ze strony /start (zgoda wymagana, ukryte pole na boty, limit jak wyżej).
+app.MapPost("/powiadom-o-starcie", async (HttpContext ctx, Microsoft.AspNetCore.Antiforgery.IAntiforgery antiforgery, RegistrationLockService registrationLock) =>
+{
+    var form = await ctx.Request.ReadFormAsync();
+    var srcValue = form["src"].ToString().ToLowerInvariant();
+    var src = PTScheduler.Portal.Services.Social.LinkService.ValidCode(srcValue) ? srcValue : null;
+    string Back(string code) => $"/start?zapis={code}{(src is null ? "" : "&src=" + src)}#zapis";
+    try { await antiforgery.ValidateRequestAsync(ctx); }
+    catch (Microsoft.AspNetCore.Antiforgery.AntiforgeryValidationException) { return Results.Redirect(Back("blad")); }
+    if (!string.IsNullOrEmpty(form["strona"])) return Results.Redirect(Back("ok")); // ukryte pole wypełnił bot
+    if (form["zgoda"] != "tak") return Results.Redirect(Back("zgoda"));
+    return Results.Redirect(Back(await registrationLock.JoinAsync(form["email"], src) switch
+    {
+        RegistrationLockService.JoinResult.Added => "ok",
+        RegistrationLockService.JoinResult.Already => "juz",
+        _ => "blad",
+    }));
+});
+app.MapGet("/api/panel/start/lista.csv", async (RegistrationLockService registrationLock) =>
+    Results.File(System.Text.Encoding.UTF8.GetBytes(await registrationLock.CsvAsync()), "text/csv; charset=utf-8", "hantly-lista-startowa.csv"))
+    .RequireAuthorization(p => p.RequireRole("Admin"));
+
 app.MapPost("/link-na-pozniej", async (HttpContext ctx, Microsoft.AspNetCore.Antiforgery.IAntiforgery antiforgery,
     EmailService email, Microsoft.Extensions.Caching.Memory.IMemoryCache cache, IConfiguration config, ILogger<Program> log) =>
 {

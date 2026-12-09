@@ -1,0 +1,39 @@
+@* Konto testowe (publiczne demo) wyraźnie na stronie: dwa wejścia — jako trener i jako klient. Dane są przykładowe
+   i co noc wracają do początku; wiadomości, SMS-y i płatności są w demo wyłączone. *@
+<section class="dm-band @(Dark ? "is-dark" : "")" id="demo" aria-labelledby="dm-title-@Id">
+    <div class="lp-container dm-inner">
+        <div class="dm-copy">
+            <span class="dm-eyebrow"><span class="dm-live" aria-hidden="true"></span>Konto testowe na żywo</span>
+            <h2 id="dm-title-@Id">Wypróbuj Hantly bez zakładania konta</h2>
+            <p>Prawdziwa aplikacja z przykładowym studiem: grafik, klienci, karnety, płatności i plany treningowe. Klikaj śmiało — @Reset</p>
+            <ul class="dm-facts">
+                <li><i class="bi bi-arrow-counterclockwise"></i>@ResetShort</li>
+                <li><i class="bi bi-shield-check"></i>wiadomości, SMS-y i płatności wyłączone</li>
+                <li><i class="bi bi-person-x"></i>bez rejestracji i bez karty</li>
+            </ul>
+        </div>
+        <div class="dm-cards">
+            <a class="dm-card" href="/demo" data-enhance-nav="false">
+                <span class="dm-ico"><i class="bi bi-person-workspace"></i></span>
+                <span class="dm-card-txt"><b>Jako trener</b><small>grafik, klienci, płatności i asystent AI</small></span>
+                <i class="bi bi-arrow-right dm-go" aria-hidden="true"></i>
+            </a>
+            <a class="dm-card" href="/demo?jako=klient" data-enhance-nav="false">
+                <span class="dm-ico dm-ico-mint"><i class="bi bi-phone"></i></span>
+                <span class="dm-card-txt"><b>Jako klient</b><small>zapisy na treningi, karnety i plan w telefonie</small></span>
+                <i class="bi bi-arrow-right dm-go" aria-hidden="true"></i>
+            </a>
+        </div>
+    </div>
+</section>
+
+@code {
+    /// <summary>Godzina nocnego resetu (czas polski); null — reset wyłączony.</summary>
+    [Parameter] public int? ResetHour { get; set; }
+    [Parameter] public bool Dark { get; set; }
+    /// <summary>Rozróżnia nagłówki, gdy pasek jest na stronie więcej niż raz.</summary>
+    [Parameter] public string Id { get; set; } = "a";
+
+    private string Reset => ResetHour is int h ? $"codziennie o {h}:00 wszystko wraca do początku." : "przykładowe dane regularnie wracają do początku.";
+    private string ResetShort => ResetHour is int h ? $"dane wracają do początku codziennie o {h}:00" : "przykładowe dane, nie prawdziwe osoby";
+}
