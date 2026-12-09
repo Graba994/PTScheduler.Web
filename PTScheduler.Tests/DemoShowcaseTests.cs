@@ -108,5 +108,6 @@ public class DemoShowcasePreview
             File.WriteAllBytes(Path.Combine(dir, $"sc-{p.Key}-logo.png"), DemoShowcase.Mark(p.Monogram, p.Primary, p.Secondary, 512, true));
             File.WriteAllBytes(Path.Combine(dir, $"sc-{p.Key}-bg.jpg"), DemoShowcase.LoginBackground(p));
         }
+        File.WriteAllText(Path.Combine(dir, "sc-payload.json"), DemoShowcase.ToJson(DemoShowcase.Build(DemoShowcase.Presets[0], null, "kontakt@demo.invalid")));
     }
 }
