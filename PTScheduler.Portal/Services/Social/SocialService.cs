@@ -110,6 +110,7 @@ public class SocialService(
         {
             var (appId, hasSecret) = await MetaAppAsync();
             var longLived = false;
+            string? exchangeError = null;
             if (appId.Length > 0 && hasSecret && Unprotect(await settings.GetAsync(K.MetaAppSecret)) is { } secret)
             {
                 try
@@ -118,13 +119,18 @@ public class SocialService(
                     longLived = exchanged != userToken;
                     userToken = exchanged;
                 }
-                catch (InstagramApiException ex) when (!ex.TokenInvalid) { }
+                catch (InstagramApiException ex) when (!ex.TokenInvalid) { exchangeError = ex.Message; }
             }
+            else exchangeError = "brak App ID albo App Secret";
             var pages = await facebook.PagesAsync(userToken);
             // Token użytkownika — potrzebny do reklam (Marketing API nie przyjmuje tokenu strony).
             await settings.SetAsync(K.MetaUserToken, Secrets.Protect(userToken));
             await settings.SetAsync(K.MetaUserTokenExpires, DateTime.UtcNow.Add(longLived ? TimeSpan.FromDays(59) : TimeSpan.FromHours(1)).ToString("O"));
-            return pages.Count == 0 ? ([], "Token nie widzi żadnej strony. Zaznacz przy generowaniu uprawnienia do stron (pages_show_list, pages_manage_posts…) i wybierz stronę Hantly.") : (pages, null);
+            if (pages.Count == 0) return ([], "Token nie widzi żadnej strony. Zaznacz przy generowaniu uprawnienia do stron (pages_show_list, pages_manage_posts…) i wybierz stronę Hantly.");
+            // Bez wymiany na długi token tokeny stron wygasają razem z krótkim tokenem (ok. 1 h) — trzeba to powiedzieć głośno.
+            return longLived ? (pages, null) : (pages,
+                $"Uwaga: nie udało się zamienić tokenu na długi ({exchangeError ?? "Meta zwróciła ten sam token"}). " +
+                "Połączenie wygaśnie za ok. godzinę. Sprawdź, czy App ID i App Secret są z tej samej aplikacji, którą wybrano w Graph API Explorer.");
         }
         catch (InstagramApiException ex) { return ([], ex.Message); }
     }

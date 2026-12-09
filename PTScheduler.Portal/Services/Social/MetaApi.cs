@@ -28,7 +28,10 @@ public static class MetaApi
                 var msg = err.ValueKind == JsonValueKind.Object ? Str(err, "error_user_msg") ?? Str(err, "message") : err.ToString();
                 int? code = err.ValueKind == JsonValueKind.Object && err.TryGetProperty("code", out var c) && c.TryGetInt32(out var ci) ? ci : null;
                 int? sub = err.ValueKind == JsonValueKind.Object && err.TryGetProperty("error_subcode", out var s) && s.TryGetInt32(out var si) ? si : null;
-                throw new InstagramApiException(InstagramClient.Translate(msg, code, sub), code, sub);
+                var text = code == 190
+                    ? "Token Meta wygasł albo został cofnięty — wygeneruj nowy token i połącz stronę ponownie."
+                    : InstagramClient.Translate(msg, code, sub);
+                throw new InstagramApiException(text, code, sub);
             }
             if (!resp.IsSuccessStatusCode) throw new InstagramApiException($"Serwer Meta odrzucił zapytanie (HTTP {(int)resp.StatusCode}).");
             return json;
