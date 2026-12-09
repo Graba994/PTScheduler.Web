@@ -93,6 +93,10 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
         public const string DemoScenario = "demo_scenario";
         /// <summary>Godzina nocnego resetu (czas polski, 0–23; „off” — bez resetu).</summary>
         public const string DemoResetHour = "demo_reset_hour";
+        /// <summary>Wygląd pokazowy konta testowego (DemoShowcase.Presets) — przywracany przy nocnym resecie demo.</summary>
+        public const string DemoShowcasePreset = "demo_showcase_preset";
+        /// <summary>Własna nazwa studia pokazowego (pusta — nazwa z presetu).</summary>
+        public const string DemoShowcaseName = "demo_showcase_name";
         /// <summary>Kiedy ostatnio przywrócono dane demo (UTC, ISO).</summary>
         public const string DemoLastReset = "demo_last_reset";
         /// <summary>"false" wyłącza e-maile o nowych zgłoszeniach (domyślnie włączone, gdy jest adres).</summary>

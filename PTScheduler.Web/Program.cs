@@ -196,6 +196,7 @@ builder.Services.AddScoped<PTScheduler.Web.Services.AccountantPackService>();
 builder.Services.AddScoped<PTScheduler.Web.Services.PlanGeneratorService>();
 builder.Services.AddScoped<PTScheduler.Web.Services.CommunityExerciseClient>();
 builder.Services.AddScoped<PTScheduler.Web.Services.DemoScenarioService>();
+builder.Services.AddScoped<PTScheduler.Web.Services.ShowcaseService>();
 // Publiczne demo (włącza Portal): tryb pokazowy instancji i nakładki, które wtedy wstrzymują e-mail, SMS, push, płatności i KSeF.
 builder.Services.AddSingleton<PTScheduler.Web.Services.PublicDemoService>();
 builder.Services.AddSingleton<PTScheduler.Web.Services.BugReportService>();
@@ -996,6 +997,16 @@ app.MapGet("/demo/start", async (HttpContext ctx, string? t,
     await signInManager.SignInAsync(user, isPersistent: false);
     return Results.Redirect(asClient ? "/app" : "/dzis");
 }).AllowAnonymous();
+
+// „Ustawienia fabryczne” konta testowego: wygląd pokazowy z Portalu (nazwa, kolory, logo, ikona, tło logowania, strona).
+app.MapPost("/internal/demo/showcase", async (HttpContext ctx, PTScheduler.Web.Services.ShowcaseService showcase) =>
+{
+    if (!InternalSecretMatches(ctx)) return Results.NotFound();
+    var dto = await ctx.Request.ReadFromJsonAsync<PTScheduler.Application.Demo.ShowcaseDto>();
+    if (dto is null) return Results.BadRequest();
+    var (ok, message) = await showcase.ApplyAsync(dto);
+    return Results.Json(new { ok, message }, statusCode: ok ? 200 : 400);
+});
 
 app.MapPost("/internal/demo/clear", async (HttpContext ctx, PTScheduler.Web.Services.DemoScenarioService demo) =>
 {

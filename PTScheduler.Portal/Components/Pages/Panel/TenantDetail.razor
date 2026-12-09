@@ -1273,6 +1273,56 @@ else
                             </div>
                             <div class="small text-muted mt-2">Usuwane są wyłącznie dane demo (klienci <code>@@demo.invalid</code> i to, co dodał generator) — ustawienia i konto trenera zostają.</div>
 
+                            <hr class="my-4" />
+                            <h3 class="h6 mb-1"><i class="bi bi-stars me-1"></i>Ustawienia fabryczne — wygląd pokazowy</h3>
+                            <p class="small text-muted mb-3">
+                                Zmyślone studio z dopiskiem „· demo”: nazwa, logo z monogramem, ikona aplikacji, kolory, tło logowania i strona główna z szablonu.
+                                „Ustawienia fabryczne” to ten wygląd plus świeże dane z zaznaczonego wyżej scenariusza. Nocny reset publicznego demo przywraca ostatnio wybrany wygląd.
+                            </p>
+                            <div class="demo-grid">
+                                @foreach (var p in DemoShowcase.Presets)
+                                {
+                                    var key = p.Key;
+                                    <button type="button" class="demo-opt @(_showcase == key ? "on" : "")" @onclick="() => _showcase = key" disabled="@_demoBusy">
+                                        <span class="d-flex align-items-center gap-2">
+                                            <img src="@ShowcaseMark(p)" alt="" width="34" height="34" />
+                                            <b>@p.Name</b><small class="text-muted ms-auto">@p.Label</small>
+                                        </span>
+                                        <small>@p.Hint</small>
+                                    </button>
+                                }
+                            </div>
+                            <div class="row g-2 mt-2 align-items-end">
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-semibold" for="sc-name">Nazwa studia</label>
+                                    <input id="sc-name" class="form-control form-control-sm" maxlength="80" @bind="_showcaseName" placeholder="@DemoShowcase.Find(_showcase).Name" />
+                                </div>
+                                <div class="col-md-6 d-flex flex-wrap gap-2">
+                                    @if (_confirmFactory)
+                                    {
+                                        <button class="btn btn-warning btn-sm" @onclick="FactoryResetAsync" disabled="@(_demoBusy || string.IsNullOrEmpty(_demoScenario))">
+                                            @if (_demoBusy && _demoAction == "factory") { <span class="spinner-border spinner-border-sm me-1"></span> }
+                                            Tak, przywróć
+                                        </button>
+                                        <button class="btn btn-link btn-sm" @onclick="() => _confirmFactory = false" disabled="@_demoBusy">Anuluj</button>
+                                    }
+                                    else
+                                    {
+                                        <button class="btn btn-primary btn-sm" @onclick="() => _confirmFactory = true" disabled="@(_demoBusy || string.IsNullOrEmpty(_demoScenario))">
+                                            <i class="bi bi-arrow-counterclockwise me-1"></i>Przywróć ustawienia fabryczne
+                                        </button>
+                                        <button class="btn btn-outline-secondary btn-sm" @onclick="ShowcaseOnlyAsync" disabled="@_demoBusy">
+                                            @if (_demoBusy && _demoAction == "showcase") { <span class="spinner-border spinner-border-sm me-1"></span> }
+                                            Tylko wygląd
+                                        </button>
+                                    }
+                                </div>
+                            </div>
+                            @if (_confirmFactory)
+                            {
+                                <div class="small text-muted mt-2">Nazwa, logo, kolory i strona główna konta zostaną zastąpione wyglądem „@(string.IsNullOrWhiteSpace(_showcaseName) ? DemoShowcase.Find(_showcase).Name : _showcaseName)”, a dane demo — świeżymi ze scenariusza „@(_demo.Scenarios.FirstOrDefault(x => x.Key == _demoScenario)?.Name ?? _demoScenario)”.</div>
+                            }
+
                             @if (_demoOutcome is { } o)
                             {
                                 <div class="alert @(o.Ok ? "alert-success" : "alert-danger") py-2 small mt-3 mb-2">@o.Message</div>
@@ -1482,6 +1532,7 @@ else
         StateHasChanged();
         _demo = await DemoSvc.GetAsync(_tenant);
         if (_demo.Loaded && _demo.Scenario is { } s) _demoScenario = s;
+        if (await DemoSvc.SavedShowcaseAsync() is { } saved) (_showcase, _showcaseName) = (DemoShowcase.Find(saved.Preset).Key, saved.Name);
     }
 
     private async Task LoadDemoAsync()
@@ -1493,6 +1544,42 @@ else
             _demoOutcome = await DemoSvc.LoadAsync(Id, _demoScenario);
             _demo = await DemoSvc.GetAsync(_tenant!);
         }
+        finally { _demoBusy = false; _demoAction = null; }
+    }
+
+    // ── Ustawienia fabryczne konta testowego (wygląd pokazowy) ──
+    private string _showcase = DemoShowcase.Presets[0].Key;
+    private string? _showcaseName;
+    private bool _confirmFactory;
+    private static readonly Dictionary<string, string> ShowcaseMarks = new();
+
+    /// <summary>Podgląd znaku studia (mały PNG jako data URI, liczony raz na preset).</summary>
+    private static string ShowcaseMark(DemoShowcase.Preset p)
+    {
+        lock (ShowcaseMarks)
+        {
+            if (!ShowcaseMarks.TryGetValue(p.Key, out var uri))
+                ShowcaseMarks[p.Key] = uri = "data:image/png;base64," + Convert.ToBase64String(DemoShowcase.Mark(p.Monogram, p.Primary, p.Secondary, 96, rounded: true));
+            return uri;
+        }
+    }
+
+    private async Task FactoryResetAsync()
+    {
+        if (string.IsNullOrEmpty(_demoScenario)) return;
+        _demoBusy = true; _demoAction = "factory"; _demoOutcome = null;
+        try
+        {
+            _demoOutcome = await DemoSvc.FactoryResetAsync(Id, _showcase, _showcaseName, _demoScenario);
+            _demo = await DemoSvc.GetAsync(_tenant!);
+        }
+        finally { _demoBusy = false; _demoAction = null; _confirmFactory = false; }
+    }
+
+    private async Task ShowcaseOnlyAsync()
+    {
+        _demoBusy = true; _demoAction = "showcase"; _demoOutcome = null;
+        try { _demoOutcome = await DemoSvc.ShowcaseAsync(Id, _showcase, _showcaseName); }
         finally { _demoBusy = false; _demoAction = null; }
     }
 

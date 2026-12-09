@@ -80,14 +80,19 @@ public class PublicDemoService(
         return (true, on ? "Demo działa — przycisk „Wypróbuj demo” jest już na stronie głównej." : "Demo wyłączone — przycisk zniknął ze strony głównej.");
     }
 
-    /// <summary>Dane demo od nowa (scenariusz wczytany jeszcze raz — daty względem dzisiaj).</summary>
+    /// <summary>
+    /// Dane demo od nowa (scenariusz wczytany jeszcze raz — daty względem dzisiaj) i — gdy był ustawiony — wygląd pokazowy,
+    /// żeby zmiany gości w nazwie, kolorach czy stronie też wracały do początku.
+    /// </summary>
     public async Task<(bool Ok, string Message)> ResetAsync()
     {
         var cfg = await GetConfigAsync();
         if (cfg.TenantId is not { } id) return (false, "Nie wybrano konta demo.");
+        var look = await demo.SavedShowcaseAsync() is { } saved ? await demo.ShowcaseAsync(id, saved.Preset, saved.Name) : null;
         var r = await demo.LoadAsync(id, cfg.Scenario);
         if (r.Ok) await settings.SetAsync(SiteSettingsService.Keys.DemoLastReset, DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture));
-        return (r.Ok, r.Ok ? "Dane demo przywrócone." : r.Message);
+        if (look is { Ok: false }) logger.LogWarning("Publiczne demo: wygląd pokazowy nie wrócił: {Message}", look.Message);
+        return (r.Ok, r.Ok ? (look is { Ok: true } ? "Dane i wygląd demo przywrócone." : "Dane demo przywrócone.") : r.Message);
     }
 
     /// <summary>Adres wejścia gościa (null, gdy demo jest wyłączone albo instancja nie ma sekretu).</summary>
