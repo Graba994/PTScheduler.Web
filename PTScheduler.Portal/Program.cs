@@ -765,9 +765,14 @@ app.MapGet("/media/film/{id:int}/{signature}.mp4", async (int id, string signatu
     await films.FileAsync(id, signature) is { } path ? Results.File(path, "video/mp4", enableRangeProcessing: true) : Results.NotFound());
 
 // Biblioteka treści: własne pliki (podgląd w panelu).
-app.MapGet("/api/panel/library/{id:int}.jpg", async (int id, PTScheduler.Portal.Services.Social.LibraryService library) =>
+app.MapGet("/api/panel/library/{id:int}.jpg", async (int id, bool? download, PTScheduler.Portal.Services.Social.LibraryService library) =>
     await library.UploadBytesAsync(id) is { } data
-        ? Results.File(data, PTScheduler.Portal.Services.Social.LibraryService.ContentType(data))
+        ? Results.File(data, PTScheduler.Portal.Services.Social.LibraryService.ContentType(data),
+            download == true ? $"hantly-{id}.{PTScheduler.Portal.Services.Social.LibraryService.ContentType(data).Split('/')[1]}" : null)
+        : Results.NotFound()).RequireAuthorization(p => p.RequireRole("Admin"));
+app.MapGet("/api/panel/library/screen/{file}", async (string file, PTScheduler.Portal.Services.Social.LibraryService library) =>
+    await library.ScreenFileAsync(file) is { } s
+        ? Results.File(s.Data, PTScheduler.Portal.Services.Social.LibraryService.ContentType(s.Data), s.Name)
         : Results.NotFound()).RequireAuthorization(p => p.RequireRole("Admin"));
 
 // Studio reklam: teksty reklam do Excela (średnik, UTF-8 z BOM).

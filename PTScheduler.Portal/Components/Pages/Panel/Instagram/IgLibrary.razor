@@ -67,7 +67,11 @@ else
                             <button class="btn btn-outline-primary btn-sm" disabled="@_busy" @onclick="() => UseAsync(item)">
                                 <i class="bi bi-plus-lg me-1"></i>@(PostId is null ? (item.Kind == "video" ? "Post z filmem" : "Nowy post") : "Dodaj")
                             </button>
-                            <button class="btn btn-link btn-sm p-0 ms-auto" title="Tytuł i tagi" aria-label="Tytuł i tagi" @onclick="() => Edit(item)"><i class="bi bi-tags"></i></button>
+                            @if (item.Download is not null)
+                            {
+                                <a class="btn btn-link btn-sm p-0 ms-auto" href="@item.Download" download target="_blank" rel="noopener" title="Pobierz oryginał" aria-label="Pobierz oryginał"><i class="bi bi-download"></i></a>
+                            }
+                            <button class="btn btn-link btn-sm p-0 @(item.Download is null ? "ms-auto" : "")" title="Tytuł i tagi" aria-label="Tytuł i tagi" @onclick="() => Edit(item)"><i class="bi bi-tags"></i></button>
                             @if (item.Source == "upload" && item.LibraryId is int lid && PostId is null)
                             {
                                 <button class="btn btn-link btn-sm p-0 text-danger" title="Usuń z biblioteki" aria-label="Usuń z biblioteki" @onclick="() => DeleteAsync(lid)"><i class="bi bi-trash3"></i></button>

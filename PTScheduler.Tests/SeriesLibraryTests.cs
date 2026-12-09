@@ -33,6 +33,17 @@ public class SeriesLibraryTests
     }
 
     [Fact]
+    public void Brand_paths_stay_inside_brand_folder()
+    {
+        LibraryService.SafeBrandRef("hantly-logo.png").Should().BeTrue();
+        LibraryService.SafeBrandRef("social/hantly-facebook-tlo.png").Should().BeTrue();
+        LibraryService.SafeBrandRef("../appsettings.json").Should().BeFalse();
+        LibraryService.SafeBrandRef("social/../../x.png").Should().BeFalse();
+        LibraryService.SafeBrandRef("a/b/c.png").Should().BeFalse();
+        LibraryService.SafeBrandRef("/etc/passwd").Should().BeFalse();
+    }
+
+    [Fact]
     public void Content_type_by_header()
     {
         LibraryService.ContentType([0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D]).Should().Be("image/png");
