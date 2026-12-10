@@ -1,5 +1,7 @@
 # PTScheduler SaaS — Deployment Guide
 
+> **Nowy serwer VPS?** Zobacz [VPS.md](VPS.md) — instalacja całej platformy jednym poleceniem (`deploy/install.sh`).
+
 ## Architecture
 
 Each trainer gets a fully isolated instance:
