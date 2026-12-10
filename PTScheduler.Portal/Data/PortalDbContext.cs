@@ -53,6 +53,9 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options)
     public DbSet<LibraryItem> LibraryItems => Set<LibraryItem>();
     public DbSet<LaunchSignup> LaunchSignups => Set<LaunchSignup>();
     public DbSet<AdPromotion> AdPromotions => Set<AdPromotion>();
+    public DbSet<AdCampaign> AdCampaigns => Set<AdCampaign>();
+    public DbSet<CommunityGroup> CommunityGroups => Set<CommunityGroup>();
+    public DbSet<CommunityGroupPost> CommunityGroupPosts => Set<CommunityGroupPost>();
     public DbSet<WatchItem> WatchItems => Set<WatchItem>();
     public DbSet<WatchDay> WatchDays => Set<WatchDay>();
     public DbSet<StudioPromotion> StudioPromotions => Set<StudioPromotion>();
@@ -668,6 +671,39 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options)
             e.Property(x => x.Title).HasMaxLength(200);
             e.HasOne<InstagramPost>().WithMany().HasForeignKey(x => x.PostId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne<TrackedLink>().WithMany().HasForeignKey(x => x.LinkId).OnDelete(DeleteBehavior.SetNull);
+        });
+        b.Entity<AdCampaign>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(120);
+            e.Property(x => x.Template).HasMaxLength(32);
+            e.Property(x => x.Goal).HasMaxLength(16);
+            e.Property(x => x.Cities).HasMaxLength(300);
+            e.Property(x => x.InterestsJson).HasMaxLength(2000);
+            e.Property(x => x.Visual).HasMaxLength(16);
+            e.Property(x => x.Headline).HasMaxLength(120);
+            e.Property(x => x.Body).HasMaxLength(600);
+            e.Property(x => x.Platforms).HasMaxLength(100);
+            e.Property(x => x.DailyBudget).HasPrecision(10, 2);
+            e.Property(x => x.LinksJson).HasMaxLength(1000);
+            e.Property(x => x.Error).HasMaxLength(1000);
+            e.HasOne<AdPromotion>().WithMany().HasForeignKey(x => x.PromotionId).OnDelete(DeleteBehavior.SetNull);
+        });
+        b.Entity<CommunityGroup>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(160);
+            e.Property(x => x.Url).HasMaxLength(500);
+            e.Property(x => x.Members).HasMaxLength(40);
+            e.Property(x => x.PromoDays).HasMaxLength(20);
+            e.Property(x => x.Rules).HasMaxLength(1000);
+            e.Property(x => x.Notes).HasMaxLength(1000);
+            e.HasOne<TrackedLink>().WithMany().HasForeignKey(x => x.LinkId).OnDelete(DeleteBehavior.SetNull);
+        });
+        b.Entity<CommunityGroupPost>(e =>
+        {
+            e.HasIndex(x => x.GroupId);
+            e.Property(x => x.Tone).HasMaxLength(16);
+            e.Property(x => x.Text).HasMaxLength(3000);
+            e.HasOne<CommunityGroup>().WithMany().HasForeignKey(x => x.GroupId).OnDelete(DeleteBehavior.Cascade);
         });
         b.Entity<LibraryItem>(e =>
         {

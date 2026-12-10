@@ -202,6 +202,30 @@ public static class InstagramGraphics
         return (jpeg, w, h);
     }
 
+    /// <summary>
+    /// Grafika w dowolnym rozmiarze reklamy (np. 1200×628, 1080×1920): w tych samych proporcjach — na całą grafikę,
+    /// w innych — wyśrodkowana na tle marki, bez przycinania napisów.
+    /// </summary>
+    public static byte[] Framed(byte[] image, int w, int h, string theme = "grafit")
+    {
+        var (iw, ih) = InstagramRules.ImageSize(image);
+        var same = iw > 0 && ih > 0 && Math.Abs((double)iw / ih - (double)w / h) < 0.02;
+        var t = FindTheme(theme);
+        var pad = Math.Min(w, h) * 0.05f;
+        var doc = Document.Create(c => c.Page(page =>
+        {
+            page.Size(w * Scale, h * Scale, Unit.Point);
+            page.Margin(0);
+            if (!same)
+            {
+                page.Background().Svg(Background(t, w, h));
+                page.Content().Padding(pad * Scale, Unit.Point).AlignCenter().AlignMiddle().Image(image).FitArea();
+            }
+            else page.Content().Image(image).FitUnproportionally();
+        }));
+        return doc.GenerateImages(new ImageGenerationSettings { ImageFormat = ImageFormat.Jpeg, RasterDpi = Dpi, ImageCompressionQuality = ImageCompressionQuality.High }).First();
+    }
+
     private static string Background(Theme t, int w, int h)
     {
         var sb = new StringBuilder();

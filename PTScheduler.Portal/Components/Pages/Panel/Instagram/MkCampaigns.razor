@@ -1,0 +1,148 @@
+@using PTScheduler.Portal.Services.Social
+@inject CampaignService Campaigns
+
+@* Kampanie: limit miesięczny i „Wstrzymaj wszystko”, szablony startu i lista kampanii z wynikami z linków śledzących. *@
+
+<div class="mkt-limit pp-card">
+    <div class="flex-grow-1 min-w-0">
+        <div class="pp-label mb-1">Limit miesięczny wszystkich reklam</div>
+        @if (_editLimit)
+        {
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <label class="visually-hidden" for="mkt-limit">Limit miesięczny w złotych</label>
+                <input id="mkt-limit" type="number" min="50" step="50" class="form-control form-control-sm" style="max-width:140px" @bind="_limitInput" />
+                <span class="small text-muted">zł</span>
+                <button class="btn btn-primary btn-sm" @onclick="SaveLimitAsync">Zapisz</button>
+                <button class="btn btn-link btn-sm" @onclick="() => _editLimit = false">Anuluj</button>
+            </div>
+        }
+        else
+        {
+            <div><strong>@Money(_spent)</strong> z <strong>@Money(_limit)</strong> wydane w tym miesiącu <button class="btn btn-link btn-sm p-0 ms-1" @onclick="() => { _limitInput = _limit; _editLimit = true; }">zmień limit</button></div>
+            <div class="small text-muted">Uruchomienie kampanii ponad limit jest zablokowane. Paczki wgrane ręcznie ustawiasz w panelach platform.</div>
+        }
+    </div>
+    @if (_confirmStop)
+    {
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="small fw-semibold">Wstrzymać wszystkie reklamy Meta?</span>
+            <button class="btn btn-danger btn-sm" @onclick="PauseAllAsync" disabled="@_busy">Tak, wstrzymaj</button>
+            <button class="btn btn-outline-secondary btn-sm" @onclick="() => _confirmStop = false">Nie</button>
+        </div>
+    }
+    else
+    {
+        <button class="btn btn-outline-danger btn-sm" @onclick="() => _confirmStop = true"><i class="bi bi-pause-circle me-1"></i>Wstrzymaj wszystko</button>
+    }
+</div>
+
+<h2 class="mkt-h2">Szablony na start</h2>
+<div class="mkt-templates">
+    @foreach (var t in CampaignService.Templates)
+    {
+        <a class="mkt-template" href="/panel/marketing/kampania?szablon=@t.Key">
+            <span class="mkt-template-when">@t.When</span>
+            <strong>@t.Name</strong>
+            <span class="mkt-template-text">@t.Text</span>
+            <span class="mkt-template-ch">@string.Join(" · ", t.Platforms.Split(',').Select(k => CampaignService.PlatformOf(k)?.Label ?? k))</span>
+        </a>
+    }
+</div>
+
+<section class="pp-card pp-card-flush mt-3">
+    <div class="pp-card-head">
+        <h2 class="pp-card-title">Kampanie</h2>
+        <div class="pp-card-actions"><a class="btn btn-primary btn-sm" href="/panel/marketing/kampania"><i class="bi bi-plus-lg me-1"></i>Nowa kampania</a></div>
+    </div>
+    @if (_rows is null)
+    {
+        <div class="text-muted small p-3"><span class="spinner-border spinner-border-sm me-2"></span>Wczytuję…</div>
+    }
+    else if (_rows.Count == 0)
+    {
+        <p class="pp-card-sub px-4 pb-4 mb-0">Jeszcze nie ma kampanii. Wybierz szablon powyżej — kreator poprowadzi przez 5 kroków, a reklama powstanie wstrzymana.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table align-middle mb-0 mkt-table">
+                <thead><tr><th>Kampania</th><th>Platformy</th><th>Stan</th><th class="text-end">Budżet</th><th class="text-end">Kliknięcia</th><th class="text-end">Zapisy i konta</th><th class="text-end">Koszt rejestracji</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var r in _rows)
+                    {
+                        var c = r.Campaign;
+                        var (label, tone) = CampaignService.Display(c, r.Promotion);
+                        <tr>
+                            <td><a class="fw-semibold" href="/panel/marketing/kampania/@c.Id">@c.Name</a>@if (c.Error is not null) { <div class="small text-danger text-truncate" style="max-width:280px" title="@c.Error">@c.Error</div> }</td>
+                            <td class="text-nowrap">@foreach (var k in CampaignService.PlatformKeys(c)) { <i class="bi @CampaignService.PlatformOf(k)!.Icon me-1" title="@CampaignService.PlatformOf(k)!.Label"></i> }</td>
+                            <td><span class="pp-chip pp-tone-@tone">@label</span></td>
+                            <td class="text-end text-nowrap">@Money(c.DailyBudget)/dzień</td>
+                            <td class="text-end">@r.Stats.Clicks</td>
+                            <td class="text-end">@r.Stats.Signups</td>
+                            <td class="text-end">@(r.Stats.CostPerSignup is { } cps ? Money(cps) : "—")</td>
+                            <td class="text-end text-nowrap">
+                                @if (c.Status == AdCampaignStatus.Active)
+                                {
+                                    <button class="btn btn-outline-secondary btn-sm" @onclick="() => PauseAsync(c.Id)" disabled="@_busy">Wstrzymaj</button>
+                                }
+                                @if (c.Status != AdCampaignStatus.Draft && CampaignService.PlatformKeys(c).Any(k => k != "meta" || r.Promotion is null))
+                                {
+                                    <a class="btn btn-outline-primary btn-sm" href="/api/panel/marketing/kampania/@c.Id/paczka.zip" download><i class="bi bi-download me-1"></i>Paczka</a>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter] public EventCallback<(bool, string)> Flash { get; set; }
+
+    private List<CampaignService.Row>? _rows;
+    private decimal _limit, _spent, _limitInput;
+    private bool _editLimit, _confirmStop, _busy;
+    private static readonly System.Globalization.CultureInfo Pl = new("pl-PL");
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _rows = await Campaigns.ListAsync();
+        _limit = await Campaigns.LimitAsync();
+        _spent = (await Campaigns.OverviewAsync()).Spent;
+    }
+
+    private async Task SaveLimitAsync()
+    {
+        await Campaigns.SaveLimitAsync(_limitInput);
+        _editLimit = false;
+        await LoadAsync();
+        await Flash.InvokeAsync((true, $"Limit miesięczny: {Money(_limit)}."));
+    }
+
+    private async Task PauseAsync(int id)
+    {
+        _busy = true;
+        var (ok, message) = await Campaigns.PauseAsync(id);
+        _busy = false;
+        await LoadAsync();
+        await Flash.InvokeAsync((ok, message));
+    }
+
+    private async Task PauseAllAsync()
+    {
+        _busy = true;
+        var (paused, errors) = await Campaigns.PauseAllAsync();
+        _busy = false;
+        _confirmStop = false;
+        await LoadAsync();
+        await Flash.InvokeAsync(errors.Count == 0
+            ? (true, paused == 0 ? "Żadna reklama Meta nie działała." : $"Wstrzymano reklamy Meta: {paused}.")
+            : (false, $"Wstrzymano {paused}, błędy: {string.Join("; ", errors)} — sprawdź w Menedżerze reklam Meta."));
+    }
+
+    private static string Money(decimal v) => v.ToString(v % 1 == 0 ? "N0" : "N2", Pl) + " zł";
+}
