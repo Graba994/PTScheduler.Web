@@ -3,6 +3,8 @@
 @* Wybór okresu w finansach: strzałki ‹ › (poprzedni/następny okres tej samej długości), szybkie skróty i kalendarz miesięcy
    z kwotą i słupkiem przychodu przy każdym miesiącu — klik wybiera miesiąc, a w trybie „Zakres” pierwszy i ostatni miesiąc. *@
 <div class="fp">
+    @* Kalendarz rozwija się pod przyciskiem (kotwica = pasek ze strzałkami), na telefonie na całą szerokość. *@
+    <div class="fp-anchor">
     <div class="fp-bar">
         <button type="button" class="fp-arrow" title="Poprzedni okres" aria-label="Poprzedni okres" @onclick="() => PickAsync(Value.Shift(-1))"><i class="bi bi-chevron-left"></i></button>
         <button type="button" class="fp-current @(_open ? "is-open" : "")" aria-expanded="@(_open ? "true" : "false")" aria-haspopup="dialog" @onclick="ToggleAsync">
@@ -11,14 +13,6 @@
             <i class="bi bi-chevron-down fp-caret"></i>
         </button>
         <button type="button" class="fp-arrow" title="Następny okres" aria-label="Następny okres" disabled="@Value.ReachesToday(Today)" @onclick="() => PickAsync(Value.Shift(1))"><i class="bi bi-chevron-right"></i></button>
-    </div>
-
-    <div class="fp-chips" role="group" aria-label="Szybki wybór okresu">
-        @foreach (var (label, period) in Shortcuts)
-        {
-            var p = period;
-            <button type="button" class="fp-chip @(p == Value ? "on" : "")" aria-pressed="@(p == Value ? "true" : "false")" @onclick="() => PickAsync(p)">@label</button>
-        }
     </div>
 
     @if (_open)
@@ -71,6 +65,15 @@
             </div>
         </div>
     }
+    </div>
+
+    <div class="fp-chips" role="group" aria-label="Szybki wybór okresu">
+        @foreach (var (label, period) in Shortcuts)
+        {
+            var p = period;
+            <button type="button" class="fp-chip @(p == Value ? "on" : "")" aria-pressed="@(p == Value ? "true" : "false")" @onclick="() => PickAsync(p)">@label</button>
+        }
+    </div>
 </div>
 
 @code {
