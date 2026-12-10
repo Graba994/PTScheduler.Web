@@ -127,6 +127,8 @@ builder.Services.AddScoped<PTScheduler.Portal.Services.Social.BrandKitService>()
 builder.Services.AddScoped<RegistrationLockService>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.AdsClient>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.AdsService>();
+builder.Services.AddScoped<PTScheduler.Portal.Services.Social.CampaignService>();
+builder.Services.AddScoped<PTScheduler.Portal.Services.Social.GroupService>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.WatchClient>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.WatchService>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.TikTokClient>();
@@ -802,6 +804,13 @@ app.MapGet("/api/panel/library/{id:int}.jpg", async (int id, bool? download, int
     var type = PTScheduler.Portal.Services.Social.LibraryService.ContentType(data);
     return Results.File(data, type, download == true ? $"hantly-{id}.{(type == "image/jpeg" ? "jpg" : type.Split('/')[1])}" : null);
 }).RequireAuthorization(p => p.RequireRole("Admin"));
+// Marketing: paczka kampanii do ręcznego wgrania (Google, TikTok, LinkedIn, Pinterest) — teksty, grafiki w rozmiarach, linki.
+app.MapGet("/api/panel/marketing/kampania/{id:int}/paczka.zip", async (int id, PTScheduler.Portal.Services.Social.CampaignService campaigns) =>
+{
+    var (zip, name, error) = await campaigns.PackageAsync(id);
+    return zip is null ? Results.Text(error ?? "Brak paczki.", "text/plain; charset=utf-8", statusCode: 404) : Results.File(zip, "application/zip", name);
+}).RequireAuthorization(p => p.RequireRole("Admin"));
+
 app.MapGet("/api/panel/library/screen/{file}", async (string file, PTScheduler.Portal.Services.Social.LibraryService library) =>
     await library.ScreenFileAsync(file) is { } s
         ? Results.File(s.Data, PTScheduler.Portal.Services.Social.LibraryService.ContentType(s.Data), s.Name)

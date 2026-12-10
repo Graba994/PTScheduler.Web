@@ -25,9 +25,18 @@ public class AdsService(
     public const int MaxDays = 30;
 
     public sealed record Form(int PostId, string Mode, decimal DailyBudget, int Days, int AgeMin, int AgeMax,
-        List<(string Id, string Name)> Interests, bool OnInstagram, bool OnFacebook, DateTime? StartUtc = null);
+        List<(string Id, string Name)> Interests, bool OnInstagram, bool OnFacebook, DateTime? StartUtc = null,
+        string Target = "/register", string? LinkLabel = null);
 
     public sealed record Row(AdPromotion Promotion, string? LinkCode, int Signups, int Paid);
+
+    /// <summary>Wydatki Meta w bieżącym miesiącu (z ostatnich wyników promocji, które działały w tym miesiącu).</summary>
+    public async Task<decimal> SpentThisMonthAsync()
+    {
+        var start = new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        await using var db = await dbFactory.CreateDbContextAsync();
+        return await db.AdPromotions.Where(p => p.ActivatedAt != null && p.EndAt >= start).SumAsync(p => (decimal?)p.Spend) ?? 0m;
+    }
 
     /// <summary>Walidacja budżetu i terminu (bez wywołań API).</summary>
     public static string? Validate(Form f)
@@ -144,7 +153,7 @@ public class AdsService(
                 AdsClient.Targeting(f.AgeMin, f.AgeMax, f.Interests, f.OnInstagram, f.OnFacebook), ct);
             if (traffic)
             {
-                var (link, _) = await links.CreateAsync($"Reklama: {title}", "reklama", "/register");
+                var (link, _) = await links.CreateAsync(f.LinkLabel ?? $"Reklama: {title}", "reklama", f.Target);
                 promo.LinkId = link?.Id;
                 var image = await ig.AssetBytesAsync(post.Assets.First(a => a.Kind == "image").Token)
                             ?? throw new InstagramApiException("Nie znaleziono grafiki posta.");

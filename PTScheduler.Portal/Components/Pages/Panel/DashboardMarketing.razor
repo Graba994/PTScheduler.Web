@@ -26,20 +26,20 @@
         else
         {
             <div class="pp-stats mb-3">
-                <StatTile Label="Kliknięcia z linków" Value="@(_report?.Clicks.ToString("N0", Pl) ?? "—")" Icon="bi-cursor" Tone="info" Href="/panel/social?t=linki"
+                <StatTile Label="Kliknięcia z linków" Value="@(_report?.Clicks.ToString("N0", Pl) ?? "—")" Icon="bi-cursor" Tone="info" Href="/panel/marketing?t=linki"
                           Meta="@(_report is { BioViews: > 0 } r ? $"+ {r.BioViews:N0} wejść na link w bio" : null)" />
-                <StatTile Label="Rejestracje z linków" Value="@(_report?.Signups.ToString() ?? "—")" Icon="bi-person-plus" Tone="ok" Href="/panel/social?t=linki"
+                <StatTile Label="Rejestracje z linków" Value="@(_report?.Signups.ToString() ?? "—")" Icon="bi-person-plus" Tone="ok" Href="/panel/marketing?t=linki"
                           Meta="@(_report is { } rr ? $"wszystkich rejestracji: {rr.SignupsTotal}" : null)" />
                 <StatTile Label="Płacący z linków" Value="@(_report?.Paid.ToString() ?? "—")" Icon="bi-credit-card" Tone="@(_report is { Paid: > 0 } ? "ok" : "muted")"
                           Meta="@ConversionText()" />
-                <StatTile Label="Obserwujący na Instagramie" Value="@(_ig?.Account?.Followers.ToString("N0", Pl) ?? "—")" Icon="bi-instagram" Tone="info" Href="/panel/social?t=statystyki"
+                <StatTile Label="Obserwujący na Instagramie" Value="@(_ig?.Account?.Followers.ToString("N0", Pl) ?? "—")" Icon="bi-instagram" Tone="info" Href="/panel/marketing?t=statystyki"
                           Meta="@FollowersText()" />
             </div>
 
             <div class="row g-3">
                 <div class="col-lg-7">
                     <div class="mk-box h-100">
-                        <div class="mk-head"><b>Najlepsze kanały</b><a href="/panel/social?t=linki" class="small">Wszystkie linki</a></div>
+                        <div class="mk-head"><b>Najlepsze kanały</b><a href="/panel/marketing?t=linki" class="small">Wszystkie linki</a></div>
                         @if (_channels.Count == 0)
                         {
                             <p class="small text-muted mb-0">Jeszcze nikt nie kliknął w link śledzący. Dodaj link w bio i w postach (Media → Linki i wyniki) — tu zobaczysz, który kanał przyprowadza trenerów.</p>
@@ -156,14 +156,14 @@
     private IEnumerable<TodoItem> Todo()
     {
         var any = false;
-        if (_ig is { Failed: > 0 } f) { any = true; yield return new("bi-x-octagon", $"{f.Failed} {PanelUi.Plural(f.Failed, "post nie wyszedł", "posty nie wyszły", "postów nie wyszło")} — sprawdź powód", "/panel/social?t=plan", "danger"); }
-        if (_ig is { ToApprove: > 0 } a) { any = true; yield return new("bi-hourglass-split", $"{a.ToApprove} {PanelUi.Plural(a.ToApprove, "post czeka", "posty czekają", "postów czeka")} na akceptację", "/panel/social?t=plan", "warn"); }
-        if (_ig is { OpenComments: > 0 } c) { any = true; yield return new("bi-chat-dots", $"{c.OpenComments} {PanelUi.Plural(c.OpenComments, "komentarz", "komentarze", "komentarzy")} bez odpowiedzi", "/panel/social?t=komentarze", "info"); }
-        if (_dms > 0) { any = true; yield return new("bi-envelope", $"{_dms} {PanelUi.Plural(_dms, "wiadomość czeka", "wiadomości czekają", "wiadomości czeka")} na odpowiedź", "/panel/social?t=wiadomosci", "info"); }
+        if (_ig is { Failed: > 0 } f) { any = true; yield return new("bi-x-octagon", $"{f.Failed} {PanelUi.Plural(f.Failed, "post nie wyszedł", "posty nie wyszły", "postów nie wyszło")} — sprawdź powód", "/panel/marketing?t=plan", "danger"); }
+        if (_ig is { ToApprove: > 0 } a) { any = true; yield return new("bi-hourglass-split", $"{a.ToApprove} {PanelUi.Plural(a.ToApprove, "post czeka", "posty czekają", "postów czeka")} na akceptację", "/panel/marketing?t=plan", "warn"); }
+        if (_ig is { OpenComments: > 0 } c) { any = true; yield return new("bi-chat-dots", $"{c.OpenComments} {PanelUi.Plural(c.OpenComments, "komentarz", "komentarze", "komentarzy")} bez odpowiedzi", "/panel/marketing?t=komentarze", "info"); }
+        if (_dms > 0) { any = true; yield return new("bi-envelope", $"{_dms} {PanelUi.Plural(_dms, "wiadomość czeka", "wiadomości czekają", "wiadomości czeka")} na odpowiedź", "/panel/marketing?t=wiadomosci", "info"); }
         if (_ig is { Scheduled: var s })
-            yield return new("bi-calendar-check", s > 0 ? $"W planie: {s} {PanelUi.Plural(s, "post", "posty", "postów")}" : "Plan publikacji jest pusty — dodaj post albo włącz autopilota", "/panel/social?t=kalendarz", s > 0 ? "ok" : "warn");
+            yield return new("bi-calendar-check", s > 0 ? $"W planie: {s} {PanelUi.Plural(s, "post", "posty", "postów")}" : "Plan publikacji jest pusty — dodaj post albo włącz autopilota", "/panel/marketing?t=kalendarz", s > 0 ? "ok" : "warn");
         if (_adsActive > 0 || _adsSpend > 0)
-            yield return new("bi-megaphone", $"Reklamy: {_adsActive} {PanelUi.Plural(_adsActive, "aktywna", "aktywne", "aktywnych")} · wydano {_adsSpend:N0} {_adsCurrency}", "/panel/social?t=promocje", "info");
+            yield return new("bi-megaphone", $"Reklamy: {_adsActive} {PanelUi.Plural(_adsActive, "aktywna", "aktywne", "aktywnych")} · wydano {_adsSpend:N0} {_adsCurrency}", "/panel/marketing?t=promocje", "info");
         if (_lock is { Closed: true } l)
             yield return new("bi-door-closed", (l.OpensAt is DateTime o ? $"Zapisy zamknięte do {RegistrationLockService.Friendly(o)}" : "Zapisy zamknięte do odwołania") + (_waiting > 0 ? $" · {_waiting} na liście „powiadom mnie”" : ""), "/panel/homepage#zapisy", "warn");
         else if (_lock is { Scheduled: true, ClosedFrom: DateTime from })
@@ -171,6 +171,6 @@
         else if (_waiting > 0)
             yield return new("bi-send", $"{_waiting} {PanelUi.Plural(_waiting, "osoba czeka", "osoby czekają", "osób czeka")} na wiadomość o starcie — zapisy są otwarte", "/panel/homepage#zapisy", "warn");
         if (!any && _ig?.Account is null)
-            yield return new("bi-plug", "Połącz Instagram i Facebook, żeby widzieć tu posty, komentarze i wiadomości", "/panel/social?t=polaczenie", "muted");
+            yield return new("bi-plug", "Połącz Instagram i Facebook, żeby widzieć tu posty, komentarze i wiadomości", "/panel/marketing?t=polaczenie", "muted");
     }
 }

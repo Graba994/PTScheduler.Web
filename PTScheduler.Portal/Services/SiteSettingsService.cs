@@ -228,6 +228,8 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
         public const string MetaUserToken = "meta_user_token";
         public const string MetaUserTokenExpires = "meta_user_token_expires";
         public const string MetaAdAccount = "meta_ad_account";
+        /// <summary>Wspólny limit miesięczny wszystkich kampanii (zł) — uruchomienie ponad limit jest blokowane.</summary>
+        public const string AdsMonthlyLimit = "ads_monthly_limit";
         public const string TikTokClientKey = "tiktok_client_key";
         public const string TikTokClientSecret = "tiktok_client_secret";
         public const string GoogleClientId = "youtube_client_id";
@@ -401,6 +403,7 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
 
     private static readonly Dictionary<string, string> Defaults = new()
     {
+        [Keys.AdsMonthlyLimit] = "1500",
         [Keys.MainDomain] = "hantly.pl",
         [Keys.RegistrationClosedInvites] = "true",
         [Keys.RegistrationWaitlist] = "true",
