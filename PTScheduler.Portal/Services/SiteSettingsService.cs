@@ -270,6 +270,14 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
         public const string StudioSfx = "studio_sfx";
         /// <summary>„true” — po renderze AI ogląda klatki kontrolne i zgłasza usterki (ok. 15 gr za film).</summary>
         public const string StudioQa = "studio_qa";
+        /// <summary>Renderer w domu (Tailscale), np. http://100.64.1.2:3000 — pusty = tylko renderer na serwerze.</summary>
+        public const string StudioHomeRendererUrl = "studio_home_renderer_url";
+        /// <summary>Token renderera w domu (zaszyfrowany Data Protection) — ten sam co RENDERER_TOKEN u niego.</summary>
+        public const string StudioHomeRendererToken = "studio_home_renderer_token";
+        /// <summary>„false” — bez zapasu: gdy dom nie odpowiada, filmy czekają (domyślnie przejmuje renderer na serwerze).</summary>
+        public const string StudioRendererFallback = "studio_renderer_fallback";
+        /// <summary>„false” — filmy zrobione na serwerze zostają na serwerze (domyślnie wędrują do domu, gdy wróci).</summary>
+        public const string StudioKeepVideosHome = "studio_keep_videos_home";
         // Kopie zapasowe: test odtworzenia i kopia poza serwerem
         /// <summary>„weekly” — co niedzielę Portal odtwarza najnowsze kopie do tymczasowej bazy; „off” — bez testu.</summary>
         public const string BackupVerify = "backup_verify";

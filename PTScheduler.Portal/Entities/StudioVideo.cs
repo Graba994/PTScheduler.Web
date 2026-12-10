@@ -59,6 +59,12 @@ public class StudioVideo
 
     public double? VideoSeconds { get; set; }
     public DateTime? RenderedAt { get; set; }
+    /// <summary>
+    /// Gdzie leży video.mp4: "" — w katalogu Studia na serwerze, <see cref="HostHome"/> — u renderera w domu
+    /// (Portal tylko przekazuje plik do podglądu i Meta).
+    /// </summary>
+    public string VideoHost { get; set; } = "";
+    public const string HostHome = "home";
     public DateTime? PublishedAt { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;

@@ -52,6 +52,7 @@ public class StudioRegistrationTests
             p.GetRequiredService<StudioScreens>();
             p.GetRequiredService<AdWriter>();
             p.GetRequiredService<StudioVideos>();
+            p.GetRequiredService<HomeVideoMover>();
             return p.GetServices<IStudioJobHandler>().ToList();
         };
         act.Should().NotThrow();

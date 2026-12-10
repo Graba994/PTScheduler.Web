@@ -9,6 +9,7 @@
 #   --email ty@domena.pl       Twój e-mail: konto panelu Nginx Proxy Manager i Let's Encrypt
 #   --restore PLIK             przeprowadzka: kopia Portalu z innego serwera (portal_….tar[.enc])
 #   --ssl-only                 tylko podpięcie domeny i certyfikatu (gdy DNS zaczął działać później)
+#   --tailscale                tylko Tailscale: połączenie z rendererem filmów w domu (deploy/home-renderer.sh)
 #   --yes                      bez pytań o potwierdzenie
 #
 # Co robi (można uruchomić ponownie — nie psuje istniejącej instalacji):
@@ -35,21 +36,33 @@ die()  { printf '\n\033[31m✗ %s\033[0m\n' "$*" >&2; exit 1; }
 ask()  { local answer; read -r -p "  $1 " answer </dev/tty; printf '%s' "$answer"; }
 rand() { openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c "${1:-32}"; }
 
-DOMAIN=""; EMAIL=""; RESTORE=""; SSL_ONLY=0; YES=0
+DOMAIN=""; EMAIL=""; RESTORE=""; SSL_ONLY=0; YES=0; TAILSCALE=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --domain) DOMAIN="${2:-}"; shift 2 ;;
         --email) EMAIL="${2:-}"; shift 2 ;;
         --restore) RESTORE="$(realpath "${2:-}")"; shift 2 ;;
         --ssl-only) SSL_ONLY=1; shift ;;
+        --tailscale) TAILSCALE=1; shift ;;
         --yes|-y) YES=1; shift ;;
-        -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
         *) die "Nieznana opcja: $1 (pomoc: bash $0 --help)" ;;
     esac
 done
 
 [ "$(id -u)" -eq 0 ] || die "Uruchom jako root: sudo bash $0"
 [ -z "$RESTORE" ] || [ -f "$RESTORE" ] || die "Nie ma pliku kopii: $RESTORE"
+
+# ── Tailscale: prywatne połączenie z rendererem filmów w domu ───────────────
+if [ "$TAILSCALE" = 1 ]; then
+    say "Tailscale"
+    command -v tailscale >/dev/null || { curl -fsSL https://tailscale.com/install.sh | sh >/dev/null; ok "Zainstalowany"; }
+    echo "  Otwórz link poniżej i zaloguj się tym samym kontem, którego używasz w domu:"
+    tailscale up
+    ok "Ten serwer w sieci Tailscale: $(tailscale ip -4 | head -1)"
+    echo "  Dalej: w domu uruchom polecenie z Panelu (Studio reklam → Renderer filmów) i wpisz tam adres, który wypisze."
+    exit 0
+fi
 
 # ── 0. Sprawdzenie serwera ───────────────────────────────────────────────────
 say "Sprawdzam serwer"
