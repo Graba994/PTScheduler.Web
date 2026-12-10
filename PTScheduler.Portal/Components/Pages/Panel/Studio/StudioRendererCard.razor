@@ -30,7 +30,7 @@
     }
 
     <label class="form-label small mb-1" for="rr-url">Adres renderera w domu</label>
-    <input id="rr-url" class="form-control form-control-sm mb-1" @bind="_url" @bind:event="oninput" placeholder="np. http://100.101.102.103:3000 (adres z Tailscale)" />
+    <input id="rr-url" class="form-control form-control-sm mb-1" @bind="_url" @bind:event="oninput" placeholder="np. http://100.101.102.103:3000 albo http://192.168.1.20:3000" />
     <div class="small text-muted mb-2">Pusty = filmy robi tylko serwer. Skrypt w domu wypisze ten adres na końcu.</div>
 
     <div class="small mb-1">
@@ -68,7 +68,7 @@
         <summary class="small fw-semibold">Jak podłączyć serwer w domu</summary>
         <ol class="small ps-3 mt-2 mb-1">
             <li>Na serwerze VPS: <code>bash /opt/hantly/repo/deploy/install.sh --tailscale</code> i zaloguj go do swojej sieci Tailscale.</li>
-            <li>W domu zainstaluj Tailscale (Unraid: wtyczka Tailscale) i zaloguj to samo konto.</li>
+            <li>W domu: Tailscale na komputerze (Unraid: wtyczka Tailscale) albo w routerze jako subnet router — wtedy zatwierdź trasy routera w panelu Tailscale. Konto to samo co na VPS.</li>
             <li>Wygeneruj token, zapisz i uruchom w domu polecenie z tej karty. Skrypt wypisze adres — wklej go wyżej i zapisz.</li>
         </ol>
         <div class="small text-muted">Gotowe filmy zostają w domu. Do Instagrama i Facebooka trafiają przez Portal, który je tylko przekazuje, bez zapisu na serwerze. Gdy dom jest offline, podgląd i publikacja tych filmów poczekają na jego powrót.</div>

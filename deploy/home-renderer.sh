@@ -81,12 +81,18 @@ for _ in $(seq 1 90); do curl -fsS -m 3 "http://127.0.0.1:$PORT/health" >/dev/nu
 curl -fsS -m 3 "http://127.0.0.1:$PORT/health" >/dev/null 2>&1 || { docker logs --tail 30 "$NAME" >&2 || true; die "Renderer nie wstał — logi powyżej."; }
 ok "Renderer działa (filmy: $DATA, równolegle klatek: $CONCURRENCY)"
 
+# Tailscale na tym komputerze → jego adres 100.x; Tailscale w routerze (subnet router) → adres w sieci domowej.
 TS_IP=$(tailscale ip -4 2>/dev/null | head -1 || true)
+LAN_IP=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") { print $(i + 1); exit }}')
+[ -n "$LAN_IP" ] || LAN_IP=$(hostname -I 2>/dev/null | awk '{print $1}')
 echo
+printf '\033[1;32m✔ Gotowe.\033[0m Wpisz w Panelu (Studio reklam → Renderer filmów → Adres renderera w domu):\n\n'
 if [ -n "$TS_IP" ]; then
-    printf '\033[1;32m✔ Gotowe.\033[0m Wpisz w Panelu (Studio reklam → Renderer filmów → Adres renderera w domu):\n\n    http://%s:%s\n\n' "$TS_IP" "$PORT"
+    printf '    http://%s:%s\n\n' "$TS_IP" "$PORT"
 else
-    warn "Nie widzę Tailscale na tym komputerze. Zainstaluj go (Unraid: Apps → Tailscale), zaloguj to samo konto co na VPS"
-    warn "i wpisz w Panelu adres http://<adres-tailscale-tego-komputera>:$PORT"
+    printf '    http://%s:%s\n\n' "$LAN_IP" "$PORT"
+    echo "  To adres w sieci domowej — VPS dojdzie do niego przez Tailscale w routerze (subnet router)."
+    echo "  Jeśli Panel pokaże „nie odpowiada”: w panelu Tailscale zatwierdź trasy routera (Edit route settings),"
+    echo "  a na VPS uruchom: tailscale set --accept-routes"
 fi
 echo "  Aktualizacja: uruchom ten sam skrypt jeszcze raz (bash $0)."

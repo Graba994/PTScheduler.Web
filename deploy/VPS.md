@@ -61,7 +61,7 @@ ssh -L 8181:127.0.0.1:81 -L 9090:127.0.0.1:9090 root@ADRES_IP
 Renderer filmów najbardziej obciąża serwer. Może pracować na komputerze w domu (np. Unraid), a VPS zostaje zapasem:
 
 1. Na VPS: `bash /opt/hantly/repo/deploy/install.sh --tailscale` i zaloguj serwer do Tailscale (darmowa prywatna sieć, nie trzeba otwierać portów w routerze).
-2. W domu zainstaluj Tailscale (Unraid: Apps → Tailscale) i zaloguj to samo konto.
+2. W domu: Tailscale na komputerze z rendererem (Unraid: Apps → Tailscale) **albo** w routerze jako „subnet router” — wtedy na komputerze nic nie instalujesz, tylko w panelu Tailscale zatwierdzasz trasy routera (Machines → router → Edit route settings). Konto to samo co na VPS.
 3. Panel → Studio reklam → **Renderer filmów** → „Wygeneruj nowy” → **Zapisz**, a potem uruchom w domu pokazane polecenie (`home-renderer.sh --token …`).
 4. Skrypt wypisze adres (`http://100.x.y.z:3000`) — wklej go w tej samej karcie i zapisz.
 
