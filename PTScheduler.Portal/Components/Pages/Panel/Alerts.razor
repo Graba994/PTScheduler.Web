@@ -2,13 +2,15 @@
 @layout AdminLayout
 @attribute [Authorize(Roles = "Admin")]
 @inject ErrorAlertService AlertSvc
+@inject AiHealthService AiHealthSvc
+@inject SiteSettingsService Settings
 @inject IDbContextFactory<PortalDbContext> DbFactory
 @rendermode InteractiveServer
 
 <PageTitle>Alarmy — Hantly Portal</PageTitle>
 
 <PanelHeader Title="Alarmy" Icon="bi-bell" IconClass="pp-tone-warn"
-             Subtitle="Portal pilnuje logów aplikacji trenerów i daje znać, gdy zaczynają sypać błędami — zanim zadzwoni trener.">
+             Subtitle="Portal pilnuje logów aplikacji trenerów i działania AI — daje znać, gdy coś przestaje działać, zanim zadzwoni trener.">
     <Actions>
         <button class="btn btn-sm btn-outline-secondary" @onclick="ScanNowAsync" disabled="@_scanning">
             @if (_scanning) { <span class="spinner-border spinner-border-sm me-1"></span> } else { <i class="bi bi-search me-1"></i> }
@@ -23,6 +25,34 @@
         @_message
         <button type="button" class="btn-close btn-close-sm" @onclick="() => _message = null"></button>
     </div>
+}
+
+@if (_ai is not null)
+{
+    var tone = _ai.State switch { AiHealthState.Ok => "ok", AiHealthState.Off => "muted", AiHealthState.Degraded => "warn", _ => "danger" };
+    <section class="card border-0 shadow-sm mb-3">
+        <div class="card-body">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                <h2 class="pp-card-title pp-card-title-icon mb-0 flex-grow-1"><span class="pp-icon pp-icon-sm"><i class="bi bi-stars"></i></span>AI</h2>
+                <span class="pp-chip pp-tone-@tone">@_ai.Title</span>
+                <button class="btn btn-sm btn-outline-secondary" @onclick="CheckAiAsync" disabled="@_checkingAi"><i class="bi bi-arrow-clockwise me-1"></i>Sprawdź</button>
+            </div>
+            @if (_ai.Reason is not null)
+            {
+                <p class="mb-2 @(_ai.IsOutage ? "text-danger" : "")"><strong>Powód:</strong> @_ai.Reason</p>
+            }
+            <p class="small text-muted mb-3">
+                Ostatnia godzina: @_ai.CallsLastHour zapytań, w tym @_ai.FailedLastHour z błędem.
+                @(_ai.LastOkAt is { } lastOk ? $"Ostatnia udana odpowiedź: {RegistrationLockService.Friendly(lastOk)}." : "Jeszcze nie było udanej odpowiedzi.")
+                Bez AI funkcje Portalu i aplikacji trenerów działają na tekstach zapasowych — dlatego awarię zgłaszamy osobno.
+            </p>
+            <div class="form-check form-switch mb-2">
+                <input class="form-check-input" type="checkbox" id="aiAlert" checked="@_aiEmail" @onchange="SaveAiEmailAsync" />
+                <label class="form-check-label" for="aiAlert">Wyślij e-mail, gdy AI przestanie działać (i gdy znów zadziała)</label>
+            </div>
+            <a href="@AiHealthService.SettingsLink" class="small">Ustawienia AI (klucz, model, budżet)</a>
+        </div>
+    </section>
 }
 
 @if (_settings is not null)
@@ -115,6 +145,8 @@
 
 @code {
     private ErrorAlertSettings? _settings;
+    private AiHealth? _ai;
+    private bool _aiEmail = true, _checkingAi;
     private List<ErrorScan>? _scan;
     private List<TenantEvent> _events = [];
     private bool _scanning, _msgError;
@@ -123,6 +155,8 @@
     protected override async Task OnInitializedAsync()
     {
         _settings = await AlertSvc.GetSettingsAsync();
+        _ai = await AiHealthSvc.GetAsync();
+        _aiEmail = await Settings.GetAsync(SiteSettingsService.Keys.AiAlertEmail) != "false";
         await LoadEventsAsync();
     }
 
@@ -147,6 +181,20 @@
         await AlertSvc.SaveSettingsAsync(_settings!);
         var (ok, msg) = await AlertSvc.SendTestAsync();
         (_message, _msgError) = (msg, !ok);
+    }
+
+    private async Task CheckAiAsync()
+    {
+        _checkingAi = true;
+        _ai = await AiHealthSvc.CheckAndNotifyAsync();
+        _checkingAi = false;
+    }
+
+    private async Task SaveAiEmailAsync(ChangeEventArgs e)
+    {
+        _aiEmail = e.Value is true;
+        await Settings.SetAsync(SiteSettingsService.Keys.AiAlertEmail, _aiEmail ? "true" : "false");
+        (_message, _msgError) = (_aiEmail ? "Powiadomienia o awarii AI włączone." : "Powiadomienia o awarii AI wyłączone.", false);
     }
 
     private async Task ScanNowAsync()

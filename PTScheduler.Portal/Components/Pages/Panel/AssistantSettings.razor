@@ -6,6 +6,7 @@
 @inject SiteSettingsService Settings
 @inject AssistantService Assistant
 @inject AiService Ai
+@inject AiHealthService AiHealthSvc
 @inject IJSRuntime JS
 @inject LeoReportService LeoReport
 @inject NavigationManager Nav
@@ -389,6 +390,15 @@ else if (_tab == "behavior")
 }
 else
 {
+    @if (_aiHealth is { State: not AiHealthState.Ok } health)
+    {
+        <div class="alert @(health.IsOutage ? "alert-danger" : health.State == AiHealthState.Degraded ? "alert-warning" : "alert-secondary") d-flex flex-wrap align-items-center gap-2 py-2" role="status">
+            <i class="bi bi-stars"></i>
+            <span><strong>@health.Title.</strong> @health.Reason</span>
+            @if (health.IsOutage) { <span class="small">Funkcje działają teraz na tekstach zapasowych.</span> }
+            <a class="ms-auto small" href="/panel/alerts">Powiadomienia →</a>
+        </div>
+    }
     <div class="row g-3">
         <div class="col-lg-6">
             <section class="card border-0 shadow-sm h-100">
@@ -627,6 +637,7 @@ else
     private AssistantService.Phrase? _tryResult;
 
     private bool _aiEnabled, _aiPlan;
+    private AiHealth? _aiHealth;
     private bool _hasKey;
     private bool _editKey;
     private string? _newKey;
@@ -668,6 +679,7 @@ else
         _adminEmail = s[K.AdminNotificationEmail];
         _leoPrompt = await Assistant.GetLeoPromptAsync();
         _aiEnabled = s[K.AiEnabled] == "true";
+        _aiHealth = await AiHealthSvc.GetAsync();
         _aiPlan = await Settings.GetAsync(K.AiPlanGenerator) == "true";
         _model = s[K.AiModel];
         _budget = s[K.AiMonthlyBudgetUsd];
@@ -856,6 +868,7 @@ else
             [K.AiPriceOutputPerM] = _priceOut.Replace(',', '.').Trim(),
         });
         await LoadUsageAsync();
+        _aiHealth = await AiHealthSvc.GetAsync();
         Ok("Ustawienia AI zapisane.");
     }
 }

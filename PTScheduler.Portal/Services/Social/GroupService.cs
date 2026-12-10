@@ -149,7 +149,7 @@ public class GroupService(IDbContextFactory<PortalDbContext> dbFactory, LinkServ
         var body = r.Text?.Trim();
         var text = string.IsNullOrWhiteSpace(body) ? fallback : CampaignService.Clip(body, 1500);
         if (linkUrl is not null) text += $"\n\n{linkUrl}";
-        return (text, r.Text is null ? "AI niedostępne — gotowy tekst do poprawienia." : null);
+        return (text, r.Text is null ? $"AI nie działa ({r.Error ?? "brak odpowiedzi"}) — gotowy tekst do poprawienia." : null);
     }
 
     private async Task<string> StartLineAsync()
