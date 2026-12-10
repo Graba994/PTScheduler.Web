@@ -37,12 +37,12 @@
             <div class="row g-3">
                 <div class="col-md-4">
                     <label class="form-label small fw-semibold" for="rl-from">Zamknij od</label>
-                    <input id="rl-from" type="datetime-local" class="form-control form-control-sm" @bind="_from" @bind:format="yyyy-MM-ddTHH:mm" />
+                    <input id="rl-from" type="datetime-local" class="form-control form-control-sm" value="@_fromShown" @onchange="e => _fromTyped = e.Value?.ToString()" @key="_fieldsVersion" />
                     <div class="form-text small">Puste — od razu po zapisaniu.</div>
                 </div>
                 <div class="col-md-4">
                     <label class="form-label small fw-semibold" for="rl-open">Otwórz automatycznie</label>
-                    <input id="rl-open" type="datetime-local" class="form-control form-control-sm" @bind="_open" @bind:format="yyyy-MM-ddTHH:mm" />
+                    <input id="rl-open" type="datetime-local" class="form-control form-control-sm" value="@_openShown" @onchange="e => _openTyped = e.Value?.ToString()" @key="_fieldsVersion + 1000" />
                     <div class="form-text small">Czas polski. Puste — do odwołania (bez odliczania).</div>
                 </div>
                 <div class="col-md-4">
@@ -154,7 +154,11 @@
     private RegistrationLockService.LockState? _state;
     private RegistrationLockService.WaitlistSummary? _list;
     private bool _enabled, _invites = true, _waitlist = true, _busy, _ok, _confirmSend, _confirmClear;
-    private DateTime? _from, _open;
+    // Pola daty: wartość wpisaną zbieramy z @onchange, a do pola wracamy tylko po wczytaniu, zapisie albo skrócie
+    // „za N dni” (nowy @key). Zwykłe @bind w trakcie wpisywania dostawało pustą, niepełną datę i czyściło pole.
+    private string? _fromShown, _openShown, _fromTyped, _openTyped;
+    private int _fieldsVersion;
+    private const string DateFormat = "yyyy-MM-ddTHH:mm";
     private string? _title, _text, _message;
 
     protected override async Task OnInitializedAsync()
@@ -167,8 +171,10 @@
     {
         _state = await Lock.GetAsync();
         _enabled = _state.Enabled;
-        _from = _state.ClosedFrom is DateTime f ? RegistrationLockService.ToPoland(f) : null;
-        _open = _state.OpensAt is DateTime o ? RegistrationLockService.ToPoland(o) : null;
+        _fromShown = _state.ClosedFrom is DateTime f ? RegistrationLockService.ToPoland(f).ToString(DateFormat, System.Globalization.CultureInfo.InvariantCulture) : "";
+        _openShown = _state.OpensAt is DateTime o ? RegistrationLockService.ToPoland(o).ToString(DateFormat, System.Globalization.CultureInfo.InvariantCulture) : "";
+        (_fromTyped, _openTyped) = (_fromShown, _openShown);
+        _fieldsVersion += 2;
         _title = _state.Title == RegistrationLockService.DefaultTitle ? null : _state.Title;
         _text = _state.Text == RegistrationLockService.DefaultText ? null : _state.Text;
         _invites = _state.AllowInvites;
@@ -187,15 +193,22 @@
     private void OpenIn(int days)
     {
         var today = RegistrationLockService.ToPoland(DateTime.UtcNow).Date;
-        _open = today.AddDays(days).AddHours(12);
+        _openShown = _openTyped = today.AddDays(days).AddHours(12).ToString(DateFormat, System.Globalization.CultureInfo.InvariantCulture);
+        _fromShown = _fromTyped;
+        _fieldsVersion += 2;
         _enabled = true;
     }
 
     private async Task SaveAsync()
     {
         _message = null;
-        var fromUtc = _from is DateTime f ? RegistrationLockService.FromPoland(f) : (DateTime?)null;
-        var openUtc = _open is DateTime o ? RegistrationLockService.FromPoland(o) : (DateTime?)null;
+        if (!TryParseLocal(_fromTyped, out var from) || !TryParseLocal(_openTyped, out var open))
+        {
+            (_ok, _message) = (false, "Data jest niepełna — wpisz dzień, miesiąc, rok i godzinę albo wyczyść pole.");
+            return;
+        }
+        var fromUtc = from is DateTime f ? RegistrationLockService.FromPoland(f) : (DateTime?)null;
+        var openUtc = open is DateTime o ? RegistrationLockService.FromPoland(o) : (DateTime?)null;
         if (fromUtc is DateTime a && openUtc is DateTime b && b <= a)
         {
             (_ok, _message) = (false, "Otwarcie musi być później niż zamknięcie.");
@@ -209,6 +222,20 @@
         _message = _enabled && openUtc is DateTime past && past <= DateTime.UtcNow
             ? "Zapisano — ale termin otwarcia już minął, więc zapisy są otwarte. Ustaw późniejszą datę albo ją wyczyść."
             : "Zapisano. " + StatusText;
+    }
+
+    /// <summary>Wartość z pola datetime-local („2027-01-01T12:00”); puste — brak daty (true), niepełne — false.</summary>
+    public static bool TryParseLocal(string? value, out DateTime? result)
+    {
+        result = null;
+        if (string.IsNullOrWhiteSpace(value)) return true;
+        foreach (var format in new[] { DateFormat, "yyyy-MM-ddTHH:mm:ss", "yyyy-MM-dd" })
+            if (DateTime.TryParseExact(value.Trim(), format, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d))
+            {
+                result = d;
+                return true;
+            }
+        return false;
     }
 
     private async Task NotifyAsync()

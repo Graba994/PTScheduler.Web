@@ -2867,6 +2867,9 @@ h2 {
 
 /* Baner instalacji PWA czeka, aż użytkownik zamknie baner cookies (inaczej go zasłania). */
 body:has(.cookie-banner) .pwa-banner { display: none; }
+/* Okienka w tym samym miejscu (instalacja aplikacji, odcisk palca, powiadomienia) — naraz tylko pierwsze;
+   kolejne pokaże się po zamknięciu poprzedniego. */
+.pwa-banner ~ .pwa-banner { display: none; }
 
 /* Pulpit trenera — „Wymaga uwagi” */
 .attention-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
@@ -6492,3 +6495,11 @@ button.mobile-sheet-tile { border: 0; width: 100%; }
 .fg2-quiet { display: flex; gap: .55rem; align-items: flex-start; padding: .9rem 1rem; border: 1px dashed var(--bs-border-color); border-radius: 12px;
     color: var(--bs-secondary-color); font-size: .9rem; }
 @media (max-width: 575.98px) { .fg2 { min-height: 0; padding: 1rem .5rem; } .fg2-preview { display: none; } }
+
+/* ── Dół ekranu: na końcu pliku, żeby wygrać z podstawowym położeniem Hantelka ── */
+/* Hantelek unosi się nad widocznym okienkiem (--dock-h liczy js/bottom-dock.js), zamiast na nie wchodzić. */
+.hantly { bottom: max(18px, calc(var(--dock-h, 0px) + 12px)); transition: bottom .25s ease; }
+@media (max-width: 767.98px) {
+    .hantly { bottom: max(calc(72px + env(safe-area-inset-bottom, 0px)), calc(var(--dock-h, 0px) + 10px)); }
+}
+@media (prefers-reduced-motion: reduce) { .hantly { transition: none; } }

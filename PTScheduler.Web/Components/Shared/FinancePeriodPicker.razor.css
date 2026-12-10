@@ -1,5 +1,6 @@
 /* Wybór okresu w finansach — kolory z motywu studia (--c-primary) i Bootstrapa, działa w jasnym i ciemnym. */
 .fp { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+.fp-anchor { position: relative; display: inline-flex; }
 .fp-bar { display: inline-flex; align-items: stretch; border: 1px solid var(--bs-border-color); border-radius: .75rem; background: var(--bs-body-bg); overflow: hidden; }
 .fp-arrow { border: 0; background: transparent; color: var(--bs-secondary-color); width: 2.25rem; display: grid; place-items: center; }
 .fp-arrow:hover:not(:disabled) { color: var(--c-primary); background: color-mix(in srgb, var(--c-primary) 8%, transparent); }
@@ -24,7 +25,7 @@
 .fp-chip.on { background: var(--c-primary); border-color: var(--c-primary); color: #fff; }
 
 .fp-backdrop { position: fixed; inset: 0; z-index: 1040; }
-.fp-pop { position: absolute; top: calc(100% + .4rem); right: 0; z-index: 1041; width: min(26rem, calc(100vw - 1.5rem)); padding: .9rem;
+.fp-pop { position: absolute; top: calc(100% + .4rem); left: 0; z-index: 1041; width: min(26rem, calc(100vw - 1.5rem)); padding: .9rem;
     border-radius: 1rem; background: var(--bs-body-bg); border: 1px solid var(--bs-border-color);
     box-shadow: 0 24px 48px -16px rgba(15, 23, 42, .28); animation: fp-in .14s ease-out; }
 @keyframes fp-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
@@ -56,5 +57,14 @@
 .fp-month.edge .fp-month-bar { background: rgba(255, 255, 255, .25); }
 .fp-month.edge .fp-month-bar i { background: #fff; }
 .fp-hint { margin-top: .6rem; font-size: .74rem; color: var(--bs-secondary-color); }
-@media (max-width: 575.98px) { .fp-pop { position: fixed; left: .75rem; right: .75rem; top: auto; bottom: .75rem; width: auto; } .fp-current { min-width: 0; flex: 1; } .fp-bar { flex: 1; } }
+/* Telefon (też zainstalowana aplikacja PWA): pasek na całą szerokość, kalendarz tuż pod nim — nie wchodzi pod dolne menu
+   ani pod wycięcie ekranu, a długi rok da się przewinąć razem ze stroną. */
+@media (max-width: 575.98px) {
+    .fp-anchor { flex: 1 1 100%; }
+    .fp-bar { flex: 1; }
+    .fp-current { min-width: 0; flex: 1; }
+    .fp-pop { left: 0; right: 0; width: auto; padding: .75rem; }
+    .fp-months { gap: .3rem; }
+    .fp-month { min-height: 3.8rem; padding: .4rem .45rem .5rem; }
+}
 @media (prefers-reduced-motion: reduce) { .fp-pop { animation: none; } .fp-caret, .fp-month-bar i { transition: none; } }
