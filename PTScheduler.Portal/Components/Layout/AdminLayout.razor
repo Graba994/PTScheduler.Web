@@ -9,6 +9,7 @@
             <i class="bi bi-list"></i>
         </button>
         <a href="/panel" class="portal-topbar-brand"><img src="/brand/hantly-mark.svg" alt="" width="26" height="26" /><span>Hantly</span></a>
+        <button type="button" class="portal-icon-btn ms-auto" onclick="ptSearch.open()" aria-label="Szukaj ustawień"><i class="bi bi-search"></i></button>
     </header>
     <div class="portal-backdrop" onclick="ptNav.close()"></div>
 
@@ -26,137 +27,55 @@
             </button>
         </div>
 
+        <button type="button" class="portal-search-btn" onclick="ptSearch.open()" title="Szukaj ustawień (/ albo Ctrl+K)" aria-label="Szukaj ustawień">
+            <i class="bi bi-search"></i><span class="portal-label">Szukaj ustawień…</span><kbd class="portal-label">/</kbd>
+        </button>
+
+        @* Menu z jednego katalogu (PanelNav) — ten sam zasila wyszukiwarkę. Grupy zwija klik w nagłówek (pamięta przeglądarka). *@
         <nav class="portal-nav" onclick="if (event.target.closest('a')) ptNav.close()">
-            <NavLink href="/panel" Match="NavLinkMatch.All" class="portal-nav-item" title="Pulpit">
-                <i class="bi bi-speedometer2"></i><span class="portal-label">Pulpit</span>
-            </NavLink>
-            <NavLink href="/panel/poczta" class="portal-nav-item" title="Poczta">
-                <i class="bi bi-envelope"></i><span class="portal-label">Poczta</span>
-                @if (_mail > 0)
+            @foreach (var grp in PanelNav.Sections)
+            {
+                @if (grp.Title is not null)
                 {
-                    <span class="portal-dot" title="@($"Nieprzeczytane wątki: {_mail}")"></span>
+                    <button type="button" class="portal-nav-section" data-nav-group="@grp.Key" aria-expanded="true">
+                        <span class="portal-label">@grp.Title</span><i class="bi bi-chevron-down portal-label"></i>
+                    </button>
                 }
-            </NavLink>
-            <NavLink href="/panel/tenants" class="portal-nav-item" title="Trenerzy">
-                <i class="bi bi-people"></i><span class="portal-label">Trenerzy</span>
-            </NavLink>
-            <NavLink href="/panel/ryzyko" class="portal-nav-item" title="Zagrożeni odejściem">
-                <i class="bi bi-heart-pulse"></i><span class="portal-label">Zagrożeni odejściem</span>
-            </NavLink>
-            <NavLink href="/panel/leo" class="portal-nav-item" title="Leo — analiza">
-                <i class="bi bi-graph-up-arrow"></i><span class="portal-label">Leo — analiza</span>
-            </NavLink>
-            <NavLink href="/panel/instagram" class="portal-nav-item" title="Media społecznościowe">
-                <i class="bi bi-broadcast-pin"></i><span class="portal-label">Media społecznościowe</span>
-                @if (_igWaiting > 0)
-                {
-                    <span class="portal-dot" title="@($"Do akceptacji albo z błędem: {_igWaiting}")"></span>
-                }
-            </NavLink>
-            <NavLink href="/panel/studio" class="portal-nav-item" title="Studio reklam">
-                <i class="bi bi-megaphone"></i><span class="portal-label">Studio reklam</span>
-            </NavLink>
-            <NavLink href="/panel/build" class="portal-nav-item" title="Zbuduj dla trenera">
-                <i class="bi bi-magic"></i><span class="portal-label">Zbuduj dla trenera</span>
-            </NavLink>
-
-            <div class="portal-nav-section"><span class="portal-label">Sprzedaż</span></div>
-            <NavLink href="/panel/invites" class="portal-nav-item" title="Kody zaproszeń">
-                <i class="bi bi-ticket-perforated"></i><span class="portal-label">Kody zaproszeń</span>
-            </NavLink>
-            <NavLink href="/panel/spotkania" class="portal-nav-item" title="Spotkania z trenerami">
-                <i class="bi bi-cup-hot"></i><span class="portal-label">Spotkania</span>
-            </NavLink>
-            <NavLink href="/panel/testerzy" class="portal-nav-item" title="Testerzy">
-                <i class="bi bi-clipboard2-pulse"></i><span class="portal-label">Testerzy</span>
-            </NavLink>
-            <NavLink href="/panel/ankieta" class="portal-nav-item" title="Ankieta dla trenerów">
-                <i class="bi bi-ui-checks"></i><span class="portal-label">Ankieta</span>
-            </NavLink>
-            <NavLink href="/panel/orders" class="portal-nav-item" title="Zgłoszenia">
-                <i class="bi bi-bag-check"></i><span class="portal-label">Zgłoszenia</span>
-                @if (_todo > 0)
-                {
-                    <span class="portal-dot" title="@($"Do zrobienia: {_todo}")"></span>
-                }
-            </NavLink>
-            <NavLink href="/panel/finances" class="portal-nav-item" title="Finanse">
-                <i class="bi bi-cash-stack"></i><span class="portal-label">Finanse</span>
-            </NavLink>
-            <NavLink href="/panel/billing" class="portal-nav-item" title="Rachunki">
-                <i class="bi bi-receipt"></i><span class="portal-label">Rachunki</span>
-            </NavLink>
-            <NavLink href="/panel/ksiegowosc" class="portal-nav-item" title="Księgowość">
-                <i class="bi bi-journal-check"></i><span class="portal-label">Księgowość</span>
-                @if (_books > 0)
-                {
-                    <span class="portal-dot" title="@($"Dokumenty do uwagi: {_books}")"></span>
-                }
-            </NavLink>
-            <NavLink href="/panel/bledy" class="portal-nav-item" title="Zgłoszenia błędów">
-                <i class="bi bi-bug"></i><span class="portal-label">Zgłoszenia błędów</span>
-                @if (_bugs > 0)
-                {
-                    <span class="portal-dot" title="@($"Nowe zgłoszenia: {_bugs}")"></span>
-                }
-            </NavLink>
-            <NavLink href="/panel/feedback" class="portal-nav-item" title="Oceny aplikacji">
-                <i class="bi bi-star-half"></i><span class="portal-label">Oceny aplikacji</span>
-            </NavLink>
-
-            <div class="portal-nav-section"><span class="portal-label">System</span></div>
-            <NavLink href="/panel/updates" class="portal-nav-item" title="Aktualizacje">
-                <i class="bi bi-cloud-arrow-down"></i><span class="portal-label">Aktualizacje</span>
-                @if (UpdateNotifier.UpgradeAvailable)
-                {
-                    <span class="portal-dot" title="Dostępna aktualizacja"></span>
-                }
-            </NavLink>
-            <NavLink href="/panel/backups" class="portal-nav-item" title="Kopie zapasowe">
-                <i class="bi bi-hdd-stack"></i><span class="portal-label">Kopie zapasowe</span>
-            </NavLink>
-            <NavLink href="/panel/dostepnosc" class="portal-nav-item" title="Dostępność">
-                <i class="bi bi-activity"></i><span class="portal-label">Dostępność</span>
-                @if (_down > 0)
-                {
-                    <span class="portal-dot" title="@($"Nie działa: {_down}")"></span>
-                }
-            </NavLink>
-            <NavLink href="/panel/resources" class="portal-nav-item" title="Serwer i zasoby">
-                <i class="bi bi-cpu"></i><span class="portal-label">Serwer i zasoby</span>
-            </NavLink>
-            <NavLink href="/panel/logs" class="portal-nav-item" title="Logi">
-                <i class="bi bi-journal-text"></i><span class="portal-label">Logi</span>
-            </NavLink>
-            <NavLink href="/panel/alerts" class="portal-nav-item" title="Alarmy">
-                <i class="bi bi-bell"></i><span class="portal-label">Alarmy</span>
-            </NavLink>
-            <NavLink href="/panel/administratorzy" class="portal-nav-item" title="Administratorzy">
-                <i class="bi bi-people"></i><span class="portal-label">Administratorzy</span>
-            </NavLink>
-
-            <div class="portal-nav-section"><span class="portal-label">Strona</span></div>
-            <NavLink href="/panel/homepage" class="portal-nav-item" title="Edycja strony">
-                <i class="bi bi-pencil-square"></i><span class="portal-label">Edycja strony</span>
-            </NavLink>
-            <a href="/" class="portal-nav-item" target="_blank" rel="noopener" title="Strona publiczna">
-                <i class="bi bi-box-arrow-up-right"></i><span class="portal-label">Strona publiczna</span>
-            </a>
+                <div class="portal-nav-group" data-nav-items="@grp.Key">
+                    @foreach (var item in grp.Items)
+                    {
+                        <NavLink href="@item.Href" Match="@(item.Exact ? NavLinkMatch.All : NavLinkMatch.Prefix)" class="portal-nav-item" title="@item.Title">
+                            <i class="bi @item.Icon"></i><span class="portal-label">@item.Title</span>
+                            @if (Badge(item.Badge) is { } badge)
+                            {
+                                <span class="portal-dot" title="@badge"></span>
+                            }
+                        </NavLink>
+                    }
+                </div>
+            }
         </nav>
 
         <div class="portal-sidebar-footer">
-            <NavLink href="/panel/setup" class="portal-nav-item" title="Konfiguracja platformy">
-                <i class="bi bi-gear"></i><span class="portal-label">Konfiguracja platformy</span>
+            @{ var setup = PanelNav.Footer[0]; }
+            <NavLink href="@setup.Href" class="portal-nav-item" title="@setup.Title">
+                <i class="bi @setup.Icon"></i><span class="portal-label">@setup.Title</span>
             </NavLink>
-            <NavLink href="/panel/change-password" class="portal-nav-item" title="Konto">
-                <i class="bi bi-person-circle"></i><span class="portal-label">Konto</span>
-            </NavLink>
-            <NavLink href="/panel/bezpieczenstwo" class="portal-nav-item" title="Bezpieczeństwo (2FA)">
-                <i class="bi bi-shield-check"></i><span class="portal-label">Bezpieczeństwo</span>
-            </NavLink>
-            <a href="/api/account/logout" class="portal-nav-item" title="Wyloguj">
-                <i class="bi bi-box-arrow-left"></i><span class="portal-label">Wyloguj</span>
-            </a>
+            @* Rzadziej używane — jeden rząd ikon, żeby grupy menu mieściły się bez przewijania. *@
+            <div class="portal-footer-row">
+                @foreach (var item in PanelNav.Footer.Skip(1))
+                {
+                    @if (item.External)
+                    {
+                        <a href="@item.Href" class="portal-icon-btn" target="_blank" rel="noopener" title="@item.Title" aria-label="@item.Title"><i class="bi @item.Icon"></i></a>
+                    }
+                    else
+                    {
+                        <NavLink href="@item.Href" class="portal-icon-btn" title="@item.Title" aria-label="@item.Title"><i class="bi @item.Icon"></i></NavLink>
+                    }
+                }
+                <a href="/api/account/logout" class="portal-icon-btn" title="Wyloguj" aria-label="Wyloguj"><i class="bi bi-box-arrow-left"></i></a>
+            </div>
         </div>
     </aside>
 
@@ -169,7 +88,36 @@
     <LeoAssistant @rendermode="InteractiveServer" />
 </div>
 
+@* Wyszukiwarka ustawień (panel-search.js): jak w Androidzie — wyniki od pierwszej litery, ze ścieżką „Strona › Sekcja”. *@
+<div class="pps" id="pps" hidden>
+    <div class="pps-backdrop" data-pps-close></div>
+    <div class="pps-dialog" role="dialog" aria-modal="true" aria-label="Szukaj ustawień">
+        <div class="pps-field">
+            <i class="bi bi-search"></i>
+            <input id="pps-input" type="search" autocomplete="off" spellcheck="false" placeholder="Szukaj ustawień i stron, np. SMTP, zapisy, budżet AI…"
+                   role="combobox" aria-expanded="true" aria-controls="pps-list" aria-autocomplete="list" />
+            <kbd>Esc</kbd>
+        </div>
+        <div class="pps-list" id="pps-list" role="listbox"></div>
+        <div class="pps-foot"><span><kbd>↑</kbd><kbd>↓</kbd> wybór</span><span><kbd>Enter</kbd> otwórz</span><span><kbd>/</kbd> albo <kbd>Ctrl</kbd>+<kbd>K</kbd> szukaj z każdego miejsca</span></div>
+    </div>
+</div>
+@((MarkupString)$"<script type=\"application/json\" id=\"pps-data\">{PanelNav.SearchJson()}</script>")
+
 @code {
+    /// <summary>Opis kropki przy pozycji menu (null — brak kropki).</summary>
+    private string? Badge(string? key) => key switch
+    {
+        "mail" when _mail > 0 => $"Nieprzeczytane wątki: {_mail}",
+        "todo" when _todo > 0 => $"Do zrobienia: {_todo}",
+        "bugs" when _bugs > 0 => $"Nowe zgłoszenia: {_bugs}",
+        "books" when _books > 0 => $"Dokumenty do uwagi: {_books}",
+        "down" when _down > 0 => $"Nie działa: {_down}",
+        "ig" when _igWaiting > 0 => $"Do akceptacji albo z błędem: {_igWaiting}",
+        "update" when UpdateNotifier.UpgradeAvailable => "Dostępna aktualizacja",
+        _ => null,
+    };
+
     private int _todo;
     private int _mail;
     private int _bugs;

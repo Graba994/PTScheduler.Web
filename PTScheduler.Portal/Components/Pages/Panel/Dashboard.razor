@@ -11,7 +11,7 @@
 
 <PageTitle>Pulpit — Hantly Portal</PageTitle>
 
-<PanelHeader Title="Pulpit" Icon="bi-speedometer2" Subtitle="Stan platformy w skrócie: trenerzy, przychody i zdrowie instancji.">
+<PanelHeader Title="Pulpit" Icon="bi-speedometer2" Subtitle="Stan platformy w skrócie: trenerzy, przychody, marketing i zdrowie instancji.">
     <Actions>
         <a href="/panel/provision" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>Nowa instancja</a>
     </Actions>
@@ -107,6 +107,8 @@ else
         <StatTile Label="Przychód miesięczny (MRR)" Value="@($"{_stats.TotalRevenue:0} zł")" Icon="bi-graph-up-arrow" Tone="info" Href="/panel/finances" />
         <StatTile Label="Wpłaty w tym miesiącu" Value="@($"{_stats.MonthlyPaymentsTotal:0} zł")" Icon="bi-cash-stack" Tone="ok" Meta="@GrowthText()" />
     </div>
+
+    <DashboardMarketing />
 
     <div class="pp-section-title">Lejek trenerów</div>
     <PanelCard Title="Od wejścia do pierwszej płatności" Subtitle="Gdzie trenerzy odpadają — każdy pasek to część osób z kroku wyżej" Icon="bi-funnel" IconClass="pp-icon-cyan" Class="mb-3">
