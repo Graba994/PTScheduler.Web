@@ -1,0 +1,18 @@
+@* Cena planu w cenniku — z promocją: stara cena przekreślona, nowa i warunki (np. „−40% na zawsze”). *@
+@{ var promo = PromotionService.MonthlyPrice(Info?.Promotion, Plan); }
+@if (promo is { } price)
+{
+    <div class="lp-price-was"><s>@PromotionService.Money(Plan.MonthlyPrice) zł</s></div>
+    <div class="lp-price-amount">@PromotionService.Money(price) <small>zł / mies.</small></div>
+    <div class="lp-price-promo"><i class="bi bi-tag-fill"></i>@Info!.Promotion.Label</div>
+    <div class="lp-price-low">Najniższa cena z 30 dni przed obniżką: @PromotionService.Money(Plan.MonthlyPrice) zł</div>
+}
+else
+{
+    <div class="lp-price-amount">@Plan.MonthlyPrice.ToString("0") <small>@(Plan.MonthlyPrice == 0 ? "zł" : "zł / mies.")</small></div>
+}
+
+@code {
+    [Parameter, EditorRequired] public Plan Plan { get; set; } = null!;
+    [Parameter] public PromotionService.Info? Info { get; set; }
+}

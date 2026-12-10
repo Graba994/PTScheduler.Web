@@ -148,16 +148,46 @@ public class RegistrationLockService(
         var url = PortalUrls.Public(config) + "/register";
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var pending = await db.LaunchSignups.Where(x => x.NotifiedAt == null).OrderBy(x => x.Id).Take(500).ToListAsync(ct);
+        var promotionIds = pending.Where(p => p.PromotionId != null).Select(p => p.PromotionId!.Value).Distinct().ToList();
+        var promotions = await db.PricePromotions.AsNoTracking().Where(p => promotionIds.Contains(p.Id) && p.IsActive).ToDictionaryAsync(p => p.Id, ct);
         int sent = 0, failed = 0;
         foreach (var p in pending)
         {
-            var link = url + (p.Source is { } src ? "?src=" + Uri.EscapeDataString(src) : "");
-            var (ok, error) = await email.SendAsync(p.Email, "Zapisy do Hantly są otwarte", email.LaunchEmailBody(link));
+            var promotion = p.PromotionId is { } pid && promotions.TryGetValue(pid, out var promo) ? promo : null;
+            var query = new List<string>();
+            if (p.Source is { } src) query.Add("src=" + Uri.EscapeDataString(src));
+            if (promotion is not null) query.Add("promo=" + Uri.EscapeDataString(promotion.Code));
+            var link = url + (query.Count > 0 ? "?" + string.Join('&', query) : "");
+            var (ok, error) = await email.SendAsync(p.Email, "Zapisy do Hantly są otwarte",
+                email.LaunchEmailBody(link, promotion is null ? null : $"{promotion.Name}: {promotion.Label}", KeepDaysAfterNotify));
             if (ok) { p.NotifiedAt = DateTime.UtcNow; sent++; }
             else { failed++; logger.LogWarning("Powiadomienie o starcie nie wyszło: {Error}", error); }
             await db.SaveChangesAsync(ct);
         }
         return (sent, failed);
+    }
+
+    public async Task<bool> AutoNotifyAsync() => await settings.GetAsync(K.RegistrationAutoNotify) != "false";
+
+    public Task SetAutoNotifyAsync(bool on) => settings.SetAsync(K.RegistrationAutoNotify, on ? "true" : "false");
+
+    /// <summary>Okno po otwarciu, w którym e-mail do listy wychodzi sam (później — tylko ręcznie z Panelu).</summary>
+    public static readonly TimeSpan AutoNotifyWindow = TimeSpan.FromDays(7);
+
+    /// <summary>Czy teraz wysłać e-mail do listy sam: zapisy właśnie się otworzyły (z zaplanowanej daty) i włączona automatyczna wysyłka.</summary>
+    public static bool ShouldAutoNotify(LockState s, bool autoOn, int waiting, DateTime utcNow) =>
+        autoOn && waiting > 0 && s.Enabled && !s.Closed && s.OpensAt is { } o && o <= utcNow && utcNow - o < AutoNotifyWindow;
+
+    /// <summary>Wywoływane co kilka minut: w chwili otwarcia zapisów lista dostaje e-mail sama.</summary>
+    public async Task<(int Sent, int Failed)> NotifyIfOpenedAsync(CancellationToken ct)
+    {
+        var state = await GetAsync();
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var waiting = await db.LaunchSignups.CountAsync(x => x.NotifiedAt == null, ct);
+        if (!ShouldAutoNotify(state, await AutoNotifyAsync(), waiting, DateTime.UtcNow)) return (0, 0);
+        var result = await NotifyAsync(ct);
+        logger.LogInformation("Zapisy otwarte: e-mail do listy oczekujących — wysłano {Sent}, nie wyszło {Failed}.", result.Sent, result.Failed);
+        return result;
     }
 
     public async Task<int> ClearAsync()
@@ -181,4 +211,24 @@ public class RegistrationLockService(
     }
 
     private static string Clip(string? s, int max) => (s ?? "").Trim() is var t && t.Length > max ? t[..max] : (s ?? "").Trim();
+}
+
+/// <summary>Co 5 minut: po otwarciu zapisów (data z Panelu) e-mail do listy oczekujących wychodzi sam.</summary>
+public class RegistrationOpenNotifier(IServiceScopeFactory scopes, ILogger<RegistrationOpenNotifier> logger) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken ct)
+    {
+        try { await Task.Delay(TimeSpan.FromMinutes(1), ct); } catch (OperationCanceledException) { return; }
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                using var scope = scopes.CreateScope();
+                await scope.ServiceProvider.GetRequiredService<RegistrationLockService>().NotifyIfOpenedAsync(ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
+            catch (Exception ex) { logger.LogWarning(ex, "Powiadomienie listy oczekujących o otwarciu zapisów nie powiodło się."); }
+            try { await Task.Delay(TimeSpan.FromMinutes(5), ct); } catch (OperationCanceledException) { return; }
+        }
+    }
 }

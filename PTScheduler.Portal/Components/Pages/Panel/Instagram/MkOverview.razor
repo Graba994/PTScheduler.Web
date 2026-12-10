@@ -1,6 +1,7 @@
 @using PTScheduler.Portal.Services.Social
 @inject CampaignService Campaigns
 @inject GroupService Groups
+@inject PromotionService Promos
 
 @* Przegląd marketingu: start i lista oczekujących, pieniądze wobec limitu, lejek od wyświetlenia do płacącego
    i „Co dalej”. Liczby z linków śledzących kampanii (bez ciasteczek) i wyników Meta. *@
@@ -48,6 +49,35 @@ else
         </div>
     </div>
 
+    @if (_promos.Count > 0)
+    {
+        <section class="pp-card mb-3">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <h2 class="pp-card-title mb-0">Promocje</h2>
+                <a class="small" href="/panel/promocje">Zarządzaj promocjami</a>
+            </div>
+            @foreach (var (i, st) in _promos)
+            {
+                var p = i.Promotion;
+                <div class="mkt-promo">
+                    <div class="mkt-promo-head">
+                        <b>@p.Name</b> <span class="text-muted small">@p.Label · @p.Code</span>
+                        <span class="pp-chip pp-tone-@(i.Open ? "ok" : "muted")">@(i.Open ? "trwa" : "nie trwa")</span>
+                        @if (p.Banner) { <span class="pp-chip pp-tone-warn"><i class="bi bi-window-stack"></i>pasek</span> }
+                        @if (PromotionService.SeatsText(i) is { } seats) { <span class="small fw-semibold">@seats</span> }
+                    </div>
+                    <div class="pr-stats">
+                        <span><b>@st.Visits</b> wejść z linku</span>
+                        <span><b>@st.Reservations</b> rezerwacji z listy</span>
+                        <span><b>@st.Accounts</b> kont</span>
+                        <span><b>@st.Paying</b> płacących</span>
+                        @if (p.MaxSeats > 0) { <span><b>@(i.Used + i.Reserved)</b> / @p.MaxSeats miejsc zajętych</span> }
+                    </div>
+                </div>
+            }
+        </section>
+    }
+
     <div class="mkt-two">
         <section class="pp-card">
             <h2 class="pp-card-title mb-3">Lejek: od reklamy do płacącego trenera</h2>
@@ -92,12 +122,16 @@ else
     private sealed record Next(string Tag, string Tone, string Text, string Action, string? Href = null, string? Tab = null);
 
     private CampaignService.Overview? _o;
+    /// <summary>Promocje włączone albo z kontami (statystyki z linków /promo i kont trenerów).</summary>
+    private List<(PromotionService.Info Info, PromotionService.Stats Stats)> _promos = [];
     private List<Next> _next = [];
     private static readonly System.Globalization.CultureInfo Pl_ = new("pl-PL");
 
     protected override async Task OnInitializedAsync()
     {
         _o = await Campaigns.OverviewAsync();
+        foreach (var i in (await Promos.ListAsync()).Where(i => i.Promotion.IsActive || i.Used > 0).Take(4))
+            _promos.Add((i, await Promos.StatsAsync(i.Promotion.Id)));
         foreach (var g in await Groups.DueTodayAsync())
             _next.Add(new("Dziś", "warn", $"Grupa „{g.Name}”: dziś można się promować.", "Napisz post", Tab: "grupy"));
         if (_o.Paused > 0)

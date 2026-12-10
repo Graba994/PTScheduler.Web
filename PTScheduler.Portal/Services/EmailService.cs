@@ -733,9 +733,11 @@ public class EmailService(SiteSettingsService settings, ILogger<EmailService> lo
         """);
 
     /// <summary>Do osób z listy „powiadom mnie o starcie”: zapisy trenerów są otwarte.</summary>
-    public string LaunchEmailBody(string link) => Shell($"""
+    /// <param name="promotion">Zarezerwowana promocja (nazwa i warunki, np. „Cena założycielska: −40% na zawsze”) albo null.</param>
+    public string LaunchEmailBody(string link, string? promotion = null, int keepDays = 30) => Shell($"""
         <h1 style="color: #7c3aed; font-size: 1.35rem;">Zapisy do Hantly są otwarte</h1>
         <p>Cześć! Ten adres trafił na hantly.pl na listę „powiadom mnie o starcie” — właśnie ruszyliśmy. Aplikację dla swoich klientów zbudujesz w kilka minut: nazwa, wygląd, oferta i gotowe. Okres próbny jest za darmo.</p>
+        {(promotion is null ? "" : $"<p style=\"background: #f5f3ff; border-radius: 10px; padding: 12px 14px;\">🎁 <b>Twoje miejsce w promocji czeka:</b> {WebUtility.HtmlEncode(promotion)}. Załóż konto na ten sam adres e-mail w ciągu {keepDays} dni, a rabat naliczy się sam.</p>")}
         {Btn(link, "Zbuduj swoją aplikację")}
         <p style="color: #6b7280; font-size: 0.9rem;">To jedyna wiadomość z tej listy — więcej nie napiszemy, a adres usuniemy.</p>
         """);

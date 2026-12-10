@@ -2,6 +2,7 @@
 @layout PublicLayout
 @inject IDbContextFactory<PortalDbContext> DbFactory
 @inject SiteSettingsService Settings
+@inject PromotionService Promos
 
 <PageTitle>Cennik — Hantly</PageTitle>
 
@@ -14,6 +15,7 @@
 
 <section class="py-5">
     <div class="container">
+        <PromoPricing Info="_promo" />
         <div class="row g-4 justify-content-center">
             @foreach (var plan in _plans)
             {
@@ -34,8 +36,19 @@
                             }
                             else
                             {
-                                <span class="price-val">@plan.MonthlyPrice.ToString("0") zł</span>
-                                <span class="price-period">/ miesiąc</span>
+                                @if (PromotionService.MonthlyPrice(_promo?.Promotion, plan) is { } promoPrice)
+                                {
+                                    <div class="lp-price-was"><s>@PromotionService.Money(plan.MonthlyPrice) zł</s></div>
+                                    <span class="price-val">@PromotionService.Money(promoPrice) zł</span>
+                                    <span class="price-period">/ miesiąc</span>
+                                    <div class="lp-price-promo"><i class="bi bi-tag-fill"></i>@_promo!.Promotion.Label</div>
+                                    <div class="lp-price-low">Najniższa cena z 30 dni przed obniżką: @PromotionService.Money(plan.MonthlyPrice) zł</div>
+                                }
+                                else
+                                {
+                                    <span class="price-val">@plan.MonthlyPrice.ToString("0") zł</span>
+                                    <span class="price-period">/ miesiąc</span>
+                                }
                                 @if (plan.YearlyPrice.HasValue)
                                 {
                                     <div class="text-muted small mt-1">lub @plan.YearlyPrice.Value.ToString("0") zł/rok (oszczędzasz @((plan.MonthlyPrice * 12 - plan.YearlyPrice.Value).ToString("0")) zł)</div>
@@ -146,8 +159,12 @@
         ("Czy dane są bezpieczne?", "Każdy trener ma osobną bazę danych i osobny kontener. Pełna izolacja. Backup codziennie."),
     ];
 
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+    private PromotionService.Info? _promo;
+
     protected override async Task OnInitializedAsync()
     {
+        _promo = await Promos.ForVisitorAsync(PromotionService.CodeFrom(HttpContext));
         await using var db = DbFactory.CreateDbContext();
         _plans = await db.Plans
             .AsNoTracking()

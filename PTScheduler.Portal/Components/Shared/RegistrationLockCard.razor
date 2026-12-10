@@ -72,7 +72,13 @@
                 <div class="col-md-6">
                     <label class="form-check mb-0">
                         <input class="form-check-input" type="checkbox" @bind="_waitlist" />
-                        <span class="form-check-label small"><b>Formularz „powiadom mnie”</b> — e-mail ze zgodą trafia na listę poniżej; Ty decydujesz, kiedy wysłać wiadomość o starcie.</span>
+                        <span class="form-check-label small"><b>Formularz „powiadom mnie”</b> — e-mail ze zgodą trafia na listę poniżej.</span>
+                    </label>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-check mb-0">
+                        <input class="form-check-input" type="checkbox" @bind="_autoNotify" />
+                        <span class="form-check-label small"><b>Wiadomość o starcie wyślij sama</b> — w chwili otwarcia zapisów lista dostaje e-mail (z zarezerwowaną promocją, jeśli jest). Bez tego wysyłasz przyciskiem poniżej.</span>
                     </label>
                 </div>
             </div>
@@ -153,7 +159,7 @@
 @code {
     private RegistrationLockService.LockState? _state;
     private RegistrationLockService.WaitlistSummary? _list;
-    private bool _enabled, _invites = true, _waitlist = true, _busy, _ok, _confirmSend, _confirmClear;
+    private bool _enabled, _invites = true, _waitlist = true, _autoNotify = true, _busy, _ok, _confirmSend, _confirmClear;
     // Pola daty: wartość wpisaną zbieramy z @onchange, a do pola wracamy tylko po wczytaniu, zapisie albo skrócie
     // „za N dni” (nowy @key). Zwykłe @bind w trakcie wpisywania dostawało pustą, niepełną datę i czyściło pole.
     private string? _fromShown, _openShown, _fromTyped, _openTyped;
@@ -179,6 +185,7 @@
         _text = _state.Text == RegistrationLockService.DefaultText ? null : _state.Text;
         _invites = _state.AllowInvites;
         _waitlist = _state.Waitlist;
+        _autoNotify = await Lock.AutoNotifyAsync();
     }
 
     private string StatusText => _state switch
@@ -216,6 +223,7 @@
         }
         _busy = true;
         await Lock.SaveAsync(_enabled, fromUtc, openUtc, _title, _text, _invites, _waitlist);
+        await Lock.SetAutoNotifyAsync(_autoNotify);
         await LoadAsync();
         _busy = false;
         _ok = true;

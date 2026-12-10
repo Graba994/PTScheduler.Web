@@ -770,3 +770,10 @@
 .bd-mail-open { margin-left: 64px; display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 99px; font-size: .8rem; font-weight: 700; text-decoration: none; color: #fff; background: #059669; }
 .bd-mail-open:hover { color: #fff; background: #047857; }
 @media (max-width: 520px) { .bd-mail-open { margin-left: 0; } .bd-perks-cols { grid-template-columns: 1fr; } }
+
+/* Promocja (Panel → Promocje): warunki nad planami i cena przekreślona */
+.bd-promo { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0 10px; padding: 9px 12px; border-radius: 12px; background: #FFF1EA; color: #9A3412; font-size: .82rem; line-height: 1.45; }
+.bd-promo i { color: #EA580C; margin-top: 2px; }
+.bd-was { color: var(--pts-text-secondary); font-weight: 500; margin-right: 2px; }
+.bd-plan span:has(.bd-was) { white-space: normal; }
+.bd-plan .bd-was { display: block; font-size: .72rem; }

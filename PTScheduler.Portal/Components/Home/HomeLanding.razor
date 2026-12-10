@@ -3,6 +3,7 @@
 @inject AssistantService Assistant
 @inject RegistrationLockService Lock
 @inject PublicDemoService Demo
+@inject PromotionService Promos
 
 @* Szablon „Nowa” strony głównej: sprzedażowa strona na prawdziwych ekranach i nagraniach z aplikacji
    Zamiast zrzutów — zaprojektowane, animowane sceny (HomeScene) i podgląd aplikacji na żywo w hero (nazwa + kolor → /register).
@@ -405,15 +406,15 @@
     </div>
 </section>
 
-@if (_reviews.Count > 0)
+@if (_reviews.Count >= HomeShared.MinReviews)
 {
-    <!-- OPINIE (tylko prawdziwe, z Panelu) -->
+    <!-- OPINIE (tylko prawdziwe, z Panelu; sekcja włącza się sama od 3 opinii) -->
     <section class="ld-section" id="opinie">
         <div class="lp-container">
             <div class="ld-head">
                 <div class="lp-eyebrow">Opinie trenerów</div>
                 <h2>Co mówią trenerzy, którzy już pracują z Hantly</h2>
-                <p><span class="lp-stars">★★★★★</span> średnio @_reviews.Average(r => r.Rating).ToString("0.0", Pl) z @_reviews.Count opinii w aplikacji</p>
+                <p><span class="lp-stars">★★★★★</span> średnio @_ratingAvg.ToString("0.0", Pl) z @_ratingCount ocen w aplikacji</p>
             </div>
             <div class="lp-reviews-grid">
                 @foreach (var f in _reviews.Take(6))
@@ -426,6 +427,7 @@
                     </figure>
                 }
             </div>
+            <p class="lp-reviews-source">@HomeShared.ReviewsSource</p>
         </div>
     </section>
 }
@@ -455,6 +457,7 @@
             <p>Zacznij za darmo i przejdź na wyższy plan, gdy przybędzie klientów. Zmiana planu zajmuje minutę.</p>
         </div>
         @{ var mainPlans = HomeShared.MainPlans(_plans); }
+        <PromoPricing Info="_promo" />
         <div class="lp-pricing ld-pricing" data-ld-snap>
             @for (var i = 0; i < mainPlans.Count; i++)
             {
@@ -467,7 +470,7 @@
                     }
                     <h3>@plan.Name</h3>
                     <p class="ld-price-for">@HomeShared.ForWhom(plan)</p>
-                    <div class="lp-price-amount">@plan.MonthlyPrice.ToString("0") <small>@(plan.MonthlyPrice == 0 ? "zł" : "zł / mies.")</small></div>
+                    <PlanAmount Plan="plan" Info="_promo" />
                     <div class="lp-price-period">@PricePeriod(plan)</div>
                     @if (lead is not null)
                     {
@@ -600,7 +603,13 @@ else
     private Plan? _trialPlan => _plans.FirstOrDefault(p => p.Id == _trialPlanId && p.MonthlyPrice > 0);
     private string GarminPlans => string.Join(", ", _plans.Where(p => p.Wearables).Select(p => p.Name));
     private List<Plan> _plans = [];
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+    /// <summary>Promocja odwiedzającego (pasek albo link z reklamy) — ceny przekreślone w cenniku.</summary>
+    private PromotionService.Info? _promo;
     private List<AppFeedback> _reviews = [];
+    /// <summary>Średnia i liczba wszystkich ocen w aplikacjach (nie tylko tych na stronie).</summary>
+    private double _ratingAvg;
+    private int _ratingCount;
     private int _activeTrainers;
     private AssistantService.PublicLook _look = new(AssistantService.DefaultName, "live", null, m => $"/assistant/mascot/{m}.png");
 
@@ -700,7 +709,7 @@ else
         }
     }
 
-    private string PricePeriod(Plan plan) => HomeShared.PricePeriod(plan, _trialPlan);
+    private string PricePeriod(Plan plan) => HomeShared.PricePeriod(plan, _trialPlan, _promo?.Promotion);
 
     private static string Initials(string author) =>
         string.Concat(author.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => char.IsLetter(w[0])).Take(2).Select(w => char.ToUpperInvariant(w[0])));
@@ -713,6 +722,8 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        try { _promo = await Promos.ForVisitorAsync(PromotionService.CodeFrom(HttpContext)); }
+        catch (Exception ex) when (ex is InvalidOperationException or Npgsql.NpgsqlException) { }
         try { _look = await Assistant.GetPublicLookAsync(); }
         catch (Exception ex) when (ex is InvalidOperationException or Npgsql.NpgsqlException) { } // strona działa też bez ustawień asystenta
 
@@ -731,6 +742,8 @@ else
             .Where(f => f.ShowOnHomepage && f.Text != null && f.Text != "")
             .OrderByDescending(f => f.Rating).ThenByDescending(f => f.CreatedAt)
             .Take(6).ToListAsync();
+        _ratingCount = await db.AppFeedbacks.CountAsync();
+        _ratingAvg = _ratingCount > 0 ? await db.AppFeedbacks.AverageAsync(f => f.Rating) : 0;
         _plans = await db.Plans.AsNoTracking().Where(p => p.IsActive).OrderBy(p => p.SortOrder).ToListAsync();
         _activeTrainers = await db.Tenants.CountAsync(t => t.Status == TenantStatus.Active);
     }

@@ -91,6 +91,8 @@ window.ptLogs = {
         },
         /* Kod polecenia zapamiętany z wcześniejszej wizyty (?ref= na stronie głównej) */
         refCookie: function () { var m = document.cookie.match(/(?:^|;\s*)pt_ref=([a-z0-9-]+)/); return m ? m[1] : null; },
+        /* Kod promocji z linku hantly.pl/promo/KOD (Panel → Promocje) */
+        promoCookie: function () { var m = document.cookie.match(/(?:^|;\s*)hantly_promo=([A-Z0-9-]+)/); return m ? m[1] : null; },
         focus: function (sel) {
             setTimeout(function () {
                 // Na telefonie podgląd jest nad krokami — po zmianie kroku wracamy na górę, żeby było widać efekt.

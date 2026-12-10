@@ -101,6 +101,10 @@ public class CampaignService(
 
     public static Platform? PlatformOf(string key) => Platforms.FirstOrDefault(p => p.Key == key);
     public static Goal GoalOf(string? key) => Goals.FirstOrDefault(g => g.Key == key) ?? Goals[0];
+
+    /// <summary>Dokąd prowadzi link kampanii: cel, a z promocją — przez /promo/KOD (kod zapamiętany, ceny promocyjne).</summary>
+    public static string TargetOf(AdCampaign c) =>
+        PromotionService.NormalizeCode(c.PromoCode) is { } code ? $"/promo/{code}?dalej={GoalOf(c.Goal).Target}" : GoalOf(c.Goal).Target;
     public static Template? TemplateOf(string? key) => Templates.FirstOrDefault(t => t.Key == key);
     public static List<string> PlatformKeys(AdCampaign c) =>
         c.Platforms.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(k => PlatformOf(k) is not null).Distinct().ToList();
@@ -196,6 +200,7 @@ public class CampaignService(
         c.Headline = Clip(c.Headline, 120);
         c.Body = Clip(c.Body, 600);
         c.Cities = Clip(c.Cities, 300);
+        c.PromoCode = PromotionService.NormalizeCode(c.PromoCode);
         c.UpdatedAt = DateTime.UtcNow;
         if (c.Id == 0) db.AdCampaigns.Add(c);
         else
@@ -288,7 +293,7 @@ public class CampaignService(
         {
             if (map.ContainsKey(key)) continue;
             var p = PlatformOf(key)!;
-            var (link, _) = await links.CreateAsync($"Kampania: {c.Name} · {p.Label}", p.Channel, goal.Target);
+            var (link, _) = await links.CreateAsync($"Kampania: {c.Name} · {p.Label}", p.Channel, TargetOf(c));
             if (link is not null) map[key] = link.Id;
         }
 
@@ -312,7 +317,7 @@ public class CampaignService(
                     else
                     {
                         var form = new AdsService.Form(postId, "traffic", c.DailyBudget, c.Days, c.AgeMin, c.AgeMax, Interests(c), true, true,
-                            Target: goal.Target, LinkLabel: $"Kampania: {c.Name} · Meta");
+                            Target: TargetOf(c), LinkLabel: $"Kampania: {c.Name} · Meta");
                         var (ok, message, pid) = await ads.CreateAsync(form, ct);
                         if (ok) promotionId = pid;
                         else metaError = message;
@@ -451,7 +456,7 @@ public class CampaignService(
             foreach (var key in keys)
             {
                 var p = PlatformOf(key)!;
-                var url = map.TryGetValue(key, out var lid) && codes.TryGetValue(lid, out var code) ? links.Url(code) : links.Base + GoalOf(c.Goal).Target;
+                var url = map.TryGetValue(key, out var lid) && codes.TryGetValue(lid, out var code) ? links.Url(code) : links.Base + TargetOf(c);
                 readme.AppendLine($"[{p.Label}] {p.Hint} Link: {url}");
                 Add(zip, $"{key}/teksty.txt", Texts(c, key, url));
                 if (image is not null)

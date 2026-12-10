@@ -123,6 +123,11 @@ public class BillingService(
                 var perMonth = yearly ? Math.Round(offer.PlanAmount / 12m, 2) : offer.PlanAmount;
                 lines.Add(new BillLineDraft(FreeMonthLine, months == 1 ? month : $"{months} mies.", months, -perMonth));
             }
+            // Promocja (Panel → Promocje): rabat procentowy od abonamentu; „na N miesięcy” — tylko N rachunków miesięcznych.
+            else if (planLine is not null && PromotionService.ActivePercent(tenant) is { } percent
+                     && await PromotionBillsLeftAsync(db, tenant, offer.PlanCycle == OfferBilling.Monthly))
+                lines.Add(new BillLineDraft(PromotionLine(tenant), $"−{percent}% · {planLine.Detail}", 1,
+                    -Math.Round(planLine.Amount * percent / 100m, 2)));
         }
 
         foreach (var a in offer.Addons.Where(a => !a.ViaCard && a.Total > 0))
@@ -164,6 +169,19 @@ public class BillingService(
     }
 
     public const string FreeMonthLine = "Miesiąc gratis za polecenie";
+    public const string PromotionLinePrefix = "Rabat — ";
+
+    public static string PromotionLine(Tenant t) => PromotionLinePrefix + (t.PromotionName ?? "promocja");
+
+    /// <summary>Czy rabat promocji obejmuje kolejny rachunek (na zawsze — zawsze; na N miesięcy — N rachunków miesięcznych).</summary>
+    private static async Task<bool> PromotionBillsLeftAsync(PortalDbContext db, Tenant tenant, bool monthly)
+    {
+        if (tenant.PromotionKind != PromotionKind.PercentMonths) return true;
+        if (!monthly) return false;
+        var used = await db.TenantBillLines.AsNoTracking().CountAsync(l => l.Bill!.TenantId == tenant.Id
+            && l.Bill.Status != TenantBillStatus.Cancelled && l.Name.StartsWith(PromotionLinePrefix));
+        return used < tenant.PromotionMonths;
+    }
 
     /// <summary>Zapisuje wykorzystanie darmowych miesięcy (raz na okres rozliczenia).</summary>
     private static void ConsumeFreeMonths(Tenant tenant, List<BillLineDraft> lines, DateOnly period)

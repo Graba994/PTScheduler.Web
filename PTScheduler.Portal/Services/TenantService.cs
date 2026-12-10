@@ -270,6 +270,7 @@ public class TenantService(
         try { await docker.StopContainerAsync(dbName); } catch (Exception ex) { logger.LogWarning(ex, "Nie udało się zatrzymać {Container} przy zawieszaniu tenanta {Slug}.", dbName, tenant.Slug); }
 
         tenant.Status = TenantStatus.Suspended;
+        if (reason is SuspensionReasons.Cancelled or SuspensionReasons.StripeCancelled) PromotionService.EndOnCancel(tenant);
 
         db.TenantEvents.Add(new TenantEvent
         {

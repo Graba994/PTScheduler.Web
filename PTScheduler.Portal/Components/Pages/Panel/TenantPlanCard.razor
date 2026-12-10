@@ -38,6 +38,31 @@
                 </div>
                 <button type="button" class="btn btn-link btn-sm p-0" @onclick="() => _editPrice = !_editPrice">Indywidualna cena</button>
             </div>
+            @if (_tenant.PromotionId is not null)
+            {
+                @* Promocja (Panel → Promocje): wprost, żeby było jasne, dlaczego ten trener płaci inaczej. *@
+                var listPrice = PlanPricing.Monthly(_tenant, _plan);
+                <div class="tpc-row tpc-promo">
+                    <div class="pp-label">Promocja</div>
+                    <div>
+                        <span class="pp-chip pp-tone-@(_tenant.PromotionEndedAt is null ? "warn" : "muted")"><i class="bi bi-tag-fill"></i>@_tenant.PromotionName</span>
+                        <b class="ms-1">@PromotionService.TenantLabel(_tenant)</b>
+                        @if (_tenant.PromotionEndedAt is { } ended)
+                        {
+                            <div class="small text-muted">Zakończona @ended.ToLocalTime().ToString("dd.MM.yyyy") — rezygnacja z abonamentu. Teraz płaci cenę z cennika.</div>
+                        }
+                        else if (PromotionService.ActivePercent(_tenant) is { } pct && listPrice > 0)
+                        {
+                            <div class="small">Płaci <b>@Price(PromotionService.Discounted(listPrice, pct)) zł / mies.</b> zamiast @Price(listPrice) zł@(PlanPricing.Yearly(_tenant, _plan) is { } yp && _tenant.PromotionKind == PromotionKind.PercentForever ? $" (rocznie {Price(PromotionService.Discounted(yp, pct))} zł zamiast {Price(yp)} zł)" : "")@(_tenant.PromotionKind == PromotionKind.PercentMonths ? $" przez pierwsze {_tenant.PromotionMonths} {PricePromotion.MonthsWord(_tenant.PromotionMonths)} rozliczenia miesięcznego" : "").</div>
+                        }
+                        else if (_tenant.PromotionTrialDays > 0)
+                        {
+                            <div class="small">Okres próbny dłuższy o @_tenant.PromotionTrialDays dni.</div>
+                        }
+                        <div class="small text-muted">Od @(_tenant.PromotionAppliedAt?.ToLocalTime().ToString("dd.MM.yyyy") ?? "—") · rabat nalicza Stripe (kupon) albo rachunek (pozycja „Rabat”) · <a href="/panel/promocje">Promocje</a></div>
+                    </div>
+                </div>
+            }
             @if (_editPrice)
             {
                 <div class="tpc-form">

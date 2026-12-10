@@ -24,9 +24,11 @@
             var invite = state.AllowInvites && q.TryGetValue("kod", out var kod) && await Gates.FindInviteAsync(kod.ToString()) is not null;
             if (!invite)
             {
-                var src = q.TryGetValue("src", out var s) && PTScheduler.Portal.Services.Social.LinkService.ValidCode(s.ToString().ToLowerInvariant())
-                    ? "?src=" + s.ToString().ToLowerInvariant() : "";
-                Nav.NavigateTo("/start" + src);
+                var back = new List<string>();
+                if (q.TryGetValue("src", out var s) && PTScheduler.Portal.Services.Social.LinkService.ValidCode(s.ToString().ToLowerInvariant()))
+                    back.Add("src=" + s.ToString().ToLowerInvariant());
+                if (q.TryGetValue("promo", out var promo) && PromotionService.NormalizeCode(promo.ToString()) is { } code) back.Add("promo=" + code);
+                Nav.NavigateTo("/start" + (back.Count > 0 ? "?" + string.Join('&', back) : ""));
                 return;
             }
         }

@@ -24,6 +24,8 @@ public class AdCampaign
     public string? Template { get; set; }
     /// <summary>lista | demo | rejestracje.</summary>
     public string Goal { get; set; } = "lista";
+    /// <summary>Kod promocji abonamentu (Panel → Promocje) — linki kampanii prowadzą przez /promo/KOD.</summary>
+    public string? PromoCode { get; set; }
     /// <summary>Miasta po przecinku; puste — cała Polska.</summary>
     public string Cities { get; set; } = "";
     /// <summary>Zainteresowania Meta: [{id, name}].</summary>

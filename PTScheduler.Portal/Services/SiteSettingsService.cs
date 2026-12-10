@@ -77,6 +77,8 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
         public const string RegistrationClosedInvites = "registration_closed_invites";
         /// <summary>Formularz „powiadom mnie o starcie” na stronie /start.</summary>
         public const string RegistrationWaitlist = "registration_waitlist";
+        /// <summary>„false” — e-mail „zapisy otwarte” do listy wysyłasz sam (domyślnie: sam wychodzi w chwili otwarcia).</summary>
+        public const string RegistrationAutoNotify = "registration_auto_notify";
         /// <summary>Płatność przy publikacji z kreatora: „auto” (Stripe, a bez niego bramka sklepu), „stripe”, „autopay”, „payu”, „przelewy24”.</summary>
         public const string RegistrationGateway = "registration_gateway";
         /// <summary>Kwota płatności weryfikacyjnej przez Autopay / PayU / Przelewy24 (domyślnie 1 zł).</summary>
