@@ -56,6 +56,21 @@ ssh -L 8181:127.0.0.1:81 -L 9090:127.0.0.1:9090 root@ADRES_IP
 - Nginx Proxy Manager: http://localhost:8181 (login i hasło: `NPM_USER` / `NPM_PASSWORD` w `.env.prod`)
 - Guardian: http://localhost:9090 (sekret: `GUARDIAN_SECRET` w `.env.prod`)
 
+## Filmy robione w domu (opcjonalnie)
+
+Renderer filmów najbardziej obciąża serwer. Może pracować na komputerze w domu (np. Unraid), a VPS zostaje zapasem:
+
+1. Na VPS: `bash /opt/hantly/repo/deploy/install.sh --tailscale` i zaloguj serwer do Tailscale (darmowa prywatna sieć, nie trzeba otwierać portów w routerze).
+2. W domu zainstaluj Tailscale (Unraid: Apps → Tailscale) i zaloguj to samo konto.
+3. Panel → Studio reklam → **Renderer filmów** → „Wygeneruj nowy” → **Zapisz**, a potem uruchom w domu pokazane polecenie (`home-renderer.sh --token …`).
+4. Skrypt wypisze adres (`http://100.x.y.z:3000`) — wklej go w tej samej karcie i zapisz.
+
+Jak to działa:
+- filmy robi dom, gdy odpowiada; gdy dom nie odpowiada, przejmuje renderer na VPS (można to wyłączyć);
+- gotowe filmy zostają w domu (dysk na VPS się nie zapełnia); filmy zrobione awaryjnie na VPS same wracają do domu, gdy dom znów działa;
+- Instagram, Facebook i podgląd w panelu pobierają film przez Portal, który przekazuje go z domu bez zapisywania — gdy dom jest offline, poczekają na jego powrót;
+- aktualizacja renderera w domu: uruchom ten sam skrypt jeszcze raz.
+
 ## Przeprowadzka z innego serwera
 
 Na starym serwerze zrób kopię Portalu (Panel → Kopie zapasowe), skopiuj plik na nowy serwer i uruchom:

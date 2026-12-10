@@ -6,12 +6,20 @@
 //   POST /stills         {slug}                                                      -> klatki kontrolne (JPEG base64)
 //   POST /post           {props}                                                     -> grafika posta 4:5 (PNG base64)
 //   POST /screens        {dir, entries:{trainer?,client?} | startUrl, hideEmails?, pages} -> zrzuty aplikacji
-//   GET  /files/episodes/<slug>/<file>, /files/library/<file>, /files/sources/<dir>/screens/<file>  (dla Chromium w trakcie renderu)
+//   GET  /files/episodes/<slug>/<file>, /files/library/<file>, /files/sources/<dir>/screens/<file>  (Chromium w trakcie renderu,
+//        podgląd i publikacja filmu; nagłówek Range dla mp4)
+//   PUT  /files/<ta sama ścieżka>                                                   -> zapis pliku (Portal wysyła dane wejściowe)
+//   DELETE /files/episodes/<slug>[/<file>]                                            -> usunięcie filmu albo pliku
+//   POST /list           {dir: "episodes/<slug>" | "library" | "sources/<dir>/screens"} -> {files:[{name,size,sha256}]}
 // Klucze API przychodzą w każdym żądaniu od Portalu – renderer niczego nie przechowuje.
 // Dane: DATA_DIR (/data) = udział „hantly-studio” na serwerze, ten sam, który Portal ma w /opt/ptscheduler/studio.
+// Renderer domowy (poza serwerem Portalu): RENDERER_TOKEN wymagany w nagłówku x-renderer-token (poza /health i żądaniami
+// z samego kontenera). Portal wysyła mu dane wejściowe przez PUT, a gotowe filmy zostają u niego.
 import http from "node:http";
 import fs from "node:fs/promises";
-import { createReadStream } from "node:fs";
+import { createReadStream, createWriteStream } from "node:fs";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { pipeline } from "node:stream/promises";
 import path from "node:path";
 import { synthesize } from "./tts.mjs";
 import { captureScreens } from "./screens.mjs";
@@ -31,6 +39,107 @@ const httpError = (status, message) => Object.assign(new Error(message), { statu
 const episodeDir = (slug) => path.join(EPISODES, safe(slug));
 
 const COMMIT = (process.env.RENDERER_BUILD_COMMIT ?? "").slice(0, 7) || null;
+const TOKEN = (process.env.RENDERER_TOKEN ?? "").trim();
+
+/* ---------------- Dostęp i pliki ---------------- */
+const isLoopback = (req) => ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress ?? "");
+function authorized(req) {
+  if (!TOKEN || isLoopback(req)) return true;
+  const given = Buffer.from(String(req.headers["x-renderer-token"] ?? ""));
+  const expected = Buffer.from(TOKEN);
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
+/** Ścieżka pliku w DATA z części adresu /files/… — tylko trzy dozwolone miejsca. */
+function dataFile(parts) {
+  const [area, ...rest] = parts.map((p) => decodeURIComponent(p));
+  if (area === "episodes" && rest.length === 2) return path.join(episodeDir(rest[0]), safe(rest[1]));
+  if (area === "library" && rest.length === 1) return path.join(DATA, "library", safe(rest[0]));
+  if (area === "sources" && rest.length === 3 && rest[1] === "screens") return path.join(DATA, "sources", safe(rest[0]), "screens", safe(rest[2]));
+  throw httpError(404, "brak pliku");
+}
+
+/** Katalog dla /list: odcinek, biblioteka albo zrzuty. */
+function dataDir(rel) {
+  const parts = String(rel ?? "").split("/");
+  if (parts[0] === "episodes" && parts.length === 2) return episodeDir(parts[1]);
+  if (parts[0] === "library" && parts.length === 1) return path.join(DATA, "library");
+  if (parts[0] === "sources" && parts.length === 3 && parts[2] === "screens") return path.join(DATA, "sources", safe(parts[1]), "screens");
+  throw httpError(400, `Niedozwolony katalog: ${rel}`);
+}
+
+// Pliki robocze (w trakcie renderu, wgrywania, klatki kontrolne) nie są częścią danych.
+const isWorkFile = (name) => name.startsWith("_") || name.startsWith(".") || name.includes(".tmp") || name.includes(".upload-");
+
+const hashes = new Map(); // ścieżka -> {size, mtimeMs, sha256}
+async function sha256Of(p, st) {
+  const cached = hashes.get(p);
+  if (cached && cached.size === st.size && cached.mtimeMs === st.mtimeMs) return cached.sha256;
+  const h = createHash("sha256");
+  await pipeline(createReadStream(p), h);
+  const sha256 = h.digest("hex");
+  hashes.set(p, { size: st.size, mtimeMs: st.mtimeMs, sha256 });
+  return sha256;
+}
+
+async function list(rel) {
+  const dir = dataDir(rel);
+  const names = await fs.readdir(dir).catch(() => []);
+  const files = [];
+  for (const name of names) {
+    if (isWorkFile(name)) continue;
+    const p = path.join(dir, name);
+    const st = await fs.stat(p).catch(() => null);
+    if (!st?.isFile()) continue;
+    // Filmy (setki MB) bez skrótu — wystarczy rozmiar.
+    files.push({ name, size: st.size, sha256: st.size <= 64 * 1024 * 1024 ? await sha256Of(p, st) : null });
+  }
+  return { files };
+}
+
+const MIME = {
+  ".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".mp4": "video/mp4", ".json": "application/json",
+  ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml",
+};
+
+/** Plik z obsługą Range (odtwarzacz w panelu i Instagram pobierają film kawałkami). */
+async function sendFile(req, res, p) {
+  const st = await fs.stat(p).catch(() => null);
+  if (!st?.isFile()) return send(res, 404, { error: "brak pliku" });
+  const headers = {
+    "content-type": MIME[path.extname(p).toLowerCase()] ?? "application/octet-stream",
+    "accept-ranges": "bytes",
+    "access-control-allow-origin": "*",
+    "cache-control": "no-store",
+  };
+  const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ""));
+  if (m && (m[1] || m[2]) && st.size > 0) {
+    const start = m[1] ? Number(m[1]) : Math.max(0, st.size - Number(m[2]));
+    const end = m[1] && m[2] ? Math.min(Number(m[2]), st.size - 1) : st.size - 1;
+    if (start > end || start >= st.size) {
+      res.writeHead(416, { "content-range": `bytes */${st.size}` });
+      return res.end();
+    }
+    res.writeHead(206, { ...headers, "content-range": `bytes ${start}-${end}/${st.size}`, "content-length": end - start + 1 });
+    return createReadStream(p, { start, end }).pipe(res);
+  }
+  res.writeHead(200, { ...headers, "content-length": st.size });
+  return createReadStream(p).pipe(res);
+}
+
+/** Zapis pliku od Portalu: najpierw plik tymczasowy, potem podmiana (renderer nigdy nie czyta połowy pliku). */
+async function receiveFile(req, p) {
+  await fs.mkdir(path.dirname(p), { recursive: true });
+  const tmp = `${p}.upload-${process.pid}-${Date.now()}`;
+  try {
+    await pipeline(req, createWriteStream(tmp));
+    await fs.rename(tmp, p);
+  } finally {
+    await fs.rm(tmp, { force: true });
+  }
+  const st = await fs.stat(p);
+  return { size: st.size };
+}
 const compositionOf = (episode) => {
   if ((episode.format ?? "ad") !== "ad") throw httpError(400, `Nieznany format filmu: ${episode.format}`);
   return "Ad";
@@ -206,46 +315,30 @@ const send = (res, status, body, type = "application/json") => {
   res.end(type === "application/json" ? JSON.stringify(body) : body);
 };
 
-const MIME = { ".mp3": "audio/mpeg", ".mp4": "video/mp4", ".json": "application/json", ".png": "image/png" };
-
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, SELF);
   try {
     if (req.method === "GET" && url.pathname === "/health") return send(res, 200, { ok: true, ...state, commit: COMMIT });
 
-    if (req.method === "GET" && url.pathname.startsWith("/files/library/")) {
-      const file = safe(decodeURIComponent(url.pathname.split("/")[3] ?? ""));
-      const p = path.join(DATA, "library", file);
-      const st = await fs.stat(p).catch(() => null);
-      if (!st) return send(res, 404, { error: "brak pliku" });
-      const ext = path.extname(p).toLowerCase();
-      const mime = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml" }[ext] ?? "application/octet-stream";
-      res.writeHead(200, { "content-type": mime, "content-length": st.size, "access-control-allow-origin": "*" });
-      return createReadStream(p).pipe(res);
+    if (!authorized(req)) return send(res, 401, { error: "Zły token renderera (RENDERER_TOKEN)." });
+
+    if (url.pathname.startsWith("/files/")) {
+      const parts = url.pathname.slice("/files/".length).split("/");
+      if (req.method === "GET") return await sendFile(req, res, dataFile(parts));
+      if (req.method === "PUT") return send(res, 200, await receiveFile(req, dataFile(parts)));
+      if (req.method === "DELETE" && parts[0] === "episodes" && parts.length === 2) {
+        await fs.rm(episodeDir(decodeURIComponent(parts[1])), { recursive: true, force: true });
+        return send(res, 200, { ok: true });
+      }
+      if (req.method === "DELETE") {
+        await fs.rm(dataFile(parts), { force: true });
+        return send(res, 200, { ok: true });
+      }
     }
 
-    if (req.method === "GET" && url.pathname.startsWith("/files/sources/")) {
-      const [, , , dir, sub, file] = url.pathname.split("/");
-      if (sub !== "screens") return send(res, 404, { error: "brak pliku" });
-      const p = path.join(DATA, "sources", safe(decodeURIComponent(dir ?? "")), "screens", safe(decodeURIComponent(file ?? "")));
-      const st = await fs.stat(p).catch(() => null);
-      if (!st) return send(res, 404, { error: "brak pliku" });
-      res.writeHead(200, { "content-type": "image/png", "content-length": st.size, "access-control-allow-origin": "*", "cache-control": "no-store" });
-      return createReadStream(p).pipe(res);
-    }
-
-    if (req.method === "GET" && url.pathname.startsWith("/files/episodes/")) {
-      const [, , , slug, file] = url.pathname.split("/");
-      const p = path.join(episodeDir(decodeURIComponent(slug)), safe(decodeURIComponent(file)));
-      const st = await fs.stat(p).catch(() => null);
-      if (!st) return send(res, 404, { error: "brak pliku" });
-      res.writeHead(200, {
-        "content-type": MIME[path.extname(p)] ?? "application/octet-stream",
-        "content-length": st.size,
-        "access-control-allow-origin": "*",
-        "cache-control": "no-store",
-      });
-      return createReadStream(p).pipe(res);
+    if (req.method === "POST" && url.pathname === "/list") {
+      const { dir } = await readJson(req);
+      return send(res, 200, await list(dir));
     }
 
     if (req.method === "POST" && url.pathname === "/tts") {

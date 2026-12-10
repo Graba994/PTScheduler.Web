@@ -20,6 +20,7 @@ public static class StudioRegistration
         services.AddScoped<StudioScreens>();
         services.AddScoped<AdWriter>();
         services.AddScoped<StudioVideos>();
+        services.AddScoped<HomeVideoMover>();
 
         services.AddScoped<IStudioJobHandler, SoundsJobHandler>();
         services.AddScoped<IStudioJobHandler, ScreensJobHandler>();
@@ -32,6 +33,7 @@ public static class StudioRegistration
         {
             services.AddHostedService<StudioBackgroundService>();
             services.AddHostedService<StudioJobsBackgroundService>();
+            services.AddHostedService<HomeVideoMoverBackgroundService>();
         }
         return services;
     }

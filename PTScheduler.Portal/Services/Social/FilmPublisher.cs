@@ -40,15 +40,15 @@ public class FilmPublisher(
     public async Task<string> PublicUrlAsync(StudioVideo v) =>
         $"{PortalUrls.Public(config)}/media/film/{v.Id}/{Sign(await KeyAsync(), v.Id, v.Slug)}.mp4";
 
-    /// <summary>Plik filmu dla publicznego adresu — tylko z poprawnym podpisem i gotowym filmem.</summary>
-    public async Task<string?> FileAsync(int id, string signature)
+    /// <summary>Film dla publicznego adresu — tylko z poprawnym podpisem i gotowym filmem (plik na serwerze albo w domu).</summary>
+    public async Task<StudioVideo?> FileAsync(int id, string signature)
     {
         if (signature.Length != 32) return null;
         var v = await videos.GetAsync(id);
         if (v is null || !videos.HasVideo(v) || v.Status is not (StudioVideoStatus.ReadyToPublish or StudioVideoStatus.Published)) return null;
         var expected = Sign(await KeyAsync(), v.Id, v.Slug);
         return CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(expected), Encoding.ASCII.GetBytes(signature.ToLowerInvariant()))
-            ? videos.VideoFile(v) : null;
+            ? v : null;
     }
 
     /// <summary>Post utworzony już z tego filmu (jeśli jest).</summary>

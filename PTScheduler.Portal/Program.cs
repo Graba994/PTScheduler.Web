@@ -789,8 +789,9 @@ app.MapGet("/media/ig/{token}.jpg", async (string token, HttpContext ctx, Instag
 });
 
 // Filmy ze Studia dla Meta (Instagram, Facebook, Threads pobierają plik przy publikacji) — adres z podpisem HMAC.
-app.MapGet("/media/film/{id:int}/{signature}.mp4", async (int id, string signature, PTScheduler.Portal.Services.Social.FilmPublisher films) =>
-    await films.FileAsync(id, signature) is { } path ? Results.File(path, "video/mp4", enableRangeProcessing: true) : Results.NotFound());
+app.MapGet("/media/film/{id:int}/{signature}.mp4", async (int id, string signature, HttpContext ctx,
+        PTScheduler.Portal.Services.Social.FilmPublisher films, PTScheduler.Portal.Services.Studio.StudioVideos videos) =>
+    await films.FileAsync(id, signature) is { } v ? await videos.VideoResultAsync(v, ctx, null) : Results.NotFound());
 
 // Biblioteka treści: własne pliki (podgląd w panelu).
 // w — miniatura (najdłuższy bok w px) do siatek w panelu; bez w — oryginał.
@@ -861,9 +862,9 @@ app.MapGet("/api/panel/studio/screens/{file}", (string file, PTScheduler.Portal.
     .RequireAuthorization(p => p.RequireRole("Admin"));
 
 // Studio reklam: gotowy film (odtwarzacz w panelu i pobieranie) oraz opis do ręcznej publikacji.
-app.MapGet("/api/panel/studio/film/{id:int}/video.mp4", async (int id, bool? download, PTScheduler.Portal.Services.Studio.StudioVideos videos) =>
+app.MapGet("/api/panel/studio/film/{id:int}/video.mp4", async (int id, bool? download, HttpContext ctx, PTScheduler.Portal.Services.Studio.StudioVideos videos) =>
     await videos.GetAsync(id) is { } v && videos.HasVideo(v)
-        ? Results.File(videos.VideoFile(v), "video/mp4", download == true ? $"{v.Slug}.mp4" : null, enableRangeProcessing: true)
+        ? await videos.VideoResultAsync(v, ctx, download == true ? $"{v.Slug}.mp4" : null)
         : Results.NotFound()).RequireAuthorization(p => p.RequireRole("Admin"));
 app.MapGet("/api/panel/studio/film/{id:int}/opis.txt", async (int id, PTScheduler.Portal.Services.Studio.StudioVideos videos, PTScheduler.Portal.Services.Studio.AdWriter writer) =>
     await videos.GetAsync(id) is { } v

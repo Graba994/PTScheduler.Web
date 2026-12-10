@@ -19,6 +19,7 @@ public class StudioVideos(
     StudioMedia media,
     StudioScreens screens,
     AiService ai,
+    RendererClient renderer,
     IConfiguration config)
 {
     private string DataDir => config["Studio:DataDir"] is { Length: > 0 } d ? d : "/opt/ptscheduler/studio";
@@ -42,7 +43,20 @@ public class StudioVideos(
             .ToDictionaryAsync(v => v.PromotionId!.Value);
     }
 
-    public bool HasVideo(StudioVideo v) => File.Exists(VideoFile(v));
+    /// <summary>Gotowy film jest na serwerze albo w domu.</summary>
+    public bool HasVideo(StudioVideo v) => File.Exists(VideoFile(v)) || v.VideoHost == StudioVideo.HostHome;
+
+    /// <summary>Plik filmu leży w domu (Portal go przekazuje).</summary>
+    public bool AtHome(StudioVideo v) => !File.Exists(VideoFile(v)) && v.VideoHost == StudioVideo.HostHome;
+
+    /// <summary>Film dla przeglądarki albo Meta: z dysku serwera albo strumieniem z domu (z obsługą Range).</summary>
+    public async Task<IResult> VideoResultAsync(StudioVideo v, HttpContext ctx, string? downloadName)
+    {
+        if (File.Exists(VideoFile(v))) return Results.File(VideoFile(v), "video/mp4", downloadName, enableRangeProcessing: true);
+        if (v.VideoHost == StudioVideo.HostHome && await renderer.ProxyHomeAsync(ctx, $"episodes/{v.Slug}/video.mp4", "video/mp4", downloadName) is { } r)
+            return r;
+        return Results.NotFound();
+    }
 
     // ── Nowy film ────────────────────────────────────────────────────
 
@@ -217,6 +231,7 @@ public class StudioVideos(
         db.StudioVideos.Remove(v);
         await db.SaveChangesAsync();
         if (Directory.Exists(dir) && Path.GetFileName(dir).StartsWith("reklama-", StringComparison.Ordinal)) Directory.Delete(dir, recursive: true);
+        if (v.Slug.StartsWith("reklama-", StringComparison.Ordinal)) await renderer.DeleteHomeAsync($"episodes/{v.Slug}");
     }
 
     // ── Pliki ────────────────────────────────────────────────────────
@@ -363,6 +378,9 @@ public class RenderJobHandler(IDbContextFactory<PortalDbContext> dbFactory, Stud
         var e = await db.StudioVideos.FirstAsync(x => x.Id == v.Id, ct);
         e.VideoSeconds = Math.Round(r.DurationSeconds, 1);
         e.RenderedAt = DateTime.UtcNow;
+        e.VideoHost = r.Home ? StudioVideo.HostHome : "";
+        // Nowy film powstał w domu — stara wersja z serwera tylko zajmowałaby miejsce (i zasłaniała nową).
+        if (r.Home && File.Exists(videos.VideoFile(v))) File.Delete(videos.VideoFile(v));
         e.QaJson = null;
         e.Status = qa ? StudioVideoStatus.Rendering : StudioVideoStatus.VideoReview;
         e.UpdatedAt = DateTime.UtcNow;
