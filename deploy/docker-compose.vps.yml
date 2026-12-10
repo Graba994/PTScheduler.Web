@@ -1,0 +1,56 @@
+# Hantly na VPS — nakładka na docker-compose.prod.yml (używa jej deploy/install.sh):
+#
+#   docker compose -f docker-compose.prod.yml -f deploy/docker-compose.vps.yml --env-file .env.prod up -d
+#
+# Dokłada to, czego na Unraidzie nie było w jednym pliku:
+#   • Nginx Proxy Manager (80/443 publicznie, panel :81 tylko z serwera — przez tunel SSH),
+#   • renderer Studia reklam (filmy, grafiki, zrzuty) w tej samej sieci co Portal,
+#   • wspólny katalog Studia dla Portalu i renderera.
+# Porty Portalu (8081) i Guardiana (9090) wystawia install.sh tylko na 127.0.0.1 (PORTAL_PORT/GUARDIAN_PORT w .env.prod).
+
+services:
+  npm:
+    image: jc21/nginx-proxy-manager:latest
+    container_name: hantly-npm
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "127.0.0.1:81:81"
+    environment:
+      # Konto administratora NPM zakładane przy pierwszym starcie (bez ekranu „pierwszy użytkownik”).
+      # Portal loguje się tym samym kontem, żeby sam dodawać domeny trenerów z certyfikatem HTTPS.
+      INITIAL_ADMIN_EMAIL: ${NPM_USER:?Set NPM_USER in .env.prod}
+      INITIAL_ADMIN_PASSWORD: ${NPM_PASSWORD:?Set NPM_PASSWORD in .env.prod}
+      DISABLE_IPV6: "true"
+    # Instancje trenerów mają porty na hoście (9001, 9002…) — NPM widzi je pod host.docker.internal.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - npm-data:/data
+      - npm-letsencrypt:/etc/letsencrypt
+    networks:
+      - ptscheduler
+
+  renderer:
+    build:
+      context: .
+      dockerfile: studio/Dockerfile
+    image: hantly-renderer:latest
+    container_name: hantly-renderer
+    restart: unless-stopped
+    shm_size: 1gb
+    mem_limit: ${RENDERER_MEMORY:-3g}
+    cpus: ${RENDERER_CPUS:-2}
+    volumes:
+      - ${STUDIO_DIR:-/opt/hantly/studio}:/data
+    networks:
+      - ptscheduler
+
+  portal:
+    volumes:
+      - ${STUDIO_DIR:-/opt/hantly/studio}:/opt/ptscheduler/studio
+
+volumes:
+  npm-data:
+  npm-letsencrypt:
