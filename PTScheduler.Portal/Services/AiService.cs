@@ -53,11 +53,29 @@ public class AiService(
         return await db.AiUsageLogs.Where(l => l.CreatedAt >= start).SumAsync(l => (decimal?)l.CostUsd) ?? 0m;
     }
 
+    public const string SwitchedOffReason = "AI jest wyłączone.";
+
+    /// <summary>
+    /// Zapytanie odrzucone, bo AI nie może działać (brak klucza, modelu, budżetu) — trafia do dziennika jako błąd,
+    /// żeby monitor AI i właściciel widzieli, że funkcje próbują i nie dostają odpowiedzi. Świadome wyłączenie pomijamy.
+    /// </summary>
+    private async Task LogRefusedAsync(string feature, int? tenantId, string model, string reason)
+    {
+        if (reason == SwitchedOffReason) return;
+        try
+        {
+            await using var db = await dbFactory.CreateDbContextAsync();
+            db.AiUsageLogs.Add(new AiUsageLog { TenantId = tenantId, Feature = feature, Model = model, Ok = false, Error = reason });
+            await db.SaveChangesAsync();
+        }
+        catch (Exception ex) { logger.LogWarning(ex, "Nie udało się zapisać odrzuconego wywołania AI."); }
+    }
+
     /// <summary>Czy AI może teraz odpowiadać: włącznik, klucz, model i budżet. Null = tak, inaczej powód.</summary>
     public async Task<string?> UnavailableReasonAsync(bool ignoreSwitch = false)
     {
         var s = await settings.GetAllAsync(K.AiEnabled, K.AiModel, K.AiMonthlyBudgetUsd);
-        if (!ignoreSwitch && s[K.AiEnabled] != "true") return "AI jest wyłączone.";
+        if (!ignoreSwitch && s[K.AiEnabled] != "true") return SwitchedOffReason;
         if (!await HasApiKeyAsync()) return "Brak klucza OpenRouter.";
         if (string.IsNullOrWhiteSpace(s[K.AiModel])) return "Nie wybrano modelu.";
         if (decimal.TryParse(s[K.AiMonthlyBudgetUsd], System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var budget)
@@ -95,7 +113,11 @@ public class AiService(
                 .ToArray();
         // Model z ustawień; moduł (np. Studio reklam) może mieć własny — pusty = ten z ustawień AI.
         var model = string.IsNullOrWhiteSpace(modelOverride) ? (await settings.GetAsync(K.AiModel)).Trim() : modelOverride.Trim();
-        if (await UnavailableReasonAsync(ignoreSwitch) is { } reason) return new(null, reason, 0, model);
+        if (await UnavailableReasonAsync(ignoreSwitch) is { } reason)
+        {
+            await LogRefusedAsync(feature, tenantId, model, reason);
+            return new(null, reason, 0, model);
+        }
         // Limit planu studia — wywołujący ma tekst zapasowy, więc bez AI wszystko dalej działa.
         if (!ignoreSwitch && tenantId is int tid && await TenantUnavailableReasonAsync(tid) is { } planReason) return new(null, planReason, 0, model);
         var key = await GetApiKeyAsync();
@@ -170,7 +192,11 @@ public class AiService(
     {
         model = model.Trim();
         if (string.IsNullOrEmpty(model)) return new(null, "Nie wybrano modelu do obrazów.", 0, model);
-        if (await UnavailableReasonAsync() is { } reason) return new(null, reason, 0, model);
+        if (await UnavailableReasonAsync() is { } reason)
+        {
+            await LogRefusedAsync(feature, null, model, reason);
+            return new(null, reason, 0, model);
+        }
         var key = await GetApiKeyAsync();
         if (string.IsNullOrEmpty(key)) return new(null, "Brak klucza OpenRouter.", 0, model);
 

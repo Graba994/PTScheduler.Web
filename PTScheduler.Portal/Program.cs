@@ -152,6 +152,8 @@ builder.Services.AddScoped<ReferralService>();
 builder.Services.AddScoped<InviteService>();
 builder.Services.AddScoped<LegalService>();
 builder.Services.AddScoped<AiService>();
+builder.Services.AddScoped<AiHealthService>();
+builder.Services.AddHostedService<AiHealthBackgroundService>();
 builder.Services.AddScoped<AssistantService>();
 builder.Services.AddScoped<LeoService>();
 builder.Services.AddScoped<LeoInsights>();

@@ -137,6 +137,11 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
         /// <summary>Prompt podsumowań postępów czytanych przez klientów trenera.</summary>
         public const string AssistantClientPrompt = "assistant_client_prompt";
         public const string AiEnabled = "ai_enabled";
+        /// <summary>Powiadomienia e-mail o awarii AI (Portal → Alarmy).</summary>
+        public const string AiAlertEmail = "ai_alert_email";
+        /// <summary>Ostatni zgłoszony stan AI: ok | outage (żeby nie wysyłać tego samego e-maila co 5 minut).</summary>
+        public const string AiAlertState = "ai_alert_state";
+        public const string AiAlertAt = "ai_alert_at";
         /// <summary>Klucz OpenRouter (zaszyfrowany Data Protection).</summary>
         public const string AiApiKey = "ai_api_key";
         public const string AiModel = "ai_model";

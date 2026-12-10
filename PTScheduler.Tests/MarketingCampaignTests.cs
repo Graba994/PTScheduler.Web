@@ -140,3 +140,46 @@ public class MarketingCampaignTests
         }
     }
 }
+
+/// <summary>Monitor AI: awaria nie może być cicha.</summary>
+public class AiHealthTests
+{
+    private static readonly DateTime Now = new(2026, 12, 10, 12, 0, 0, DateTimeKind.Utc);
+    private static PTScheduler.Portal.Services.AiHealthService.Call Ok() => new(true, null, Now);
+    private static PTScheduler.Portal.Services.AiHealthService.Call Fail(string e = "HTTP 401: Invalid key") => new(false, e, Now);
+
+    [Fact]
+    public void Switched_off_is_not_an_outage()
+    {
+        var h = PTScheduler.Portal.Services.AiHealthService.Evaluate(true, null, [], null);
+        h.State.Should().Be(PTScheduler.Portal.Services.AiHealthState.Off);
+        h.IsOutage.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Missing_key_or_budget_is_an_outage_with_reason()
+    {
+        var h = PTScheduler.Portal.Services.AiHealthService.Evaluate(false, "Brak klucza OpenRouter.", [], null);
+        h.IsOutage.Should().BeTrue();
+        h.Reason.Should().Be("Brak klucza OpenRouter.");
+    }
+
+    [Fact]
+    public void Last_calls_failing_is_an_outage_with_provider_error()
+    {
+        var h = PTScheduler.Portal.Services.AiHealthService.Evaluate(false, null, [Fail(), Fail(), Ok()], Now.AddHours(-2));
+        h.State.Should().Be(PTScheduler.Portal.Services.AiHealthState.Failing);
+        h.Reason.Should().Contain("401");
+    }
+
+    [Fact]
+    public void Single_error_after_success_is_fine_and_many_errors_degrade()
+    {
+        PTScheduler.Portal.Services.AiHealthService.Evaluate(false, null, [Fail(), Ok(), Ok()], Now).State
+            .Should().Be(PTScheduler.Portal.Services.AiHealthState.Ok);
+        PTScheduler.Portal.Services.AiHealthService.Evaluate(false, null, [Ok(), Fail(), Fail(), Ok()], Now).State
+            .Should().Be(PTScheduler.Portal.Services.AiHealthState.Degraded);
+        PTScheduler.Portal.Services.AiHealthService.Evaluate(false, null, [], null).State
+            .Should().Be(PTScheduler.Portal.Services.AiHealthState.Ok);
+    }
+}

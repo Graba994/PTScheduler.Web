@@ -79,6 +79,15 @@
                 </a>
             }
 
+            @* 6b. AI — gdy nie działa (funkcje mają teksty zapasowe, więc bez tego awaria byłaby niewidoczna) *@
+            @if (_s.Ai is { State: not AiHealthState.Ok } ai)
+            {
+                <a class="sb-item sb-@(ai.State switch { AiHealthState.Off => "muted", AiHealthState.Degraded => "warn", _ => "danger" })" href="@AiHealthService.SettingsLink"
+                   title="@($"{ai.Title}{(ai.Reason is null ? "" : $" — {ai.Reason}")}")">
+                    <i class="bi bi-stars"></i><span class="sb-label">@(ai.State switch { AiHealthState.Off => "AI wył.", AiHealthState.Degraded => "AI z błędami", _ => "AI nie działa" })</span>
+                </a>
+            }
+
             @* 7. Pieniądze dziś *@
             <a class="sb-item sb-@(_s.PaymentsFailedToday > 0 ? "warn" : _s.PaidToday > 0 ? "ok" : "muted")" href="/panel/finances"
                title="@($"Wpłaty dzisiaj{(_s.PaymentsFailedToday > 0 ? $" · nieudane: {_s.PaymentsFailedToday}" : "")}")">

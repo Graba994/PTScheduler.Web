@@ -404,7 +404,7 @@ public class CampaignService(
             "Zwróć dokładnie 3 linie w formacie: Nagłówek (do 40 znaków) | Tekst (do 150 znaków). Nic więcej.",
             $"Cel kampanii: {goal.Label}. {start} Pomysł: {(TemplateOf(c.Template)?.Text ?? c.Name)}. Odbiorcy: trenerzy personalni{(c.Cities.Length > 0 ? " w miastach: " + c.Cities : " w Polsce")}.",
             maxTokens: 300);
-        if (r.Text is null) return (fallback, r.Error is null ? null : "AI niedostępne — teksty z szablonu.");
+        if (r.Text is null) return (fallback, $"AI nie działa ({r.Error ?? "brak odpowiedzi"}) — teksty z szablonu.");
         var parsed = ParseVariants(r.Text);
         return parsed.Count == 0 ? (fallback, "AI zwróciło nieczytelną odpowiedź — teksty z szablonu.") : (parsed, null);
     }

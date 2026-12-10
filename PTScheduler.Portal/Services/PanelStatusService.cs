@@ -13,6 +13,7 @@ public class PanelStatusService(
     IDbContextFactory<PortalDbContext> dbFactory,
     DockerService docker,
     UpdateNotifier updates,
+    IServiceScopeFactory scopes,
     ILogger<PanelStatusService> logger)
 {
     public sealed record Snapshot(
@@ -31,7 +32,8 @@ public class PanelStatusService(
         bool DockerReachable,
         int ContainersRunning,
         int ContainersTotal,
-        DateTime TakenAt);
+        DateTime TakenAt,
+        AiHealth? Ai = null);
 
     private static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(30);
     private readonly SemaphoreSlim _lock = new(1, 1);
@@ -105,8 +107,17 @@ public class PanelStatusService(
         }
         catch (Exception ex) { logger.LogDebug(ex, "Pasek statusu: Docker niedostępny."); }
 
+        // AI: awaria jest „cicha” (funkcje mają teksty zapasowe), więc pokazujemy ją na pasku.
+        AiHealth? aiHealth = null;
+        try
+        {
+            using var scope = scopes.CreateScope();
+            aiHealth = await scope.ServiceProvider.GetRequiredService<AiHealthService>().GetAsync();
+        }
+        catch (Exception ex) { logger.LogDebug(ex, "Pasek statusu: nie udało się sprawdzić AI."); }
+
         return new Snapshot(active, down, pendingRegs, pendingOrders, updates.UpgradeAvailable, updates.RemoteCommitShort,
             lastGoodBackup, lastBackup?.Status == BackupStatus.Failed, backupRunning,
-            paidToday, failedToday, failedLogins, dockerOk, running, total, now);
+            paidToday, failedToday, failedLogins, dockerOk, running, total, now, aiHealth);
     }
 }
