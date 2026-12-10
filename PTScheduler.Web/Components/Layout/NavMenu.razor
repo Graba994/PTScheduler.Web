@@ -2,6 +2,7 @@
 @inject PTScheduler.Application.Interfaces.IBrandingService BrandingService
 @using PTScheduler.Domain.Constants
 @inject PTScheduler.Web.Services.ClientNav ClientNavigation
+@inject PTScheduler.Web.Services.TrainerNav TrainerNavigation
 @inject NavigationManager Navigation
 @inject PTScheduler.Web.Services.UpsellService Upsell
 @inject PTScheduler.Web.Services.BugReportService BugReports
@@ -23,57 +24,20 @@
 <!-- Navigation -->
 <div class="sidebar-nav">
     <AuthorizeView Roles="@($"{Roles.Admin},{Roles.Trainer},{Roles.Subordinate}")">
-        @* Cztery grupy zamiast długiej listy: praca na co dzień, trening, biznes, ustawienia. *@
+        @* Sześć obszarów zamiast kilkunastu pozycji — rzadziej używane strony są zakładkami nad stroną obszaru
+           (np. Godziny pracy i Szablon tygodnia w Kalendarzu). To samo źródło co zakładki i arkusz „Więcej”. *@
         <div class="sidebar-quick"><QuickAdd Css="qa-side" Label="Dodaj" /></div>
-        <div class="sidebar-label">Praca</div>
-        <NavLink class="sidebar-link" href="app" Match="NavLinkMatch.All">
-            <i class="bi bi-house-fill"></i><span>Pulpit</span>
-        </NavLink>
-        <NavLink class="sidebar-link" href="dzis">
-            <i class="bi bi-sun"></i><span>Dziś</span>
-        </NavLink>
-        <NavLink class="sidebar-link" href="calendar">
-            <i class="bi bi-calendar3"></i><span>Kalendarz</span>
-        </NavLink>
-        <NavLink class="sidebar-link" href="clients">
-            <i class="bi bi-people-fill"></i><span>Klienci</span>
-        </NavLink>
-        <NavLink class="sidebar-link" href="chat">
-            <i class="bi bi-chat-dots-fill"></i><span>Wiadomości</span>
-            <ChatUnreadBadge @rendermode="PTScheduler.Web.RenderModes.Server" />
-        </NavLink>
-
-        @if (Entitlements.IsAllowed("TrainingPlansEnabled"))
+        @foreach (var sec in _trainerSections)
         {
-            <div class="sidebar-label">Trening</div>
-            <NavLink class="sidebar-link" href="plans">
-                <i class="bi bi-list-check"></i><span>Plany</span>
-            </NavLink>
-            <NavLink class="sidebar-link" href="exercises">
-                <i class="bi pt-ico-dumbbell"></i><span>Ćwiczenia</span>
-            </NavLink>
-            <NavLink class="sidebar-link" href="trainer/activity">
-                <i class="bi bi-people"></i><span>Aktywność</span>
-            </NavLink>
+            var active = _trainerSection?.Key == sec.Key;
+            <a class="sidebar-link @(active ? "active" : "")" href="@sec.Href" aria-current="@(active ? "page" : null)">
+                <i class="bi @sec.Icon"></i><span>@sec.Label</span>
+                @if (sec.Key == "chat") { <ChatUnreadBadge @rendermode="PTScheduler.Web.RenderModes.Server" /> }
+            </a>
         }
-
-        <div class="sidebar-label">Biznes</div>
-        @* Moduły spoza planu nie pojawiają się w menu (nikomu) — dostępne plany pokazuje „Ulepsz plan”. *@
-        @if (Entitlements.IsAllowed("FinancialReports"))
-        {
-            <NavLink class="sidebar-link" href="finance">
-                <i class="bi bi-currency-dollar"></i><span>Finanse</span>
-            </NavLink>
-        }
-        @if (Entitlements.IsAllowed("AdvancedAnalytics"))
-        {
-            <NavLink class="sidebar-link" href="stats">
-                <i class="bi bi-bar-chart-line-fill"></i><span>Statystyki</span>
-            </NavLink>
-        }
-        @* Mogą odejść, zaległości, wolne okienka, kończące się pakiety — jedna pozycja, zakładki na stronie. *@
-        <a class="sidebar-link @(AttentionActive ? "active" : "")" href="uwaga">
-            <i class="bi bi-person-exclamation"></i><span>Wymaga uwagi</span>
+        <div class="sidebar-divider"></div>
+        <a class="sidebar-link @(SettingsActive ? "active" : "")" href="admin" aria-current="@(SettingsActive ? "page" : null)">
+            <i class="bi bi-sliders2"></i><span>Ustawienia</span>
         </a>
     </AuthorizeView>
 
@@ -98,48 +62,25 @@
         }
     </AuthorizeView>
 
-    <AuthorizeView Roles="@($"{Roles.Admin},{Roles.Trainer},{Roles.Subordinate}")">
-        <div class="sidebar-label">Ustawienia</div>
-        <NavLink class="sidebar-link" href="trainer/availability">
-            <i class="bi bi-clock-fill"></i><span>Godziny pracy</span>
-        </NavLink>
-        @if (Entitlements.IsAllowed("RecurringSessions"))
-        {
-            <NavLink class="sidebar-link" href="trainer/series">
-                <i class="bi bi-repeat"></i><span>Serie wizyt</span>
-            </NavLink>
-        }
-        <AuthorizeView Roles="@($"{Roles.Admin},{Roles.Trainer}")" Context="weekTplAuth">
-            <NavLink class="sidebar-link" href="trainer/szablon-tygodnia">
-                <i class="bi bi-calendar-range"></i><span>Szablon tygodnia</span>
-            </NavLink>
-        </AuthorizeView>
-        <NavLink class="sidebar-link" href="trainer/pairs">
-            <i class="bi bi-people-fill"></i><span>Treningi w parach</span>
-        </NavLink>
-        <NavLink class="sidebar-link" href="admin" Match="NavLinkMatch.All">
-            <i class="bi bi-shield-fill-check"></i><span>Zarządzanie</span>
-        </NavLink>
-    </AuthorizeView>
-    @* Sklep usług — zawsze pod ręką dla właściciela; kropka, gdy coś się kończy. *@
-    <AuthorizeView Roles="@($"{Roles.Admin},{Roles.Trainer}")">
-        <NavLink class="sidebar-link" href="admin/sklep">
-            <i class="bi bi-bag-heart-fill"></i><span>Sklep</span>
-            @if (_urgent) { <span class="nav-dot" title="Coś się kończy — zajrzyj"></span> }
-        </NavLink>
-    </AuthorizeView>
 </div>
 
-@if (_showPlan)
-{
-    <AuthorizeView Roles="@($"{Roles.Admin},{Roles.Trainer}")">
-        <a href="/admin/upgrade" class="plan-pill" title="Zobacz, co daje wyższy plan">
-            <i class="bi bi-rocket-takeoff"></i>
-            <span>Plan <b>@Entitlements.Current.Name</b></span>
-            <span class="plan-pill-cta">Ulepsz</span>
+@* Plan i dodatki — w kolorach motywu studia, żeby było widać, ale nie krzyczało. *@
+<AuthorizeView Roles="@($"{Roles.Admin},{Roles.Trainer}")">
+    <div class="plan-card">
+        @if (_showPlan)
+        {
+            <div class="plan-card-head">
+                <span class="plan-card-name">Twój plan: <b>@Entitlements.Current.Name</b></span>
+                <span class="plan-card-lead">Odblokuj więcej funkcji dla siebie i klientów</span>
+            </div>
+            <a href="/admin/upgrade" class="upg-btn"><i class="bi bi-stars"></i><span>Ulepsz plan</span></a>
+        }
+        <a href="/admin/sklep" class="plan-card-link">
+            <i class="bi bi-bag-heart"></i><span>Sklep usług</span>
+            @if (_urgent) { <span class="nav-dot" title="Coś się kończy — zajrzyj"></span> }
         </a>
-    </AuthorizeView>
-}
+    </div>
+</AuthorizeView>
 
 <!-- Dev credit -->
 <div style="padding:0 1rem .25rem;text-align:center">
@@ -179,14 +120,18 @@
     private IReadOnlyList<PTScheduler.Web.Services.ClientNav.Section> _clientSections = [];
     private PTScheduler.Web.Services.ClientNav.Section? _clientSection;
 
+    private IReadOnlyList<PTScheduler.Web.Services.TrainerNav.Section> _trainerSections = [];
+    private PTScheduler.Web.Services.TrainerNav.Section? _trainerSection;
+    private bool SettingsActive => Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/')
+        is var p && (p.Equals("admin", StringComparison.OrdinalIgnoreCase) || p.StartsWith("admin/", StringComparison.OrdinalIgnoreCase));
+
     protected override async Task OnParametersSetAsync()
     {
+        _trainerSections = await TrainerNavigation.GetSectionsAsync();
+        _trainerSection = PTScheduler.Web.Services.TrainerNav.Match(_trainerSections, Navigation.ToBaseRelativePath(Navigation.Uri)).Section;
         _clientSections = await ClientNavigation.GetSectionsAsync();
         _clientSection = PTScheduler.Web.Services.ClientNav.Match(_clientSections, Navigation.ToBaseRelativePath(Navigation.Uri)).Section;
     }
-
-    private static readonly string[] AttentionPaths = ["uwaga", "zaleglosci", "trainer/retencja", "okienka", "pakiety-koncza"];
-    private bool AttentionActive => AttentionPaths.Contains(Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].TrimEnd('/'));
 
     private bool _urgent;
     // „Ulepsz” pokazujemy tylko, gdy instancja ma plan z Portalu (samodzielna instalacja jest bez ograniczeń).

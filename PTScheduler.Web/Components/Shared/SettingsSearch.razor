@@ -13,7 +13,7 @@
     <div class="ss-results" hidden>
         @foreach (var (group, item) in Entries)
         {
-            <a class="ss-item" href="/@item.Href" hidden
+            <a class="ss-item" href="@Access.Link(item)" hidden
                data-text="@AdminMenu.Normalize($"{item.Title} {item.Description} {item.Info} {group} {AdminMenu.SearchWords.GetValueOrDefault(item.Href)}")">
                 <span class="ss-ic"><i class="bi @item.Icon"></i></span>
                 <span class="ss-txt"><b>@item.Title</b><small>@group · @item.Description</small></span>

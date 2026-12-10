@@ -170,6 +170,7 @@ builder.Services.AddSingleton<IWebRootPathProvider, WebRootPathProvider>();
 builder.Services.AddScoped<PTScheduler.Web.Services.HintStateService>();
 builder.Services.AddScoped<PTScheduler.Web.Services.ToastService>();
 builder.Services.AddScoped<PTScheduler.Web.Services.ClientNav>();
+builder.Services.AddScoped<PTScheduler.Web.Services.TrainerNav>();
 builder.Services.AddSingleton<PTScheduler.Web.Services.EntitlementService>();
 builder.Services.AddSingleton<PTScheduler.Web.Services.PlatformInfoService>();
 builder.Services.AddSingleton<PTScheduler.Web.Services.PlanCatalogSyncService>();

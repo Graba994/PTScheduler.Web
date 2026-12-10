@@ -5763,11 +5763,6 @@ a.pl-group-name:hover { color: var(--c-primary); }
 .acct-ideas-list .form-switch { flex-shrink: 0; }
 .fsl-preview { font-size: .86rem; padding: .55rem .7rem; border-radius: 12px; background: var(--bs-tertiary-bg); white-space: pre-line; }
 .fsl-preview span { display: block; font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--bs-secondary-color); margin-bottom: .15rem; }
-.day-switch { margin-bottom: .75rem; }
-@media (max-width: 767.98px) {
-    .day-switch { display: flex; width: 100%; }
-    .day-switch a { flex: 1; justify-content: center; padding: .4rem .65rem; font-size: .85rem; }
-}
 
 /* ── Asystent i AI (/trainer/asystent) ── */
 /* Asystent i AI (/trainer/asystent): pełna szerokość, na szerokim ekranie dwie kolumny */
@@ -6503,3 +6498,91 @@ button.mobile-sheet-tile { border: 0; width: 100%; }
     .hantly { bottom: max(calc(72px + env(safe-area-inset-bottom, 0px)), calc(var(--dock-h, 0px) + 10px)); }
 }
 @media (prefers-reduced-motion: reduce) { .hantly { transition: none; } }
+
+/* ============================================================
+   MENU TRENERA: plan i „Ulepsz” w kolorach motywu studia
+   ============================================================ */
+.upg-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: 40px; padding: .5rem 1.05rem;
+    border-radius: 999px; border: 0; background: var(--c-primary); color: var(--c-primary-text, #fff) !important;
+    font-weight: 700; font-size: .86rem; text-decoration: none !important; white-space: nowrap;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-primary) 20%, transparent), 0 8px 18px -10px var(--c-primary);
+    transition: transform .12s, box-shadow .15s, background .15s;
+}
+.upg-btn:hover { background: var(--c-primary-hover, var(--c-primary)); transform: translateY(-1px);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--c-primary) 28%, transparent), 0 12px 22px -10px var(--c-primary); }
+.upg-btn:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 3px; }
+.upg-btn i { font-size: 1rem; }
+@media (prefers-reduced-motion: reduce) { .upg-btn, .upg-btn:hover { transition: none; transform: none; } }
+
+.plan-card {
+    margin: .35rem .75rem .6rem; padding: .75rem; border-radius: 14px; display: flex; flex-direction: column; gap: .55rem;
+    background: linear-gradient(150deg, color-mix(in srgb, var(--c-primary) 13%, transparent), color-mix(in srgb, var(--c-primary) 3%, transparent));
+    border: 1px solid color-mix(in srgb, var(--c-primary) 26%, transparent);
+}
+.plan-card-head { display: flex; flex-direction: column; gap: .1rem; line-height: 1.3; }
+.plan-card-name { font-size: .75rem; color: var(--bs-secondary-color); }
+.plan-card-name b { color: var(--c-primary); }
+.plan-card-lead { font-size: .8rem; font-weight: 600; color: var(--bs-body-color); white-space: normal; }
+.plan-card .upg-btn { width: 100%; }
+.plan-card-link { position: relative; display: flex; align-items: center; gap: .5rem; padding: .1rem .15rem; font-size: .8rem; font-weight: 600;
+    color: var(--bs-secondary-color); text-decoration: none !important; }
+.plan-card-link:hover { color: var(--c-primary); }
+.plan-card-link .nav-dot { margin-left: auto; }
+
+/* ── Ustawienia według ważności ── */
+.set-head-side { display: flex; flex-direction: column; align-items: flex-end; gap: .5rem; }
+.set-tier { margin: 0 0 1.6rem; }
+.set-tier-title { font-size: 1.05rem; font-weight: 800; margin: 0 0 .2rem; }
+.set-tier-sub { font-size: .86rem; color: var(--bs-secondary-color); margin: 0 0 .8rem; max-width: 70ch; }
+.set-tier-title + .set-group { margin-top: .7rem; }
+.set-grid-lg { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+.set-grid-lg .set-tile { padding: 1.1rem 2.7rem 1.1rem 1.1rem; }
+.set-grid-lg .set-tile-icon { width: 48px; height: 48px; border-radius: 14px; font-size: 1.3rem; }
+.set-grid-lg .set-tile-link { font-size: 1.05rem; }
+.set-grid-lg .set-tile-desc { font-size: .85rem; }
+
+.set-fold { margin: 0 0 1.6rem; border: 1px solid var(--bs-border-color); border-radius: 1rem; background: var(--bs-body-bg); }
+.set-fold > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .15rem 1rem;
+    padding: 1rem 1.15rem; border-radius: 1rem; }
+.set-fold > summary::-webkit-details-marker { display: none; }
+.set-fold > summary:hover .set-fold-title { color: var(--c-primary); }
+.set-fold > summary:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 2px; }
+.set-fold-title { font-size: 1.05rem; font-weight: 800; display: inline-flex; align-items: center; gap: .5rem; }
+.set-fold-count { font-size: .72rem; font-weight: 800; padding: .1rem .5rem; border-radius: 999px; background: var(--bs-tertiary-bg); color: var(--bs-secondary-color); }
+.set-fold-sub { grid-column: 1; font-size: .86rem; color: var(--bs-secondary-color); }
+.set-fold-chev { grid-column: 2; grid-row: 1 / span 2; color: var(--bs-secondary-color); transition: transform .2s; }
+.set-fold[open] .set-fold-chev { transform: rotate(180deg); }
+.set-fold[open] > summary { border-bottom: 1px solid var(--bs-border-color); border-radius: 1rem 1rem 0 0; }
+.set-fold > .set-group { padding: 0 1.15rem; }
+.set-fold > .set-group:first-of-type { padding-top: 1rem; }
+.set-fold > .set-group:last-child { padding-bottom: .4rem; }
+
+/* „Ulepsz plan” i funkcje z wyższego planu — w kolorze motywu studia zamiast złota. */
+.set-hub, .setx {
+    --gold: var(--c-primary); --gold-strong: var(--c-primary); --gold-soft: var(--c-primary-light);
+    --gold-line: color-mix(in srgb, var(--c-primary) 35%, var(--bs-border-color));
+    --gold-grad: linear-gradient(135deg, color-mix(in srgb, var(--c-primary) 65%, #fff), var(--c-primary));
+}
+.set-hub .set-gold-count { color: var(--c-primary-text, #fff); }
+.set-tile-upg { border-color: color-mix(in srgb, var(--c-primary) 45%, var(--bs-border-color));
+    background: linear-gradient(150deg, color-mix(in srgb, var(--c-primary) 12%, var(--bs-body-bg)), var(--bs-body-bg) 75%); }
+.set-tile-upg .set-tile-icon { background: var(--c-primary); color: var(--c-primary-text, #fff); }
+.set-tile-upg .set-tile-desc b { color: var(--c-primary); }
+.setx-tabs { margin-top: .25rem; }
+
+@media (max-width: 575.98px) {
+    .set-head-side { align-items: stretch; width: 100%; }
+    .set-grid-lg { grid-template-columns: 1fr; }
+    .set-fold > summary, .set-fold > .set-group { padding-left: .9rem; padding-right: .9rem; }
+}
+
+/* ── Arkusz „Więcej” trenera: wyszukiwarka i kafelek „Ulepsz plan” ── */
+.mobile-sheet-search { display: flex; align-items: center; gap: .55rem; margin: .25rem 1.25rem .25rem; padding: 0 .85rem; min-height: 46px;
+    border-radius: 12px; background: var(--bs-secondary-bg, #F3F4F6); border: 1px solid transparent; }
+.mobile-sheet-search:focus-within { border-color: var(--c-primary); background: var(--bs-body-bg); }
+.mobile-sheet-search i { color: var(--bs-secondary-color); }
+.mobile-sheet-search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font-size: 1rem; color: var(--bs-body-color); }
+.mobile-sheet-tile.mobile-sheet-tile-upg { background: var(--c-primary); color: var(--c-primary-text, #fff); }
+.mobile-sheet-tile.mobile-sheet-tile-upg i { color: var(--c-primary-text, #fff); }
+.mobile-sheet-tile.mobile-sheet-tile-upg:hover { background: var(--c-primary-hover, var(--c-primary)); color: var(--c-primary-text, #fff); }

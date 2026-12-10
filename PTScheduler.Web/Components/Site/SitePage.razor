@@ -1,4 +1,4 @@
-@* Publiczna strona trenera złożona z widgetów (kreator w Zarządzanie → Twoja strona).
+@* Publiczna strona trenera złożona z widgetów (kreator w Ustawienia → Twoja strona).
    Renderowana statycznie; animacje to CSS + mały skrypt welcome.js (pojawianie się przy przewijaniu, liczniki). *@
 @using PTScheduler.Application.DTOs
 @using System.Globalization
@@ -58,7 +58,7 @@
             <span id="b-@b.Id" class="sp-anchor"></span>
             @if (b.Sample && ShowSamples && SampleHidesSomething(b))
             {
-                <div class="sp-sample-note" role="note"><i class="bi bi-eye-slash"></i><span><b>Przykład z szablonu.</b> Klienci nie widzą @SampleWhat(b), dopóki nie wpiszesz swoich danych w Zarządzanie → Twoja strona.</span></div>
+                <div class="sp-sample-note" role="note"><i class="bi bi-eye-slash"></i><span><b>Przykład z szablonu.</b> Klienci nie widzą @SampleWhat(b), dopóki nie wpiszesz swoich danych w Ustawienia → Twoja strona.</span></div>
             }
             @RenderBlock(b)
         }
