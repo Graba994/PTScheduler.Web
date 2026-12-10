@@ -1,0 +1,300 @@
+{
+  "_opis": "Katalog poradników (Studio reklam → Poradniki). Każdy krok: path (otwórz stronę), target (selektor Puppeteera albo text:…), action (click|fill|select|look), value, go:false = tylko pokaż dotyk (nic nie zapisujemy na koncie demo), caption (napis nad telefonem, ≤ 34 znaki, *gwiazdki* = kolor), say (lektor). as: trainer | owner | client.",
+  "tips": [
+    {
+      "key": "dodaj-klienta", "category": "Start", "as": "trainer",
+      "title": "Dodaj klienta w 20 sekund",
+      "hook": "Nowy klient? Dodasz go w dwadzieścia sekund.",
+      "steps": [
+        { "path": "/clients", "target": "a[href=\"/clients/new\"].btn", "caption": "Klienci → *Dodaj klienta*", "say": "Wejdź w Klientów i stuknij „Dodaj klienta”." },
+        { "target": "input[placeholder=\"Jan\"]", "action": "fill", "value": "Anna", "caption": "Imię i nazwisko", "say": "Wpisz imię i nazwisko." },
+        { "target": "input[placeholder=\"jan@example.com\"]", "action": "fill", "value": "anna@przyklad.pl", "caption": "E-mail = *zaproszenie*", "say": "Podaj e-mail — klient dostanie zaproszenie do Twojej aplikacji." },
+        { "target": "button::-p-text(Dodaj klienta)", "go": false, "caption": "Zatwierdź", "say": "Zatwierdź i gotowe." }
+      ],
+      "done": "Klient jest na liście, a zaproszenie już leci.",
+      "doneLine": "Klient dodany *w 20 sekund*"
+    },
+    {
+      "key": "zaplanuj-wizyte", "category": "Grafik", "as": "trainer",
+      "title": "Zaplanuj wizytę z dowolnego miejsca",
+      "hook": "Umawiasz trening? Zrobisz to z każdego ekranu.",
+      "steps": [
+        { "path": "/dzis", "target": "summary[aria-label=\"Szybko dodaj\"]", "caption": "Przycisk *Szybko dodaj*", "say": "Stuknij plus na dole ekranu." },
+        { "target": "a[href=\"/calendar?nowa=1\"]", "caption": "Nowa wizyta", "say": "Wybierz nową wizytę." },
+        { "target": "select", "action": "select", "value": "", "caption": "Wybierz klienta", "say": "Wybierz klienta i rodzaj treningu." },
+        { "target": "button::-p-text(Utwórz sesję)", "go": false, "caption": "*Utwórz sesję*", "say": "Zatwierdź — klient dostanie powiadomienie." }
+      ],
+      "done": "Wizyta jest w grafiku, a klient ma przypomnienie.",
+      "doneLine": "Wizyta *umówiona*"
+    },
+    {
+      "key": "platnosc-na-miejscu", "category": "Pieniądze", "as": "trainer",
+      "title": "Płatność na miejscu jednym stuknięciem",
+      "hook": "Klient płaci gotówką? Zapisz to jednym stuknięciem.",
+      "steps": [
+        { "path": "/zaleglosci", "target": "button::-p-text(Gotówka)", "go": false, "caption": "Zapłacił? *Gotówka*", "say": "Klient zapłacił na miejscu? Przy wizycie stuknij „Gotówka”." },
+        { "target": "button::-p-text(Przelew)", "go": false, "caption": "Albo *przelew* i karta", "say": "Przelew albo karta — tak samo, jednym stuknięciem." },
+        { "target": "button::-p-text(Przypomnij uprzejmie)", "go": false, "caption": "Zalega? *Przypomnij*", "say": "A kto zalega, dostanie uprzejme przypomnienie." }
+      ],
+      "done": "Koniec z zeszytem — wszystkie płatności w jednym miejscu.",
+      "doneLine": "Płatności *bez zeszytu*"
+    },
+    {
+      "key": "przeloz-trening", "category": "Grafik", "as": "trainer",
+      "title": "Przełóż trening bez pisania SMS-ów",
+      "hook": "Klient prosi o inny termin? Przełożysz to w kilka sekund.",
+      "steps": [
+        { "path": "/dzis?d={dzien-roboczy}", "target": "button.vab-btn::-p-text(Przełóż)", "caption": "Przy wizycie: *Przełóż*", "say": "Przy wizycie stuknij „Przełóż”." },
+        { "caption": "Wybierz *nowy termin*", "say": "Wybierz nowy dzień i godzinę." }
+      ],
+      "done": "Klient dostanie powiadomienie o nowym terminie.",
+      "doneLine": "Termin *przełożony*"
+    },
+    {
+      "key": "godziny-pracy", "category": "Start", "as": "trainer",
+      "title": "Ustaw godziny pracy raz, a dobrze",
+      "hook": "Ustaw godziny pracy, a klienci zapiszą się sami.",
+      "steps": [
+        { "path": "/trainer/availability", "target": "button::-p-text(Dni robocze)", "go": false, "caption": "Gotowe *zestawy godzin*", "say": "Wybierz gotowy zestaw, na przykład dni robocze od ósmej do szesnastej." },
+        { "target": "button::-p-text(15 min)", "go": false, "caption": "Przerwa *po treningu*", "say": "Ustaw przerwę po treningu, żeby mieć chwilę oddechu." },
+        { "target": "button::-p-text(24 h przed)", "go": false, "caption": "Odwołania *bez kosztów*", "say": "I zdecyduj, do kiedy klient może odwołać bez kosztów." }
+      ],
+      "done": "Od teraz klienci widzą tylko Twoje wolne terminy.",
+      "doneLine": "Grafik *ustawiony*"
+    },
+    {
+      "key": "kopiuj-tydzien", "category": "Grafik", "as": "trainer",
+      "title": "Skopiuj cały tydzień jednym kliknięciem",
+      "hook": "Co tydzień ci sami klienci? Skopiuj cały tydzień.",
+      "steps": [
+        { "path": "/calendar", "target": "a::-p-text(Kopiuj tydzień)", "caption": "Kalendarz → *Kopiuj tydzień*", "say": "W kalendarzu stuknij „Kopiuj tydzień”." },
+        { "caption": "Wybierz *tydzień docelowy*", "say": "Wybierz tydzień, a wizyty przeniosą się same." }
+      ],
+      "done": "Stały grafik bez przepisywania wizyt.",
+      "doneLine": "Tydzień *skopiowany*"
+    },
+    {
+      "key": "nowy-pakiet", "category": "Pieniądze", "as": "owner",
+      "title": "Stwórz pakiet treningów",
+      "hook": "Sprzedajesz pakiety? Stworzysz nowy w minutę.",
+      "steps": [
+        { "path": "/admin/package-offers", "target": "button::-p-text(Nowy pakiet)", "caption": "Oferta i ceny → *Pakiety*", "say": "W „Ofercie i cenach” wybierz Pakiety i stuknij „Nowy pakiet”." },
+        { "caption": "Liczba treningów i *cena*", "say": "Podaj liczbę treningów, cenę i ważność." }
+      ],
+      "done": "Klienci kupią pakiet w aplikacji, a treningi odliczą się same.",
+      "doneLine": "Pakiet *w sprzedaży*"
+    },
+    {
+      "key": "rodzaj-treningu", "category": "Start", "as": "owner",
+      "title": "Dodaj rodzaj treningu z ceną",
+      "hook": "Personalny, w parze, online? Każdy z własną ceną.",
+      "steps": [
+        { "path": "/admin/session-types", "target": "button::-p-text(Dodaj typ)", "caption": "Oferta i ceny → *Dodaj typ*", "say": "W „Ofercie i cenach” stuknij „Dodaj typ”." },
+        { "caption": "Nazwa, czas i *cena*", "say": "Wpisz nazwę, czas trwania i cenę." }
+      ],
+      "done": "Klient od razu zobaczy go przy zapisie.",
+      "doneLine": "Oferta *gotowa*"
+    },
+    {
+      "key": "plan-treningowy", "category": "Treningi", "as": "trainer",
+      "title": "Plan treningowy w telefonie klienta",
+      "hook": "Koniec z planami w PDF-ach. Zrób plan w aplikacji.",
+      "steps": [
+        { "path": "/plans/new", "target": "input[placeholder^=\"np. Plan siłowy\"]", "action": "fill", "value": "Siła 3× w tygodniu", "caption": "Nazwij *plan*", "say": "Nazwij plan." },
+        { "target": "button::-p-text(Wybierz podopiecznego)", "go": false, "caption": "Wybierz *klienta*", "say": "Wybierz klienta, dla którego jest plan." },
+        { "target": "button::-p-text(Dodaj dzień)", "go": false, "caption": "Dni i *ćwiczenia*", "say": "Dodaj dni i ćwiczenia z gotowej bazy." }
+      ],
+      "done": "Klient ma plan w telefonie, a ciężary zapisują się same.",
+      "doneLine": "Plan *w telefonie klienta*"
+    },
+    {
+      "key": "plan-z-ai", "category": "Treningi", "as": "trainer",
+      "title": "Szkic planu od asystenta AI",
+      "hook": "Nie masz czasu rozpisać planu? Asystent zrobi szkic.",
+      "steps": [
+        { "path": "/plans/new", "target": "#plan-purpose", "action": "fill", "value": "8 tygodni, siła nóg i pleców, 3 treningi w tygodniu", "caption": "Opisz *cel planu*", "say": "Opisz cel jednym zdaniem." },
+        { "target": "button::-p-text(Napisz szkic)", "go": false, "caption": "*Napisz szkic*", "say": "Stuknij „Napisz szkic” — asystent rozpisze dni i ćwiczenia." }
+      ],
+      "done": "Ty sprawdzasz i poprawiasz. Decyzja zawsze należy do Ciebie.",
+      "doneLine": "Szkic *w kilka sekund*"
+    },
+    {
+      "key": "trening-na-zywo", "category": "Treningi", "as": "trainer",
+      "title": "Trening na żywo z telefonem w ręku",
+      "hook": "Na sali zapisuj serie od razu w telefonie.",
+      "steps": [
+        { "path": "/dzis?d={dzien-roboczy}", "target": "a.vab-btn.primary", "caption": "Przy wizycie: *Rozpocznij*", "say": "Przy wizycie stuknij „Rozpocznij trening”." },
+        { "caption": "Serie i ciężary *na bieżąco*", "say": "Zapisuj serie i ciężary w trakcie treningu." }
+      ],
+      "done": "Klient widzi postępy u siebie w aplikacji.",
+      "doneLine": "Postępy *zapisane*"
+    },
+    {
+      "key": "wiadomosc-do-klienta", "category": "Klienci", "as": "trainer",
+      "title": "Odpisz klientowi jednym stuknięciem",
+      "hook": "Wiadomości od klientów w jednym miejscu, a nie w pięciu komunikatorach.",
+      "steps": [
+        { "path": "/chat", "target": ".chat-list-item", "caption": "Wiadomości → *rozmowa*", "say": "W Wiadomościach otwórz rozmowę." },
+        { "target": "textarea[placeholder=\"Napisz wiadomość…\"]", "action": "fill", "value": "Do zobaczenia jutro o 9:30!", "go": false, "caption": "Napisz i *wyślij*", "say": "Napisz kilka słów albo poproś asystenta o szkic — i wyślij." }
+      ],
+      "done": "Odpowiadasz szybciej, a historia zostaje przy kliencie.",
+      "doneLine": "Odpisane *w sekundę*"
+    },
+    {
+      "key": "profil-klienta", "category": "Klienci", "as": "trainer",
+      "title": "Wszystko o kliencie na jednym ekranie",
+      "hook": "Pakiet, płatności, postępy — wszystko na jednym ekranie.",
+      "steps": [
+        { "path": "/clients", "target": ".client-card", "caption": "Klienci → *karta klienta*", "say": "Stuknij klienta na liście." },
+        { "caption": "Pakiet, płatności, *postępy*", "say": "Widzisz pakiet, płatności, notatki i postępy." }
+      ],
+      "done": "Przed treningiem wiesz wszystko w pięć sekund.",
+      "doneLine": "Klient *jak na dłoni*"
+    },
+    {
+      "key": "wolne-okienka", "category": "Grafik", "as": "trainer",
+      "title": "Zapełnij wolne okienka",
+      "hook": "Ktoś odwołał trening? Nie trać tej godziny.",
+      "steps": [
+        { "path": "/zaleglosci", "target": "a::-p-text(Wolne okienka)", "caption": "Uwaga → *Wolne okienka*", "say": "W „Uwadze” otwórz wolne okienka." },
+        { "caption": "Kto *zwykle trenuje* o tej porze", "say": "Hantly podpowie, kto zwykle trenuje o tej porze." }
+      ],
+      "done": "Wysyłasz zaproszenie, a termin się zapełnia.",
+      "doneLine": "Okienko *zapełnione*"
+    },
+    {
+      "key": "kto-moze-odejsc", "category": "Klienci", "as": "trainer",
+      "title": "Zobacz, kto może odejść",
+      "hook": "Klient przestał przychodzić? Dowiedz się, zanim zniknie.",
+      "steps": [
+        { "path": "/zaleglosci", "target": "a::-p-text(Mogą odejść)", "caption": "Uwaga → *Mogą odejść*", "say": "W „Uwadze” stuknij „Mogą odejść”." },
+        { "caption": "Przerwy i *spadek formy*", "say": "Widzisz, kto ma przerwę albo rzadziej przychodzi." }
+      ],
+      "done": "Napisz, zanim klient zniknie na dobre.",
+      "doneLine": "Klient *zatrzymany*"
+    },
+    {
+      "key": "koncza-sie-pakiety", "category": "Pieniądze", "as": "trainer",
+      "title": "Sprzedaj kolejny pakiet na czas",
+      "hook": "Pakiet się kończy? Zaproponuj kolejny na czas.",
+      "steps": [
+        { "path": "/zaleglosci", "target": "a::-p-text(Kończą się pakiety)", "caption": "Uwaga → *Kończą się pakiety*", "say": "W „Uwadze” zobacz, komu kończą się pakiety." },
+        { "caption": "Zaproponuj *kolejny*", "say": "Zaproponuj kolejny pakiet, zanim zostanie zero treningów." }
+      ],
+      "done": "Ciągłość treningów i stały przychód.",
+      "doneLine": "Pakiet *przedłużony*"
+    },
+    {
+      "key": "zaleglosci", "category": "Pieniądze", "as": "trainer",
+      "title": "Zaległości bez niezręcznych rozmów",
+      "hook": "Nie lubisz upominać się o pieniądze? Nie musisz.",
+      "steps": [
+        { "path": "/zaleglosci", "target": "a::-p-text(Zaległości)", "go": false, "caption": "Uwaga → *Zaległości*", "say": "W „Uwadze” masz wszystkie zaległości w jednym miejscu." },
+        { "target": "button::-p-text(Przypomnij uprzejmie)", "go": false, "caption": "*Przypomnij uprzejmie*", "say": "Stuknij „Przypomnij uprzejmie” — wiadomość napisze się sama." }
+      ],
+      "done": "Uprzejmie, w Twoim stylu i bez stresu.",
+      "doneLine": "Pieniądze *bez gonienia*"
+    },
+    {
+      "key": "szukaj-funkcji", "category": "Start", "as": "trainer",
+      "title": "Znajdź każdą funkcję w sekundę",
+      "hook": "Nie pamiętasz, gdzie coś jest? Po prostu wpisz.",
+      "steps": [
+        { "path": "/dzis", "target": "button::-p-text(Więcej)", "caption": "Na dole: *Więcej*", "say": "Stuknij „Więcej” na dole ekranu." },
+        { "target": "input[placeholder=\"Szukaj funkcji i ustawień\"]", "action": "fill", "value": "godziny", "caption": "Wpisz, *czego szukasz*", "say": "Wpisz, czego szukasz — na przykład godziny." }
+      ],
+      "done": "Każda funkcja i ustawienie w kilka sekund.",
+      "doneLine": "Znalezione *w sekundę*"
+    },
+    {
+      "key": "wyglad-aplikacji", "category": "Wygląd", "as": "owner",
+      "title": "Aplikacja w kolorach Twojej marki",
+      "hook": "Twoja aplikacja, Twoje kolory i Twoje logo.",
+      "steps": [
+        { "path": "/admin/branding", "target": "button::-p-text(Lavender)", "caption": "Wygląd → *motyw*", "say": "W „Wyglądzie” wybierz kolor aplikacji." },
+        { "target": "button::-p-text(Zapisz ustawienia)", "go": false, "caption": "Logo i *zapisz*", "say": "Dodaj logo i zapisz — klienci zobaczą zmianę od razu." }
+      ],
+      "done": "Klienci widzą Twoją markę, nie naszą.",
+      "doneLine": "Twoja *marka*"
+    },
+    {
+      "key": "import-klientow", "category": "Start", "as": "trainer",
+      "title": "Przenieś klientów z arkusza",
+      "hook": "Masz klientów w Excelu? Przeniesiesz ich w minutę.",
+      "steps": [
+        { "path": "/clients", "target": "button::-p-text(Importuj klientów)", "caption": "Klienci → *Importuj*", "say": "W Klientach stuknij „Importuj klientów”." },
+        { "caption": "Wklej listę z *arkusza*", "say": "Wklej listę z arkusza — Hantly sam dopasuje kolumny." }
+      ],
+      "done": "Cała baza klientów w aplikacji w minutę.",
+      "doneLine": "Klienci *przeniesieni*"
+    },
+    {
+      "key": "klient-rezerwacja", "category": "Dla klientów", "as": "client",
+      "title": "Jak klient zapisuje się na trening",
+      "hook": "Tak Twój klient zapisuje się na trening — bez pisania do Ciebie.",
+      "steps": [
+        { "path": "/my", "target": "button::-p-text(Zarezerwuj wizytę)", "caption": "Wizyty → *Zarezerwuj*", "say": "Klient stuka „Zarezerwuj wizytę”." },
+        { "target": ".modal .rounded-3.p-3", "caption": "Rodzaj *treningu*", "say": "Wybiera rodzaj treningu…" },
+        { "target": ".modal button::-p-text(Dalej)", "caption": "Dalej", "say": "…stuka „Dalej”…" },
+        { "target": ".slot-tile", "go": false, "caption": "Wolna *godzina*", "say": "…i wybiera jedną z Twoich wolnych godzin." }
+      ],
+      "done": "Ty dostajesz powiadomienie, a grafik układa się sam.",
+      "doneLine": "Zapisy *24/7*"
+    },
+    {
+      "key": "klient-odwolanie", "category": "Dla klientów", "as": "client",
+      "title": "Klient odwołuje wizytę według Twoich zasad",
+      "hook": "Klient musi odwołać trening? Zrobi to sam, według Twoich zasad.",
+      "steps": [
+        { "path": "/my", "target": "button::-p-text(Odwołaj)", "go": false, "caption": "Przy wizycie: *Odwołaj*", "say": "Klient stuka „Odwołaj” przy wizycie." },
+        { "caption": "Twoje *zasady odwołań*", "say": "Aplikacja pilnuje Twoich zasad — na przykład bez kosztów do dwudziestu czterech godzin przed." }
+      ],
+      "done": "Termin wraca do grafiku, a Ty dostajesz informację.",
+      "doneLine": "Odwołania *pod kontrolą*"
+    },
+    {
+      "key": "klient-pomiary", "category": "Dla klientów", "as": "client",
+      "title": "Klient zapisuje pomiary i widzi postępy",
+      "hook": "Twój klient widzi swoje postępy — i to motywuje.",
+      "steps": [
+        { "path": "/my/measurements", "target": "button::-p-text(Dodaj pomiar)", "go": false, "caption": "Pomiary → *Dodaj*", "say": "Klient dodaje pomiar: wagę, obwody albo zdjęcie." },
+        { "path": "/my/stats", "target": "button::-p-text(Talia)", "caption": "Wykres *postępów*", "say": "A na wykresie widzi, jak się zmienia." }
+      ],
+      "done": "Postępy widać czarno na białym.",
+      "doneLine": "Motywacja *na wykresie*"
+    },
+    {
+      "key": "klient-trening", "category": "Dla klientów", "as": "client",
+      "title": "Klient trenuje sam według Twojego planu",
+      "hook": "Trening bez Ciebie, ale według Twojego planu.",
+      "steps": [
+        { "path": "/app", "target": "a::-p-text(Zacznij trening)", "caption": "Start → *Zacznij trening*", "say": "Klient stuka „Zacznij trening”." },
+        { "caption": "Ćwiczenia, serie, *ciężary*", "say": "Widzi ćwiczenia i zapisuje serie — Ty widzisz wszystko u siebie." }
+      ],
+      "done": "Plan działa także między Waszymi spotkaniami.",
+      "doneLine": "Plan *w akcji*"
+    },
+    {
+      "key": "klient-pakiety", "category": "Dla klientów", "as": "client",
+      "title": "Klient kupuje pakiet w aplikacji",
+      "hook": "Klient kupi pakiet sam — bez przelewów na kartkę.",
+      "steps": [
+        { "path": "/app", "target": "a::-p-text(Wybierz pakiet)", "caption": "Start → *Wybierz pakiet*", "say": "Klient stuka „Wybierz pakiet”." },
+        { "caption": "Pakiety w *lepszej cenie*", "say": "Wybiera pakiet i płaci BLIK-iem albo kartą." }
+      ],
+      "done": "Pieniądze trafiają do Ciebie, a treningi odliczają się same.",
+      "doneLine": "Pakiet *kupiony*"
+    },
+    {
+      "key": "klient-wiadomosc", "category": "Dla klientów", "as": "client",
+      "title": "Klient pisze do Ciebie w aplikacji",
+      "hook": "Wiadomości od klientów w jednym miejscu.",
+      "steps": [
+        { "path": "/app", "target": "a::-p-text(Napisz do trenera)", "caption": "Start → *Napisz do trenera*", "say": "Klient stuka „Napisz do trenera”." },
+        { "caption": "Rozmowa *w aplikacji*", "say": "Pisze w aplikacji, a Ty dostajesz powiadomienie." }
+      ],
+      "done": "Koniec z wiadomościami w pięciu komunikatorach.",
+      "doneLine": "Wszystko *w jednym miejscu*"
+    }
+  ]
+}

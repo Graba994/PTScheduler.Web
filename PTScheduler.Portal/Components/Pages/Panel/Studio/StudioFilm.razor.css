@@ -17,6 +17,11 @@
 .fm-icon { flex: 0 0 3.2rem; text-align: center; }
 .fm-story { font-size: .75rem; }
 
+.fm-tip { display: flex; align-items: flex-end; gap: .6rem; margin-top: .5rem; }
+.fm-tip-shot { position: relative; flex: 0 0 auto; width: 120px; aspect-ratio: 390 / 844; border-radius: .6rem; overflow: hidden; border: 1px solid #e6e8ee; background: #f1f5f9; }
+.fm-tip-shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fm-tip-box { position: absolute; border: 2px solid #06d6a0; border-radius: 4px; box-shadow: 0 0 0 999px rgba(15, 13, 24, .25); }
+
 [data-bs-theme="dark"] .fm-scene { background: #1e1b2e; border-color: #2e2a40; }
 [data-bs-theme="dark"] .fm-step { background: #232036; color: #94a3b8; }
 [data-bs-theme="dark"] .fm-approve { background: #2a2414; border-color: #5c4a14; }

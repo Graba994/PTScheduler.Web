@@ -14,6 +14,12 @@ public static class AdRules
 {
     public static readonly string[] Templates = ["ad-hook", "ad-mascot", "ad-screen", "ad-assistant", "ad-compare", "ad-benefits", "ad-cta"];
 
+    /// <summary>Ujęcia poradników (Tips.json) — tylko z katalogu, nie dla scenarzysty AI.</summary>
+    public static readonly string[] TipTemplates = ["tip-intro", "tip-step", "tip-done"];
+
+    /// <summary>Wszystko, co wolno zapisać ręcznie w scenie.</summary>
+    public static IEnumerable<string> EditableTemplates => Templates.Concat(TipTemplates);
+
     public const string Accent = "#06D6A0";
     public static readonly string[] Background = ["#110E1B", "#5B21B6"];
 
@@ -161,7 +167,7 @@ public static class AdRules
         if (edited is null) return result;
         foreach (var (key, value) in original)
         {
-            if (key is "template" or "screen" or "mood" or "side" or "from" or "y" or "scroll") continue;
+            if (key is "template" or "screen" or "mood" or "side" or "from" or "y" or "scroll" or "shot" or "box") continue;
             var e = edited[key];
             switch (value)
             {
@@ -188,10 +194,13 @@ public static class AdRules
 
     /// <summary>episode.json reklamy (format „ad”) — to, co czyta studio/src/ad/AdShort.tsx.</summary>
     public static string EpisodeJson(StudioVideo v, IReadOnlyList<StudioScene> scenes, string website, string screensDir,
-        IReadOnlyDictionary<string, (int W, int H)> screenSizes, object sound)
+        IReadOnlyDictionary<string, (int W, int H)> screenSizes, object sound, IReadOnlyDictionary<string, (int W, int H)>? tipShots = null)
     {
         var stories = scenes.Select(s => StoryOf(JsonNode.Parse(string.IsNullOrWhiteSpace(s.StoryJson) ? "{}" : s.StoryJson))).ToList();
         var used = ScreensUsed(stories).Where(screenSizes.ContainsKey).ToDictionary(f => f, f => new { w = screenSizes[f].W, h = screenSizes[f].H });
+        // kroki poradnika: tylko pliki, które leżą w katalogu odcinka (brakujący zrzut = plansza zamiast wywróconego renderu)
+        var tips = stories.Where(s => Template(s) == "tip-step").Select(s => Str(s["shot"])).Distinct()
+            .Where(f => tipShots?.ContainsKey(f) == true).ToDictionary(f => f, f => new { w = tipShots![f].W, h = tipShots[f].H });
         var root = new
         {
             id = v.Slug,
@@ -203,6 +212,7 @@ public static class AdRules
             channel = new { name = "Hantly", tagline = "" },
             sound,
             screens = used,
+            tipShots = tips,
             scenes = scenes.Select((s, i) => new
             {
                 kind = s.Kind, number = s.Number, headline = s.Headline, keyline = "", icon = s.Icon,

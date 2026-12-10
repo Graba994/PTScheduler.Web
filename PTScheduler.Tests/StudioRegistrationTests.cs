@@ -53,6 +53,7 @@ public class StudioRegistrationTests
             p.GetRequiredService<AdWriter>();
             p.GetRequiredService<StudioVideos>();
             p.GetRequiredService<HomeVideoMover>();
+            p.GetRequiredService<TipVideos>();
             return p.GetServices<IStudioJobHandler>().ToList();
         };
         act.Should().NotThrow();
@@ -65,7 +66,7 @@ public class StudioRegistrationTests
         using var scope = sp.CreateScope();
         var types = scope.ServiceProvider.GetServices<IStudioJobHandler>().Select(h => h.Type).ToList();
         types.Should().OnlyHaveUniqueItems();
-        types.Should().Contain(["sounds", "screens", "write", "voice", "render", "qa"]);
+        types.Should().Contain(["sounds", "screens", "write", "voice", "render", "qa", "tipshots"]);
         types.Should().OnlyContain(t => StudioJobs.JobLabel(t) != t, "każdy rodzaj zadania ma polską nazwę w powiadomieniach");
     }
 }

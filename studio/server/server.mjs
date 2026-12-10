@@ -6,6 +6,7 @@
 //   POST /stills         {slug}                                                      -> klatki kontrolne (JPEG base64)
 //   POST /post           {props}                                                     -> grafika posta 4:5 (PNG base64)
 //   POST /screens        {dir, entries:{trainer?,client?} | startUrl, hideEmails?, pages} -> zrzuty aplikacji
+//   POST /tip            {slug, role, entry, hideEmails?, steps}                     -> kroki poradnika: episodes/<slug>/tip-N.png + położenie przycisków
 //   GET  /files/episodes/<slug>/<file>, /files/library/<file>, /files/sources/<dir>/screens/<file>  (Chromium w trakcie renderu,
 //        podgląd i publikacja filmu; nagłówek Range dla mp4)
 //   PUT  /files/<ta sama ścieżka>                                                   -> zapis pliku (Portal wysyła dane wejściowe)
@@ -23,6 +24,7 @@ import { pipeline } from "node:stream/promises";
 import path from "node:path";
 import { synthesize } from "./tts.mjs";
 import { captureScreens } from "./screens.mjs";
+import { captureTip } from "./tips.mjs";
 
 const PORT = Number(process.env.PORT ?? 3000);
 const DATA = path.resolve(process.env.DATA_DIR ?? "/data");
@@ -369,6 +371,11 @@ const server = http.createServer(async (req, res) => {
       const urls = [body.startUrl, body.entries?.trainer, body.entries?.client].filter(Boolean);
       if (!urls.length || !urls.every((u) => /^https?:\/\//.test(u))) throw httpError(400, "Brak adresu wejścia do aplikacji");
       return send(res, 200, await enqueue("screens", () => captureScreens(DATA, body, log)));
+    }
+
+    if (req.method === "POST" && url.pathname === "/tip") {
+      const body = await readJson(req);
+      return send(res, 200, await enqueue("tip", () => captureTip(DATA, body, log)));
     }
 
     if (req.method === "POST" && url.pathname === "/render") {

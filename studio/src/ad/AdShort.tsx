@@ -11,7 +11,8 @@ import { Hantelek, HantelekMood, MOODS } from "./Hantelek";
  *  - typografia kinetyczna (Sora), napisy karaoke (Plus Jakarta Sans) w strefie bezpiecznej Reels/TikToka,
  *  - telefon z prawdziwym zrzutem: kamera prowadzi wzrok po punktach (powiększenie, światło, dotyk, opis),
  *  - muzyka ścisza się pod lektora.
- * Katalog ujęć (story.template) bez zmian: ad-hook | ad-mascot | ad-screen | ad-assistant | ad-compare | ad-benefits | ad-cta
+ * Katalog ujęć (story.template): ad-hook | ad-mascot | ad-screen | ad-assistant | ad-compare | ad-benefits | ad-cta
+ *  + poradniki: tip-intro | tip-step (zrzut kroku z konta demo i stuknięcie w przycisk) | tip-done
  * (opis dla scenarzysty: PTScheduler.Portal/Services/Studio/AdRules.cs).
  */
 
@@ -20,6 +21,8 @@ type Ctx = {
   p: P; f: number; frames: number; fps: number; accent: string; brand: string;
   talk: number; shot: (file?: string) => string | undefined; size: (file?: string) => { w: number; h: number };
   brandName: string; website: string;
+  /** pliki z katalogu odcinka (kroki poradnika tip-N.png) — tylko te z listy timeline.tipShots */
+  asset: (file?: string) => string | undefined; assetSize: (file?: string) => { w: number; h: number };
 };
 
 const W = 1080, H = 1920;
@@ -47,6 +50,9 @@ const LOOKS: Record<string, Look> = {
   "ad-compare": { bg: ["#150A1E", "#3A1680"], glow: ["#EF4444", "#06D6A0"] },
   "ad-benefits": { bg: ["#06141A", "#14532D"], glow: ["#06D6A0", "#7C3AED"] },
   "ad-cta": { bg: ["#1E0B4B", "#7C3AED"], glow: ["#06D6A0", "#F472B6"] },
+  "tip-intro": { bg: ["#0E0A2A", "#4C1D95"], glow: ["#06D6A0", "#8B5CF6"] },
+  "tip-step": { bg: ["#0F0A26", "#3B1A86"], glow: ["#7C3AED", "#06D6A0"] },
+  "tip-done": { bg: ["#06141A", "#4C1D95"], glow: ["#06D6A0", "#F472B6"] },
 };
 const lookOf = (tpl: string) => LOOKS[tpl] ?? LOOKS["ad-mascot"];
 
@@ -575,9 +581,145 @@ const AdCta: React.FC<Ctx> = ({ p, f, fps, frames, accent, talk, brandName, webs
   );
 };
 
+/* ---------------- poradniki (Tip #N): prawdziwe kroki z konta demo ---------------- */
+
+/** Otwarcie poradnika: „Poradnik #N”, tytuł i Hantelek — od pierwszej klatki (miniatura). */
+const TipIntro: React.FC<Ctx> = ({ p, f, fps, accent, talk }) => {
+  const n = Math.max(0, Math.min(999, Math.round(Number(p.number) || 0)));
+  const chip = pop(f, fps, 0, 14);
+  const hk = spring({ frame: f - 6, fps, config: { damping: 10, stiffness: 120 } });
+  return (
+    <AbsoluteFill>
+      <div style={{ position: "absolute", top: SAFE.top, left: 0, right: 0, display: "flex", justifyContent: "center", gap: 18, transform: `scale(${0.85 + 0.15 * chip})`, opacity: 0.5 + 0.5 * chip }}>
+        <div style={{ fontFamily: display, fontWeight: 800, fontSize: 46, color: "#0B1F18", background: accent, padding: "12px 30px", borderRadius: 999, letterSpacing: "0.02em" }}>
+          PORADNIK{n ? ` #${n}` : ""}
+        </div>
+        <div style={{ fontFamily: display, fontWeight: 800, fontSize: 46, color: "#fff", background: "rgba(255,255,255,.12)", border: "2px solid rgba(255,255,255,.25)", padding: "10px 26px", borderRadius: 999 }}>⏱ 30 s</div>
+      </div>
+      <Kinetic text={str(p.title, 60)} f={f + 6} accent={accent} top={SAFE.top + 140} size={92} />
+      {str(p.line, 80) && (
+        <div style={{ position: "absolute", top: 700, left: 90, right: 90, textAlign: "center", fontFamily: body, fontWeight: 700, fontSize: 46, lineHeight: 1.25, color: "#E4DEFF", opacity: prog(f, 12, 14), transform: `translateY(${(1 - prog(f, 12, 14)) * 30}px)` }}>
+          {str(p.line, 80)}
+        </div>
+      )}
+      <div style={{ position: "absolute", left: 540 - 220, top: 840, transform: `translateY(${(1 - hk) * 300}px)` }}>
+        <Hantelek mood={mood(p.mood, "hello")} frame={f} talk={talk} size={440} id="hk-tip" />
+      </div>
+    </AbsoluteFill>
+  );
+};
+
+type Box = { x: number; y: number; w: number; h: number };
+const boxOf = (v: any): Box | null => {
+  const n = (k: string) => Number(v?.[k]);
+  if (!v || [n("x"), n("y"), n("w"), n("h")].some((x) => !Number.isFinite(x))) return null;
+  const x = Math.max(0, Math.min(1, n("x"))), y = Math.max(0, Math.min(1, n("y")));
+  return { x, y, w: Math.max(0.01, Math.min(1 - x, n("w"))), h: Math.max(0.01, Math.min(1 - y, n("h"))) };
+};
+
+/**
+ * Krok poradnika: telefon z prawdziwym zrzutem z konta demo, kamera najeżdża na przycisk, palec stuka
+ * dokładnie w jego środek (fala + podświetlenie). Licznik kroków nad telefonem.
+ */
+const TipStep: React.FC<Ctx> = ({ p, f, fps, frames, accent, asset, assetSize }) => {
+  const src = asset(p.shot);
+  const size = assetSize(p.shot);
+  const box = boxOf(p.box);
+  const width = 520;
+  const screenH = Math.round(width * (size.h / size.w || 2.16));
+  const top = 430;
+  const bez = 16, frame = 6;
+  const enter = spring({ frame: f, fps, config: { damping: 16, stiffness: 120 } });
+  const tapAt = Math.round(frames * 0.5);
+  const zoom = box ? prog(f, Math.round(frames * 0.18), Math.max(10, tapAt - Math.round(frames * 0.18) - 4), SOFT) : prog(f, 0, frames, SOFT) * 0.3;
+  // środek przycisku na ekranie telefonu (px)
+  const bx = box ? (box.x + box.w / 2) * width : width / 2;
+  const by = box ? (box.y + box.h / 2) * screenH : screenH / 2;
+  const z = 1 + (box ? 0.42 : 0.08) * zoom;
+  // przycisk płynie w stronę środka kadru, żeby powiększenie nie wypchnęło go poza ekran
+  const ox = 540 - width / 2 - bez - frame, oy = top;
+  const px = ox + bez + frame + bx, py = oy + bez + frame + by;
+  const dx = (540 - px) * 0.55 * zoom, dy = (860 - py) * 0.55 * zoom;
+  const t = f - tapAt;
+  const press = box && t >= -6 && t < 8 ? 1 - Math.abs(t + 1) / 7 : 0; // wciśnięcie
+  const ring = box ? prog(f, tapAt, 20) : 0;
+  const finger = box ? prog(f, tapAt - 16, 12) * (1 - prog(f, tapAt + 14, 10)) : 0;
+  const glow = box ? prog(f, tapAt, 8) : 0;
+  const step = Math.max(1, Math.round(Number(p.step) || 1));
+  const total = Math.max(step, Math.round(Number(p.total) || step));
+  return (
+    <AbsoluteFill>
+      <div style={{ position: "absolute", left: ox, top: oy, transform: `translate(${dx}px, ${dy}px) scale(${z})`, transformOrigin: `${bez + frame + bx}px ${bez + frame + by}px` }}>
+        <div style={{ position: "absolute", left: -220, right: -220, top: -40, bottom: -200, background: `radial-gradient(ellipse 50% 50% at 50% 55%, ${accent}, transparent 70%)`, opacity: 0.28 * enter }} />
+        <div style={{
+          position: "relative", width: width + 2 * (bez + frame), height: screenH + 2 * (bez + frame), borderRadius: 86, padding: frame,
+          background: "linear-gradient(140deg,#5B5574 0%,#1A1726 28%,#0E0C16 60%,#3A3550 100%)", boxShadow: "0 80px 140px rgba(0,0,0,.6)",
+          transform: `translateY(${(1 - enter) * 420}px)`, opacity: Math.min(1, enter * 1.6),
+        }}>
+          <div style={{ width: width + 2 * bez, height: screenH + 2 * bez, borderRadius: 80, background: "#05040A", padding: bez }}>
+            <div style={{ width, height: screenH, borderRadius: 64, overflow: "hidden", background: "#F6F5FB", position: "relative" }}>
+              <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: display, fontSize: 44, color: "#7C3AED", fontWeight: 800 }}>Hantly</div>
+              {src && <Img src={src} style={{ width, height: screenH, position: "absolute", top: 0, left: 0 }} />}
+              {box && (
+                <>
+                  {/* przyciemnienie wszystkiego poza przyciskiem */}
+                  <div style={{ position: "absolute", left: box.x * width - 10, top: box.y * screenH - 10, width: box.w * width + 20, height: box.h * screenH + 20, borderRadius: 18, boxShadow: `0 0 0 2000px rgba(8,6,18,${0.42 * zoom})`, border: `4px solid ${accent}`, opacity: zoom, transform: `scale(${1 + glow * 0.04 - press * 0.03})` }} />
+                  <div style={{ position: "absolute", left: bx - 50, top: by - 50, width: 100, height: 100, borderRadius: 50, border: `6px solid ${accent}`, transform: `scale(${0.3 + ring * 1.9})`, opacity: ring > 0 ? 1 - ring : 0 }} />
+                  {/* palec: półprzezroczysta opuszka, która „dociska” w momencie stuknięcia */}
+                  <div style={{ position: "absolute", left: bx - 34, top: by - 34, width: 68, height: 68, borderRadius: 34, background: "rgba(255,255,255,.78)", border: "3px solid rgba(22,18,42,.35)", boxShadow: "0 10px 24px rgba(0,0,0,.35)", opacity: finger, transform: `translate(${(1 - finger) * 40}px, ${(1 - finger) * 60}px) scale(${1 - press * 0.18})` }} />
+                </>
+              )}
+              <div style={{ position: "absolute", top: 18, left: width / 2 - 64, width: 128, height: 36, borderRadius: 20, background: "#05040A" }} />
+            </div>
+          </div>
+        </div>
+      </div>
+      <div style={{ position: "absolute", left: 0, right: 0, top: 0, height: 470, background: "linear-gradient(180deg, rgba(10,7,26,.9) 55%, rgba(10,7,26,0))" }} />
+      <div style={{ position: "absolute", top: SAFE.top - 40, left: 0, right: 0, display: "flex", justifyContent: "center", gap: 12, opacity: pop(f, fps, 0) }}>
+        {Array.from({ length: Math.min(total, 8) }).map((_, i) => (
+          <div key={i} style={{ width: i + 1 === step ? 70 : 22, height: 22, borderRadius: 11, background: i + 1 <= step ? accent : "rgba(255,255,255,.25)" }} />
+        ))}
+      </div>
+      <Kinetic text={str(p.caption, 44)} f={f} accent={accent} top={SAFE.top + 10} size={70} />
+    </AbsoluteFill>
+  );
+};
+
+/** Finał poradnika: znacznik „gotowe”, puenta, znak i adres. */
+const TipDone: React.FC<Ctx> = ({ p, f, fps, accent, talk, brandName, website }) => {
+  const check = prog(f, 4, 16);
+  const s = spring({ frame: f - 2, fps, config: { damping: 10, stiffness: 140 } });
+  return (
+    <AbsoluteFill>
+      {Array.from({ length: 26 }).map((_, i) => {
+        const x = (i * 211 + 30) % W, sp = 5 + (i % 5) * 2.2, y = -80 + ((f + 8) * sp + i * 97) % (H + 160);
+        return <div key={i} style={{ position: "absolute", left: x, top: y, width: 16, height: 28, borderRadius: 4, background: ["#06D6A0", "#FBBF24", "#F472B6", "#60A5FA", "#A78BFA"][i % 5], transform: `rotate(${f * (4 + (i % 3)) + i * 40}deg)`, opacity: 0.75 }} />;
+      })}
+      <div style={{ position: "absolute", left: 540 - 110, top: SAFE.top, width: 220, height: 220, borderRadius: 110, background: accent, display: "flex", alignItems: "center", justifyContent: "center", transform: `scale(${s})`, boxShadow: `0 0 0 ${14 + Math.sin(f / 5) * 6}px ${accent}40` }}>
+        <svg width="130" height="130" viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="#0B1F18" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="24" strokeDashoffset={24 * (1 - check)} /></svg>
+      </div>
+      <Kinetic text={str(p.headline, 70) || "*Gotowe!*"} f={f - 8} accent={accent} top={SAFE.top + 270} size={str(p.headline, 70).length > 34 ? 70 : 86} />
+      {str(p.line, 80) && (
+        <div style={{ position: "absolute", top: 790, left: 90, right: 90, textAlign: "center", fontFamily: body, fontWeight: 700, fontSize: 44, lineHeight: 1.25, color: "#E4DEFF", opacity: prog(f, 16, 12) }}>
+          {parseStars(str(p.line, 80)).map((w, i) => <span key={i} style={w.hi ? { color: accent, fontWeight: 800 } : undefined}>{w.w} </span>)}
+        </div>
+      )}
+      <div style={{ position: "absolute", left: 540 - 150, top: 900, opacity: pop(f, fps, 10), transform: `translateY(${(1 - pop(f, fps, 10)) * 160}px)` }}>
+        <Hantelek mood={mood(p.mood, "celebrate")} frame={f} talk={talk} size={300} id="hk-tipd" />
+      </div>
+      <div style={{ position: "absolute", top: 1230, left: 0, right: 0, display: "flex", justifyContent: "center", alignItems: "center", gap: 18, opacity: pop(f, fps, 20) }}>
+        <Mark size={70} />
+        <span style={{ fontFamily: display, fontWeight: 800, fontSize: 60, color: "#fff", letterSpacing: "-0.03em" }}>{brandName.toLowerCase()}</span>
+        <span style={{ fontFamily: body, fontWeight: 700, fontSize: 36, color: accent }}>{website || `${brandName.toLowerCase()}.pl`}</span>
+      </div>
+    </AbsoluteFill>
+  );
+};
+
 export const AD_TEMPLATES: Record<string, React.FC<Ctx>> = {
   "ad-hook": AdHook, "ad-screen": AdScreen, "ad-assistant": AdAssistant, "ad-compare": AdCompare,
   "ad-benefits": AdBenefits, "ad-mascot": AdMascot, "ad-cta": AdCta,
+  "tip-intro": TipIntro, "tip-step": TipStep, "tip-done": TipDone,
 };
 
 /** Stopka marki na dole kadru (od 2. sceny, bez finału): znak i adres. */
@@ -586,7 +728,7 @@ const BrandFooter: React.FC<{ layout: ReturnType<typeof sceneLayout>; tpls: stri
   const start = layout.items[1]?.from ?? 0;
   const end = layout.items.at(-1)?.from ?? layout.total;
   // bez stopki w scenach z telefonem (telefon sięga dołu kadru)
-  const hide = layout.items.reduce((m, it, i) => (tpls[i] === "ad-screen" ? Math.max(m, interpolate(f, [it.from - 6, it.from, it.from + it.frames - 2, it.from + it.frames + 4], [0, 1, 1, 0], clamp)) : m), 0);
+  const hide = layout.items.reduce((m, it, i) => (tpls[i] === "ad-screen" || tpls[i] === "tip-step" ? Math.max(m, interpolate(f, [it.from - 6, it.from, it.from + it.frames - 2, it.from + it.frames + 4], [0, 1, 1, 0], clamp)) : m), 0);
   const o = interpolate(f, [start, start + 10, end - 6, end], [0, 1, 1, 0], clamp) * (1 - hide);
   if (o <= 0) return null;
   const progress = interpolate(f, [0, layout.total], [0, 1], clamp);
@@ -662,7 +804,9 @@ const adCues = (tpl: string, p: P, index: number, frames: number) => {
   if (tpl === "ad-assistant") arr(p.messages).slice(0, 4).forEach((_, i) => c.push({ key: "pop", at: Math.round(10 + i * (frames * 0.78) / Math.max(1, arr(p.messages).slice(0, 4).length) + 21), volume: 0.25 }));
   if (tpl === "ad-compare") c.push({ key: "sparkle", at: at(0.45), volume: 0.35 });
   if (tpl === "ad-benefits") arr(p.items).slice(0, 4).forEach((_, i) => c.push({ key: "pop", at: 14 + i * Math.max(6, at(0.14)), volume: 0.26 }));
-  if (tpl === "ad-cta") c.push({ key: "confetti", at: 2, volume: 0.45 }, { key: "ding", at: 18, volume: 0.35 });
+  if (tpl === "ad-cta" || tpl === "tip-done") c.push({ key: "confetti", at: 2, volume: 0.45 }, { key: "ding", at: 18, volume: 0.35 });
+  if (tpl === "tip-intro") c.push({ key: "sparkle", at: 4, volume: 0.3 });
+  if (tpl === "tip-step" && p.box) c.push({ key: "pop", at: at(0.5), volume: 0.35 });
   return c.filter((x) => x.at >= 0 && x.at < frames);
 };
 
@@ -714,6 +858,8 @@ export const AdShort: React.FC<{ episodeId: string; timeline?: Timeline; assetBa
     // tylko zrzuty z listy odcinka (Portal wpisuje tam wyłącznie istniejące pliki) – brakujący plik wywróciłby render
     shot: (file?: string) => (file && /^[A-Za-z0-9._-]+$/.test(file) && t.screens?.[file] ? shotsBase + file : undefined),
     size: (file?: string) => (file && t.screens?.[file]) || { w: 780, h: 1688 },
+    asset: (file?: string) => (file && /^tip-\d+\.png$/.test(file) && t.tipShots?.[file] ? (assetBase ?? staticFile(`episodes/${episodeId}/`)) + file : undefined),
+    assetSize: (file?: string) => (file && t.tipShots?.[file]) || { w: 780, h: 1688 },
   };
   const sfx = t.sound?.sfx ?? [];
   const tpls = t.scenes.map((s) => String(s.story?.template ?? "ad-mascot"));
@@ -735,7 +881,7 @@ export const AdShort: React.FC<{ episodeId: string; timeline?: Timeline; assetBa
               </Sequence>
             ))}
             <SceneShot tpl={String(p.template)} p={p} frames={frames} index={i} audioFile={file} words={audio.words} base={base} />
-            {p.template !== "ad-cta" && <Subtitles words={audio.words} accent={accent} />}
+            {p.template !== "ad-cta" && p.template !== "tip-done" && <Subtitles words={audio.words} accent={accent} />}
           </Sequence>
         );
       })}

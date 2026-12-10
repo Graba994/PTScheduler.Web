@@ -139,14 +139,15 @@ public class StudioScreens(
         return (t, null);
     }
 
-    // ── Przebieg (zadanie „screens”) ──────────────────────────────────
+    /// <summary>Wejście robota na konto demo: konto, sekret do linków, adres, e-maile do ukrycia na zrzutach.</summary>
+    public sealed record DemoAccess(Tenant Tenant, string Secret, string PublicBase, List<string> HideEmails, TenantDemoService.State State);
 
-    public async Task RunAsync(CancellationToken ct)
+    /// <summary>
+    /// Sprawdza konto demo (testowe, aktywne, z danymi scenariusza) i w razie potrzeby włącza tryb demo (bez przycisku na stronie).
+    /// Brak warunków, których ponawianie nie naprawi → <see cref="StudioJobFatalException"/>.
+    /// </summary>
+    public async Task<DemoAccess> DemoAccessAsync()
     {
-        var health = await renderer.HealthAsync(ct) ?? throw new RendererException("Renderer nie odpowiada — sprawdź Panel → Aktualizacje → Renderer filmów.");
-        if (health.Busy is { Length: > 0 } || health.Queued > 0)
-            throw new InvalidOperationException($"Renderer pracuje ({health.Busy ?? "kolejka"}) — linki wejścia wygasłyby w kolejce, spróbuję za chwilę.");
-
         var (tenant, problem) = await DemoTenantAsync();
         if (tenant is null) throw new StudioJobFatalException(problem!);
         var st = await demo.GetAsync(tenant);
@@ -164,7 +165,18 @@ public class StudioScreens(
         var publicBase = await tenants.PublicUrlAsync(tenant);
         var hide = new[] { tenant.OwnerEmail, (await settings.GetAsync(K.AdminNotificationEmail)).Trim() }
             .Where(e => !string.IsNullOrWhiteSpace(e) && e.Contains('@')).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return new(tenant, secret, publicBase, hide, st);
+    }
 
+    // ── Przebieg (zadanie „screens”) ──────────────────────────────────
+
+    public async Task RunAsync(CancellationToken ct)
+    {
+        var health = await renderer.HealthAsync(ct) ?? throw new RendererException("Renderer nie odpowiada — sprawdź Panel → Aktualizacje → Renderer filmów.");
+        if (health.Busy is { Length: > 0 } || health.Queued > 0)
+            throw new InvalidOperationException($"Renderer pracuje ({health.Busy ?? "kolejka"}) — linki wejścia wygasłyby w kolejce, spróbuję za chwilę.");
+
+        var (tenant, secret, publicBase, hide, st) = await DemoAccessAsync();
         var shots = new List<RendererClient.Shot>();
         var skipped = new List<Skip>();
         string? warning = null;

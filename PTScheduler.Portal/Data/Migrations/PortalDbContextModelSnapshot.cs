@@ -3872,6 +3872,10 @@ namespace PTScheduler.Portal.Data.Migrations
                         .IsRequired()
                         .HasColumnType("jsonb");
 
+                    b.Property<string>("TipKey")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(200)

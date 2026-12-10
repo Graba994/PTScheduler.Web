@@ -28,6 +28,8 @@ export type Timeline = {
   screensDir?: string;
   /** wymiary screenów (do przewijania w telefonie) */
   screens?: Record<string, { w: number; h: number }>;
+  /** kroki poradnika w katalogu odcinka (tip-N.png → wymiary) */
+  tipShots?: Record<string, { w: number; h: number }>;
   sound?: { music?: string | null; musicVolume?: number; sfx?: string[] };
   scenes: Scene[];
   audio: { file: string; durationMs: number; words: Word[] }[];

@@ -227,6 +227,26 @@ public class RendererClient(
         return r;
     }
 
+    public sealed record TipShot(string File, int W, int H, TipBox? Box);
+    public sealed record TipBox(double X, double Y, double W, double H);
+    public sealed record TipResult(List<TipShot> Shots);
+
+    /// <summary>
+    /// Kroki poradnika: robot wchodzi na konto demo (jednorazowy link) i robi zrzut przed każdym stuknięciem, z położeniem
+    /// przycisku. Pliki tip-N.png lądują w katalogu odcinka; z domu wracają do Portalu.
+    /// </summary>
+    public async Task<TipResult> TipAsync(string slug, string role, string entryUrl, IEnumerable<string> hideEmails, IEnumerable<object> steps, CancellationToken ct)
+    {
+        var t = await PickAsync(ct);
+        var r = await PostAsync<TipResult>(t, "/tip", new { slug, role, entry = entryUrl, hideEmails, steps }, TimeSpan.FromMinutes(10), ct);
+        if (t.Home) await PullAsync(t, $"episodes/{slug}", IsTipShot, mirror: false, ct);
+        return r;
+    }
+
+    /// <summary>Zrzut kroku poradnika (tip-1.png …).</summary>
+    public static bool IsTipShot(string name) =>
+        name.StartsWith("tip-", StringComparison.Ordinal) && name.EndsWith(".png", StringComparison.Ordinal) && int.TryParse(name[4..^4], out _);
+
     // ── Pliki w domu ─────────────────────────────────────────────────
 
     /// <summary>Pliki odcinka potrzebne do renderu (bez filmów i plików roboczych).</summary>
