@@ -80,6 +80,13 @@ else
                                     {
                                         <span class="pp-chip pp-tone-warn ms-1" title="Konto testowe — można ładować dane demo"><i class="bi bi-cone-striped"></i>test</span>
                                     }
+                                    @if (t.PromotionId is not null)
+                                    {
+                                        <span class="pp-chip pp-tone-@(t.PromotionEndedAt is null ? "warn" : "muted") ms-1"
+                                              title="@($"{t.PromotionName}: {PromotionService.TenantLabel(t)}{(t.PromotionEndedAt is null ? "" : " — zakończona (rezygnacja)")}")">
+                                            <i class="bi bi-tag-fill"></i>@PromoChip(t)
+                                        </span>
+                                    }
                                     <div class="text-muted small">@t.OwnerEmail</div>
                                     <div class="small d-md-none"><a href="https://@t.Domain" target="_blank" rel="noopener" class="text-decoration-none">@t.Domain</a></div>
                                     @if (t.IsHealthy == false)
@@ -184,11 +191,23 @@ else
 
     /// <summary>Link z paska statusu, np. /panel/tenants?filtr=down.</summary>
     [SupplyParameterFromQuery(Name = "filtr")] public string? FilterFromQuery { get; set; }
+    /// <summary>Z Panelu → Promocje: trenerzy z tą promocją.</summary>
+    [SupplyParameterFromQuery(Name = "promocja")] public int? PromotionFromQuery { get; set; }
+    private int? _promotionId;
 
     protected override void OnParametersSet()
     {
-        if (FilterFromQuery is "active" or "pending" or "suspended" or "down") _filter = FilterFromQuery;
+        if (FilterFromQuery is "active" or "pending" or "suspended" or "down" or "promo") _filter = FilterFromQuery;
+        if (PromotionFromQuery is { } pid) { _filter = "promo"; _promotionId = pid; }
     }
+
+    /// <summary>Krótko na liście: „−40% na zawsze”, „−50% · 3 mies.”, „+30 dni”.</summary>
+    private static string PromoChip(Tenant t) => t.PromotionKind switch
+    {
+        PromotionKind.PercentForever => $"−{t.PromotionPercent}% na zawsze",
+        PromotionKind.PercentMonths => $"−{t.PromotionPercent}% · {t.PromotionMonths} mies.",
+        _ => $"+{t.PromotionTrialDays} dni",
+    };
     private string _search = "";
 
     private IEnumerable<(string Key, string Label, string Tone, int Count)> Filters(int down)
@@ -200,6 +219,8 @@ else
         var suspended = _tenants.Count(t => t.Status == TenantStatus.Suspended);
         if (suspended > 0) yield return ("suspended", "Zawieszeni", "danger", suspended);
         if (down > 0) yield return ("down", "Nie odpowiadają", "danger", down);
+        var promo = _tenants.Count(t => t.PromotionId is not null && (_promotionId is null || t.PromotionId == _promotionId));
+        if (promo > 0 || _filter == "promo") yield return ("promo", _promotionId is null ? "Z promocją" : "Z tą promocją", "warn", promo);
     }
 
     private IEnumerable<Tenant> Visible()
@@ -210,6 +231,7 @@ else
             "pending" => _tenants.Where(t => t.Status is TenantStatus.Pending or TenantStatus.Provisioning),
             "suspended" => _tenants.Where(t => t.Status == TenantStatus.Suspended),
             "down" => _tenants.Where(t => t.Status == TenantStatus.Active && t.IsHealthy == false),
+            "promo" => _tenants.Where(t => t.PromotionId is not null && (_promotionId is null || t.PromotionId == _promotionId)),
             _ => _tenants.AsEnumerable()
         };
         var s = _search.Trim();

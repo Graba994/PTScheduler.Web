@@ -35,6 +35,7 @@ public static class PanelNav
         new("marketing", "Marketing",
         [
             new("Marketing", "/panel/marketing", "bi-megaphone", Badge: "ig", Keywords: "media społecznościowe instagram facebook tiktok youtube threads posty social reklamy kampanie grupy"),
+            new("Promocje", "/panel/promocje", "bi-tag", Keywords: "rabat zniżka kod promocyjny cena założycielska pasek kupon"),
             new("Strona i zapisy", "/panel/homepage", "bi-window-sidebar", Keywords: "strona główna hantly.pl rejestracja demo teksty edycja strony"),
             new("Leo — analiza", "/panel/leo", "bi-graph-up-arrow", Keywords: "analityka wnioski raport ai"),
             new("Kody zaproszeń", "/panel/invites", "bi-ticket-perforated", Keywords: "zaproszenia kody rabat dłuższy okres próbny"),

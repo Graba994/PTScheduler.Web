@@ -311,6 +311,9 @@ namespace PTScheduler.Portal.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<string>("PromoCode")
+                        .HasColumnType("text");
+
                     b.Property<int?>("PromotionId")
                         .HasColumnType("integer");
 
@@ -1895,6 +1898,9 @@ namespace PTScheduler.Portal.Data.Migrations
                     b.Property<DateTime?>("NotifiedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("PromotionId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Source")
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
@@ -1903,6 +1909,8 @@ namespace PTScheduler.Portal.Data.Migrations
 
                     b.HasIndex("Email")
                         .IsUnique();
+
+                    b.HasIndex("PromotionId");
 
                     b.ToTable("LaunchSignups");
                 });
@@ -2580,6 +2588,82 @@ namespace PTScheduler.Portal.Data.Migrations
                     b.HasIndex("ChangedAt");
 
                     b.ToTable("PlanChangeLogs");
+                });
+
+            modelBuilder.Entity("PTScheduler.Portal.Entities.PricePromotion", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Banner")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("BannerText")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("EndsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int>("MaxSeats")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Months")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<int>("Percent")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PlanIds")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<bool>("ReserveFromWaitlist")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("StartsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("StripeCouponsJson")
+                        .HasColumnType("text");
+
+                    b.Property<int>("TrialDays")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.ToTable("PricePromotions");
                 });
 
             modelBuilder.Entity("PTScheduler.Portal.Entities.ResourceSample", b =>
@@ -4056,6 +4140,32 @@ namespace PTScheduler.Portal.Data.Migrations
                     b.Property<int>("Port")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime?>("PromotionAppliedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("PromotionEndedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("PromotionId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PromotionKind")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int>("PromotionMonths")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PromotionName")
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)");
+
+                    b.Property<int>("PromotionPercent")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PromotionTrialDays")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime?>("ProvisionedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -4142,6 +4252,8 @@ namespace PTScheduler.Portal.Data.Migrations
 
                     b.HasIndex("Port")
                         .IsUnique();
+
+                    b.HasIndex("PromotionId");
 
                     b.HasIndex("ReferredByTenantId");
 

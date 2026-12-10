@@ -7,6 +7,7 @@
 @inject RegistrationGateService Gates
 @inject RegistrationLockService Lock
 @inject ReferralService Referrals
+@inject PromotionService Promos
 @inject FunnelService Funnel
 @inject LegalService Legal
 @inject StripeService StripeSvc
@@ -217,7 +218,7 @@
                         <p class="bd-sub">@(AdminMode ? "Trener dostanie e-mail z linkiem do ustawienia hasła — reszta jest już wpisana." : "Tym e-mailem i hasłem zalogujesz się do aplikacji. Nie wpiszesz ich już drugi raz.")</p>
 
                         <label class="bd-label" for="bd-email">@(AdminMode ? "E-mail trenera" : "E-mail")</label>
-                        <input id="bd-email" class="bd-input" type="email" @bind="_email" @bind:event="oninput" @bind:after="Touch"
+                        <input id="bd-email" class="bd-input" type="email" @bind="_email" @bind:event="oninput" @bind:after="Touch" @onblur="EmailBlurAsync"
                                placeholder="ty@twojadomena.pl" maxlength="120" autocomplete="email" />
 
                         @if (!AdminMode)
@@ -247,12 +248,23 @@
                                 </span>
                             }
                         </div>
+                        @if (_promo is { } promo && !AdminMode)
+                        {
+                            <div class="bd-promo"><i class="bi bi-tag-fill"></i><span><b>@promo.Name:</b> @promo.Label@(_promoReserved ? " — miejsce zarezerwowane z listy" : "")@(promo.Kind == PromotionKind.PercentMonths ? " (przy rozliczeniu miesięcznym)" : "")</span></div>
+                        }
                         <div class="bd-plans" role="radiogroup" aria-label="Plan">
                             @foreach (var p in _plans)
                             {
                                 <button type="button" role="radio" aria-checked="@(_planId == p.Id ? "true" : "false")" class="bd-plan @(_planId == p.Id ? "on" : "")" @onclick="() => _planId = p.Id">
                                     <b>@p.Name</b>
-                                    <span>@PlanPrice(p)</span>
+                                    @if (PromoPrice(p) is { } promoPrice)
+                                    {
+                                        <span><s class="bd-was">@PlanPrice(p)</s> @promoPrice</span>
+                                    }
+                                    else
+                                    {
+                                        <span>@PlanPrice(p)</span>
+                                    }
                                     <small>@PlanNote(p)</small>
                                 </button>
                             }
@@ -620,7 +632,7 @@
                 <div class="bd-perks">
                     <div class="bd-perks-head">
                         <span>W planie <b>@plan.Name</b></span>
-                        <span class="bd-perks-price" @key="@($"{plan.Id}{_interval}")">@PlanPrice(plan)</span>
+                        <span class="bd-perks-price" @key="@($"{plan.Id}{_interval}")">@(PromoPrice(plan) ?? PlanPrice(plan))</span>
                     </div>
                     @{ var perks = PlanPerks(plan).ToList(); var upgrades = perks.Where(x => !x.Included).GroupBy(x => x.From ?? "wyższy").ToList(); }
                     <div class="bd-perks-cols @(upgrades.Count == 0 ? "one" : "")" @key="plan.Id">
@@ -691,7 +703,12 @@
     private string? _src;
     /// <summary>Polecający trener (z ?ref= albo ze szkicu) — polecony ma dłuższy okres próbny.</summary>
     private Tenant? _referrer;
-    private int ExtraDays => (_invite?.ExtraTrialDays ?? 0) + (_referrer is not null ? ReferralService.ReferredBonusDays : 0);
+    private int ExtraDays => (_invite?.ExtraTrialDays ?? 0) + (_referrer is not null ? ReferralService.ReferredBonusDays : 0)
+                             + PromotionService.ExtraTrialDays(_promo);
+    /// <summary>Promocja z linku /promo/KOD, z ?promo= albo z rezerwacji na liście oczekujących (Panel → Promocje).</summary>
+    private PricePromotion? _promo;
+    private string? _promoCode;
+    private bool _promoReserved;
     private bool _cardCancelled;
     /// <summary>Platforma ma bramkę SMS — bez niej SMS-ów nie ma w opisie planów.</summary>
     private bool _sms;
@@ -726,6 +743,7 @@
         public string? CustomDomain { get; set; }
         public string? Ref { get; set; }
         public string? Src { get; set; }
+        public string? Promo { get; set; }
     }
 
     private static readonly int[] Minutes = [30, 45, 50, 55, 60, 75, 90, 120];
@@ -920,6 +938,37 @@
         : Yearly(p) ? $"{p.YearlyPrice!.Value.ToString("N0", Pl)} zł/rok"
         : $"{p.MonthlyPrice.ToString("N0", Pl)} zł/mies.";
 
+    /// <summary>Cena w promocji („71 zł/mies.”) albo null.</summary>
+    private string? PromoPrice(Plan p)
+    {
+        if (AdminMode || _promo is null) return null;
+        if (Yearly(p))
+            return PromotionService.YearlyPrice(_promo, p) is { } y ? $"{PromotionService.Money(y)} zł/rok" : null;
+        return PromotionService.MonthlyPrice(_promo, p) is { } m ? $"{PromotionService.Money(m)} zł/mies." : null;
+    }
+
+    private async Task LoadPromoAsync(string? code)
+    {
+        if (AdminMode) return;
+        var found = await Promos.ResolveAsync(code, ValidEmail ? _email : null, null);
+        if (found is null) return;
+        _promo = found;
+        _promoCode = found.Code;
+        _promoReserved = ValidEmail && (await Promos.ReservationOfAsync(_email))?.Id == found.Id;
+    }
+
+    /// <summary>Po wpisaniu e-maila: czy ten adres ma rezerwację z listy oczekujących.</summary>
+    private async Task EmailBlurAsync()
+    {
+        if (AdminMode || !ValidEmail) return;
+        if (await Promos.ReservationOfAsync(_email) is { IsActive: true } r)
+        {
+            _promo = r;
+            _promoCode = r.Code;
+            _promoReserved = true;
+        }
+    }
+
     private string PlanNote(Plan p)
     {
         if (p.MonthlyPrice <= 0) return $"{(p.MaxClients >= 100000 ? "bez limitu" : $"do {p.MaxClients}")} klientów";
@@ -941,6 +990,11 @@
             if (p.MonthlyPrice <= 0) return "Plan darmowy bez karty — potwierdzasz tylko e-mail. Kartę podasz dopiero przy przejściu na plan płatny.";
             var days = p.TrialDays + ExtraDays;
             var amount = Yearly(p) ? $"{p.YearlyPrice!.Value.ToString("N0", Pl)} zł za rok" : $"{p.MonthlyPrice.ToString("N0", Pl)} zł miesięcznie";
+            if (!AdminMode && _promo is { IsPercent: true } promo)
+            {
+                if (Yearly(p) && PromotionService.YearlyPrice(promo, p) is { } y) amount = $"{PromotionService.Money(y)} zł za rok ({promo.Name}: {promo.Label})";
+                else if (!Yearly(p) && PromotionService.MonthlyPrice(promo, p) is { } m) amount = $"{PromotionService.Money(m)} zł miesięcznie ({promo.Name}: {promo.Label})";
+            }
             if (_gateway is not null && !IsStripe)
             {
                 // Polskie bramki: jednorazowa płatność weryfikacyjna, potem rachunki z linkiem do płatności.
@@ -1076,6 +1130,7 @@
         }
 
         if (!AdminMode && RefQuery is not null) _referrer = await Referrals.FindReferrerAsync(RefQuery);
+        if (!AdminMode && Q("promo") is { } promoQuery) await LoadPromoAsync(promoQuery);
         if (!string.IsNullOrWhiteSpace(KodQuery))
         {
             _inviteCode = KodQuery.Trim().ToUpperInvariant();
@@ -1203,6 +1258,25 @@
             }
             catch (JSException) { }
         }
+        if (!AdminMode && Wznow is null && _promo is null)
+        {
+            try
+            {
+                if (await JS.InvokeAsync<string?>("ptBuilder.promoCookie") is { } promoCookie)
+                {
+                    await LoadPromoAsync(promoCookie);
+                    StateHasChanged();
+                }
+            }
+            catch (JSException) { }
+            // Bez kodu: promocja z paska na stronie (ta sama, którą widać w cenniku).
+            if (_promo is null && await Promos.BannerAsync() is { } banner)
+            {
+                _promo = banner.Promotion;
+                _promoCode = banner.Promotion.Code;
+                StateHasChanged();
+            }
+        }
         if (string.IsNullOrWhiteSpace(Nazwa) && !AdminMode && Wznow is null)
         {
             try
@@ -1213,6 +1287,7 @@
                     RestoreDraft(d);
                     if (_referrer is null && d.Ref is not null) _referrer = await Referrals.FindReferrerAsync(d.Ref);
                     if (_src is null && PTScheduler.Portal.Services.Social.LinkService.ValidCode(d.Src)) _src = d.Src;
+                    if (_promo is null && d.Promo is not null) await LoadPromoAsync(d.Promo);
                     await CompanyChanged();
                     StateHasChanged();
                 }
@@ -1250,7 +1325,7 @@
             Step = _step, Company = _company, FullName = _fullName, Spec = _spec, Color = _color, Template = _template,
             Offers = _offers, WithPackage = _withPackage, PkgCount = _pkgCount, PkgPrice = _pkgPrice,
             Email = _email, Phone = _phone, PlanId = _planId, Interval = _interval, CustomDomain = _wantDomain ? _customDomain : null,
-            Ref = _referrer?.Slug, Src = _src
+            Ref = _referrer?.Slug, Src = _src, Promo = _promoCode
         };
         if (AdminMode) return;
         try { await JS.InvokeVoidAsync("ptBuilder.save", System.Text.Json.JsonSerializer.Serialize(d)); } catch (JSException) { }
@@ -1567,6 +1642,14 @@
             if (_referrer is not null && !string.Equals(_referrer.OwnerEmail, email, StringComparison.OrdinalIgnoreCase))
                 t.ReferredByTenantId = _referrer.Id;
             if (!AdminMode && _src is not null) t.SignupSource = _src;
+            // Promocja: kod z linku albo rezerwacja z listy — sprawdzona jeszcze raz (miejsca, plan, daty).
+            if (!AdminMode && await Promos.ResolveAsync(_promoCode, email, SelectedPlan) is { } promo
+                && !(promo.Kind == PromotionKind.PercentMonths && t.BillingInterval == "yearly"))
+            {
+                PromotionService.Apply(t, promo);
+                _promo = promo;
+            }
+            else if (!AdminMode) _promo = null;
             if (NormalizedDomain is { } dom) { t.CustomDomain = dom; t.CustomDomainStatus = "waiting"; t.CustomDomainSince = DateTime.UtcNow; }
             t.OwnerPasswordHash = passwordHash;
             await db.SaveChangesAsync();

@@ -6,6 +6,12 @@ namespace PTScheduler.Portal.Components.Home;
 /// <summary>Treści wspólne dla szablonów strony głównej (Nowa i Klasyczna): szablony stron trenera, pytania, cechy planów.</summary>
 public static class HomeShared
 {
+    /// <summary>Sekcja opinii pojawia się sama dopiero przy tylu opiniach wybranych w Panelu → Oceny aplikacji.</summary>
+    public const int MinReviews = 3;
+
+    /// <summary>Informacja o pochodzeniu opinii (wymóg prawa konsumenckiego — skąd są i jak je sprawdzamy).</summary>
+    public const string ReviewsSource = "Opinie pochodzą od trenerów, którzy korzystają z Hantly — wystawiają je w swojej aplikacji po zalogowaniu. Publikujemy je za zgodą autorów, bez zmian w treści.";
+
     public sealed record TrainerTemplate(string Key, string Name, string For, string Url, string Accent, string Bg);
 
     public sealed record FaqItem(string Question, string Answer);
@@ -52,9 +58,10 @@ public static class HomeShared
     }
 
     /// <summary>Podpis pod ceną: darmowy plan z okresem próbnym wyższego planu, roczna cena, dni próbne.</summary>
-    public static string PricePeriod(Plan plan, Plan? trialPlan) =>
+    /// <param name="promo">Promocja odwiedzającego — „na zawsze” obniża też cenę roczną.</param>
+    public static string PricePeriod(Plan plan, Plan? trialPlan, PricePromotion? promo = null) =>
         plan.MonthlyPrice == 0 ? (trialPlan is { TrialDays: > 0 } tp ? $"na start {tp.TrialDays} dni planu {tp.Name} za darmo" : "za darmo, bez limitu czasu")
-        : plan.YearlyPrice is > 0 ? $"lub {plan.YearlyPrice:0} zł rocznie" + (plan.TrialDays > 0 ? $" · {plan.TrialDays} dni za darmo" : "")
+        : plan.YearlyPrice is > 0 ? $"lub {PromotionService.Money(PromotionService.YearlyPrice(promo, plan) ?? plan.YearlyPrice.Value)} zł rocznie" + (plan.TrialDays > 0 ? $" · {plan.TrialDays} dni za darmo" : "")
         : plan.TrialDays > 0 ? $"{plan.TrialDays} dni za darmo na start" : "";
 
     /// <summary>Funkcja istnieje na platformie (Garmin włączony, bramka SMS podłączona).</summary>

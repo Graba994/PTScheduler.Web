@@ -1636,3 +1636,20 @@ button.pp-chip:focus-visible { outline: 2px solid var(--accent); outline-offset:
     .mkt-step b { width: 24px; height: 24px; }
     .mkt-funnel-row { grid-template-columns: 96px 1fr 64px; }
 }
+
+/* ── Promocje (Panel → Promocje) ── */
+.pr-summary { padding: 10px 12px; border-radius: 10px; background: var(--muted-bg); color: var(--ink); }
+.pr-list { display: grid; gap: 14px; }
+.pr-item { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--card-bd); border-radius: 14px; }
+.pr-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pr-code { font-size: .8rem; padding: 1px 8px; border-radius: 6px; background: var(--muted-bg); }
+.pr-terms { color: var(--ink-3); margin-top: 2px; }
+.pr-seats { display: grid; gap: 4px; }
+.pr-seats .progress { height: 8px; }
+.pr-stats { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .84rem; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.pr-stats b { color: var(--ink); }
+.pr-link { max-width: 640px; }
+.pr-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.mkt-promo { padding: 10px 0; border-top: 1px solid var(--card-bd); }
+.mkt-promo:first-of-type { border-top: 0; padding-top: 0; }
+.mkt-promo-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 6px; }

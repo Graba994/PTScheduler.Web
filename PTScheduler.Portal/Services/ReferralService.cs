@@ -36,7 +36,8 @@ public class ReferralService(
     {
         var invite = string.IsNullOrWhiteSpace(tenant.InviteCode) ? 0
             : await db.InviteCodes.Where(c => c.Code == tenant.InviteCode).Select(c => c.ExtraTrialDays).FirstOrDefaultAsync();
-        return Math.Max(0, invite) + (tenant.ReferredByTenantId is not null ? ReferredBonusDays : 0);
+        return Math.Max(0, invite) + (tenant.ReferredByTenantId is not null ? ReferredBonusDays : 0)
+               + (tenant.PromotionId is not null ? Math.Max(0, tenant.PromotionTrialDays) : 0);
     }
 
     /// <summary>Link polecający; bez podanego adresu bierzemy Portal:PublicUrl (ten sam co w linkach do rachunków).</summary>

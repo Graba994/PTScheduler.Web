@@ -3,6 +3,7 @@
 @inject IDbContextFactory<PortalDbContext> DbFactory
 @inject AssistantService Assistant
 @inject PublicDemoService Demo
+@inject PromotionService Promos
 
 <PageTitle>Hantly — aplikacja dla trenerów personalnych</PageTitle>
 <HeadContent>
@@ -202,14 +203,14 @@
     </div>
 </section>
 
-@if (_reviews.Count > 0 || _activeTrainers >= 3)
+@if (_reviews.Count >= HomeShared.MinReviews || _activeTrainers >= 3)
 {
     <!-- DOWÓD SPOŁECZNY (tylko prawdziwe dane) -->
     <div class="lp-proof">
         <div class="lp-container lp-proof-inner">
-            @if (_reviews.Count > 0)
+            @if (_reviews.Count >= HomeShared.MinReviews)
             {
-                <a href="#opinie" class="lp-proof-item"><span class="lp-stars">★★★★★</span><b>@_reviews.Average(r => r.Rating).ToString("0.0", Pl)</b> średnia ocena trenerów</a>
+                <a href="#opinie" class="lp-proof-item"><span class="lp-stars">★★★★★</span><b>@_ratingAvg.ToString("0.0", Pl)</b> średnia ocena trenerów</a>
             }
             @if (_activeTrainers >= 3)
             {
@@ -533,15 +534,15 @@
     </div>
 </section>
 
-@if (_reviews.Count > 0)
+@if (_reviews.Count >= HomeShared.MinReviews)
 {
-    <!-- OPINIE TRENERÓW -->
+    <!-- OPINIE TRENERÓW (sekcja włącza się sama od 3 opinii wybranych w Panelu) -->
     <section class="lp-section lp-section-alt lp-reviews" id="opinie">
         <div class="lp-container">
             <div class="lp-section-head">
                 <div class="lp-eyebrow">Opinie trenerów</div>
                 <h2 class="lp-section-title">Co mówią trenerzy, którzy już z nami pracują</h2>
-                <p class="lp-section-sub"><span class="lp-stars">★★★★★</span> średnio @_reviews.Average(r => r.Rating).ToString("0.0", Pl) z @_reviews.Count opinii w aplikacji</p>
+                <p class="lp-section-sub"><span class="lp-stars">★★★★★</span> średnio @_ratingAvg.ToString("0.0", Pl) z @_ratingCount ocen w aplikacji</p>
             </div>
         </div>
         @if (_reviews.Count >= 3)
@@ -571,6 +572,7 @@
                 </div>
             </div>
         }
+        <div class="lp-container"><p class="lp-reviews-source">@HomeShared.ReviewsSource</p></div>
     </section>
 }
 
@@ -599,6 +601,7 @@
             <h2 class="lp-section-title">Płacisz za to, czego używasz. Bez umów.</h2>
             <p class="lp-section-sub">Zacznij za darmo i przejdź na wyższy plan, gdy przybędzie klientów. Zmiana planu zajmuje minutę.</p>
         </div>
+        <PromoPricing Info="_promo" />
         <div class="lp-pricing">
             @foreach (var plan in _plans)
             {
@@ -609,9 +612,9 @@
                     }
                     <h3>@plan.Name</h3>
                     <p class="lp-price-desc">@plan.Description</p>
-                    <div class="lp-price-amount">@plan.MonthlyPrice.ToString("0") <small>@(plan.MonthlyPrice == 0 ? "zł" : "zł / mies.")</small></div>
+                    <PlanAmount Plan="plan" Info="_promo" />
                     <div class="lp-price-period">
-                        @HomeShared.PricePeriod(plan, _plans.FirstOrDefault(p => p.Id == _trialPlanId && p.MonthlyPrice > 0))
+                        @HomeShared.PricePeriod(plan, _plans.FirstOrDefault(p => p.Id == _trialPlanId && p.MonthlyPrice > 0), _promo?.Promotion)
                     </div>
                     <ul>
                         @foreach (var (label, included) in PlanFeatures(plan))
@@ -849,9 +852,17 @@
 
     private PublicDemoService.Config _demo = new(false, null, PublicDemoService.DefaultScenario, null, null);
 
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+    private PromotionService.Info? _promo;
+
+    private double _ratingAvg;
+    private int _ratingCount;
+
     protected override async Task OnInitializedAsync()
     {
         _demo = await Demo.GetConfigAsync();
+        try { _promo = await Promos.ForVisitorAsync(PromotionService.CodeFrom(HttpContext)); }
+        catch (Exception ex) when (ex is InvalidOperationException or Npgsql.NpgsqlException) { }
         try { _look = await Assistant.GetPublicLookAsync(); }
         catch (Exception ex) when (ex is InvalidOperationException or Npgsql.NpgsqlException) { } // strona działa też bez ustawień asystenta
 
@@ -871,6 +882,8 @@
             .Where(f => f.ShowOnHomepage && f.Text != null && f.Text != "")
             .OrderByDescending(f => f.Rating).ThenByDescending(f => f.CreatedAt)
             .Take(16).ToListAsync();
+        _ratingCount = await db.AppFeedbacks.CountAsync();
+        _ratingAvg = _ratingCount > 0 ? await db.AppFeedbacks.AverageAsync(f => f.Rating) : 0;
         _plans = await db.Plans.AsNoTracking().Where(p => p.IsActive).OrderBy(p => p.SortOrder).ToListAsync();
         _cheapestPaid = _plans.Where(p => p.MonthlyPrice > 0).Select(p => p.MonthlyPrice).DefaultIfEmpty(0).Min();
         _activeTrainers = await db.Tenants.CountAsync(t => t.Status == TenantStatus.Active);

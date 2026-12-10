@@ -52,6 +52,7 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options)
     public DbSet<ContentSeries> ContentSeries => Set<ContentSeries>();
     public DbSet<LibraryItem> LibraryItems => Set<LibraryItem>();
     public DbSet<LaunchSignup> LaunchSignups => Set<LaunchSignup>();
+    public DbSet<PricePromotion> PricePromotions => Set<PricePromotion>();
     public DbSet<AdPromotion> AdPromotions => Set<AdPromotion>();
     public DbSet<AdCampaign> AdCampaigns => Set<AdCampaign>();
     public DbSet<CommunityGroup> CommunityGroups => Set<CommunityGroup>();
@@ -139,6 +140,9 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options)
             e.HasIndex(t => t.ReferredByTenantId);
             e.HasIndex(t => t.SignupSource);
             e.Property(t => t.SignupSource).HasMaxLength(16);
+            e.HasIndex(t => t.PromotionId);
+            e.Property(t => t.PromotionName).HasMaxLength(140);
+            e.Property(t => t.PromotionKind).HasMaxLength(16);
             e.HasIndex(t => t.RegistrationKey);
             e.HasIndex(t => t.Domain).IsUnique();
             e.HasIndex(t => t.Port).IsUnique();
@@ -713,8 +717,19 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options)
             e.Property(x => x.Title).HasMaxLength(200);
             e.Property(x => x.Tags).HasMaxLength(500);
         });
+        b.Entity<PricePromotion>(e =>
+        {
+            e.HasIndex(x => x.Code).IsUnique();
+            e.Property(x => x.Code).HasMaxLength(40);
+            e.Property(x => x.Name).HasMaxLength(80);
+            e.Property(x => x.Kind).HasMaxLength(16);
+            e.Property(x => x.PlanIds).HasMaxLength(200);
+            e.Property(x => x.BannerText).HasMaxLength(200);
+        });
+
         b.Entity<LaunchSignup>(e =>
         {
+            e.HasIndex(x => x.PromotionId);
             e.HasIndex(x => x.Email).IsUnique();
             e.Property(x => x.Email).HasMaxLength(160);
             e.Property(x => x.Source).HasMaxLength(40);

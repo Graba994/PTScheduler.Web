@@ -157,6 +157,7 @@ public class StripeService(
         if (tenant is null) return;
 
         tenant.BillingStatus = "canceled";
+        PromotionService.EndOnCancel(tenant);
 
         // Pozycje dodatków znikają razem z subskrypcją.
         var now = DateTime.UtcNow;
@@ -423,6 +424,9 @@ public class StripeService(
                         Metadata = meta
                     }
                 };
+                // Promocja (Panel → Promocje): kupon na subskrypcji — zostaje też przy zmianie planu.
+                if (await CouponForAsync(db, tenant, trialDays) is { } coupon)
+                    options.Discounts = [new SessionDiscountOptions { Coupon = coupon }];
             }
             options.SuccessUrl = successUrl;
             options.CancelUrl = cancelUrl;
@@ -439,6 +443,37 @@ public class StripeService(
             logger.LogError(ex, "Nie udało się otworzyć płatności kartą dla tenanta {Id}.", tenantId);
             return (false, null, ex.StripeError?.Message ?? ex.Message);
         }
+    }
+
+    /// <summary>
+    /// Kupon Stripe dla promocji trenera (warunki z jego konta). Rabat „na N miesięcy” liczy się w Stripe od zapisu,
+    /// więc okres próbny dokładamy w pełnych miesiącach (14 dni próby — bez zmian, 44 dni — o miesiąc dłużej).
+    /// Rozliczenie roczne dostaje tylko rabat „na zawsze”.
+    /// </summary>
+    private async Task<string?> CouponForAsync(PortalDbContext db, Tenant tenant, int trialDays)
+    {
+        if (PromotionService.ActivePercent(tenant) is not { } percent || tenant.PromotionId is not { } promotionId) return null;
+        var monthly = tenant.PromotionKind == PromotionKind.PercentMonths;
+        if (monthly && tenant.BillingInterval == "yearly") return null;
+        var months = monthly ? tenant.PromotionMonths + trialDays / 30 : 0;
+        var key = monthly ? $"p{percent}m{months}" : $"p{percent}";
+        var promotion = await db.PricePromotions.FirstOrDefaultAsync(p => p.Id == promotionId);
+        var map = promotion?.StripeCouponsJson is { Length: > 0 } json
+            ? System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(json) ?? [] : [];
+        if (map.TryGetValue(key, out var existing)) return existing;
+        var name = tenant.PromotionName ?? "Promocja Hantly";
+        var coupon = await new CouponService().CreateAsync(new CouponCreateOptions
+        {
+            PercentOff = percent,
+            Duration = monthly ? "repeating" : "forever",
+            DurationInMonths = monthly ? months : null,
+            Name = name.Length > 40 ? name[..40] : name,
+            Metadata = new Dictionary<string, string> { ["promotionId"] = promotionId.ToString() },
+        });
+        map[key] = coupon.Id;
+        if (promotion is not null) promotion.StripeCouponsJson = System.Text.Json.JsonSerializer.Serialize(map);
+        logger.LogInformation("Stripe: kupon {Coupon} dla promocji #{Promotion} ({Key}).", coupon.Id, promotionId, key);
+        return coupon.Id;
     }
 
     /// <summary>Powrót z płatności: czy karta naprawdę została podpięta (nie ufamy samemu adresowi powrotu).</summary>

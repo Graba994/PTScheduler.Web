@@ -13,4 +13,6 @@ public class LaunchSignup
     public string? Source { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? NotifiedAt { get; set; }
+    /// <summary>Promocja zarezerwowana przy zapisie (np. cena założycielska dla pierwszych osób z listy).</summary>
+    public int? PromotionId { get; set; }
 }

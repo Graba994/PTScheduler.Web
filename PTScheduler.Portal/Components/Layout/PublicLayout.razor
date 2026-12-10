@@ -1,8 +1,10 @@
 @inherits LayoutComponentBase
 @inject RegistrationLockService Lock
 @inject SiteSettingsService Settings
+@inject PromotionService Promos
 
-<nav class="pts-nav" aria-label="Menu główne">
+<nav class="pts-nav @(_promo is not null || _promoEnded is not null ? "has-promo" : "")" aria-label="Menu główne">
+    <PromoBar Info="_promo" Ended="_promoEnded" Closed="_closed" />
     <div class="pts-container pts-nav-inner">
         <a href="/" class="pts-nav-logo" aria-label="Hantly — strona główna">
             <img src="/brand/hantly-logo.svg" alt="Hantly" width="122" height="40" />
@@ -75,6 +77,10 @@
     private bool _closed;
     /// <summary>Publiczne demo włączone — link „Konto testowe” w menu.</summary>
     private bool _demo;
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+    /// <summary>Promocja na pasku (Panel → Promocje) albo z linku /promo/KOD; zakończona — krótka informacja.</summary>
+    private PromotionService.Info? _promo;
+    private PricePromotion? _promoEnded;
 
     protected override async Task OnInitializedAsync()
     {
@@ -82,6 +88,11 @@
         {
             _closed = (await Lock.GetAsync()).Closed;
             _demo = await Settings.GetAsync(SiteSettingsService.Keys.DemoEnabled) == "true";
+            var code = PromotionService.CodeFrom(HttpContext);
+            _promo = await Promos.ForVisitorAsync(code);
+            if (_promo is null && code is not null && await Promos.FindAsync(code) is { Open: false } gone
+                && gone.State is PromotionService.State.Ended or PromotionService.State.SoldOut)
+                _promoEnded = gone.Promotion;
         }
         catch (Exception ex) when (ex is InvalidOperationException or Npgsql.NpgsqlException) { } // menu działa też bez bazy
     }

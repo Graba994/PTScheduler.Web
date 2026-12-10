@@ -4,6 +4,7 @@
 @attribute [Authorize(Roles = "Admin")]
 @using PTScheduler.Portal.Services.Social
 @inject CampaignService Campaigns
+@inject PromotionService Promos
 @inject AdsService Ads
 @inject BrandKitService Kit
 @inject IDbContextFactory<PortalDbContext> DbFactory
@@ -58,6 +59,15 @@
                             </button>
                         }
                     </div>
+                    <label class="form-label mt-3 mb-1" for="mkt-promo">Promocja w linku</label>
+                    <select id="mkt-promo" class="form-select" @bind="_c.PromoCode">
+                        <option value="">Bez promocji</option>
+                        @foreach (var i in _promos)
+                        {
+                            <option value="@i.Promotion.Code">@i.Promotion.Name — @i.Promotion.Label@(PromotionService.SeatsText(i) is { } seats ? $" ({seats})" : "")</option>
+                        }
+                    </select>
+                    <div class="form-text">Z promocją link prowadzi przez hantly.pl/promo/KOD: strona pokaże ceny promocyjne, a rabat naliczy się sam. <a href="/panel/promocje">Promocje</a></div>
                     <label class="form-label mt-3 mb-1" for="mkt-name">Nazwa kampanii (tylko dla Ciebie)</label>
                     <input id="mkt-name" class="form-control" maxlength="120" @bind="_c.Name" />
                 </section>
@@ -209,7 +219,7 @@
                     </div>
                     <ul class="mkt-checks mt-3">
                         <li><i class="bi bi-check2-circle"></i>Każda reklama powstanie <b>wstrzymana</b> — nic nie kosztuje, dopóki nie potwierdzisz kwoty.</li>
-                        <li><i class="bi bi-check2-circle"></i>Link prowadzi do: <b>@CampaignService.GoalOf(_c.Goal).Target</b>, osobny dla każdej platformy.</li>
+                        <li><i class="bi bi-check2-circle"></i>Link prowadzi do: <b>@CampaignService.TargetOf(_c)</b>, osobny dla każdej platformy.</li>
                         @if (_platforms.Any(k => k != "meta")) { <li><i class="bi bi-check2-circle"></i>@string.Join(", ", _platforms.Where(k => k != "meta").Select(k => CampaignService.PlatformOf(k)!.Label)): paczka do wgrania (teksty, pliki, linki).</li> }
                     </ul>
                 </section>
@@ -235,6 +245,10 @@
             <h2 class="pp-card-title mb-2">Podsumowanie</h2>
             <dl class="pp-kv">
                 <div><dt>Cel</dt><dd>@CampaignService.GoalOf(_c.Goal).Label</dd></div>
+                @if (_promos.FirstOrDefault(i => i.Promotion.Code == _c.PromoCode) is { } promo)
+                {
+                    <div><dt>Promocja</dt><dd>@promo.Promotion.Name: @promo.Promotion.Label</dd></div>
+                }
                 <div><dt>Gdzie</dt><dd>@(_cities.Count == 0 ? "Cała Polska" : string.Join(", ", _cities))</dd></div>
                 <div><dt>Wiek</dt><dd>@_c.AgeMin–@_c.AgeMax</dd></div>
                 <div><dt>Platformy</dt><dd>@(_platforms.Count == 0 ? "—" : string.Join(", ", _platforms.Select(k => CampaignService.PlatformOf(k)!.Label.Split(':')[0])))</dd></div>
@@ -272,6 +286,9 @@
     private bool Created => _c.Status != AdCampaignStatus.Draft;
     private string CtaLabel => _c.Goal switch { "demo" => "Zobacz demo", "rejestracje" => "Załóż konto", _ => "Zapisz się" };
 
+    /// <summary>Promocje, które trwają (do wyboru w linku kampanii).</summary>
+    private List<PromotionService.Info> _promos = [];
+
     protected override async Task OnInitializedAsync()
     {
         _c = Id is int id && await Campaigns.GetAsync(id) is { } existing ? existing : CampaignService.FromTemplate(TemplateQuery);
@@ -280,6 +297,7 @@
         _interests = CampaignService.Interests(_c);
         if (_interests.Count == 0 && _c.Id == 0) _interestQuery = "trening personalny";
         _images = await Kit.UploadsAsync(48);
+        _promos = (await Promos.ListAsync()).Where(i => i.Open || i.Promotion.Code == _c.PromoCode).ToList();
         await using var db = await DbFactory.CreateDbContextAsync();
         _films = await db.StudioVideos.AsNoTracking()
             .Where(v => v.Status == StudioVideoStatus.ReadyToPublish || v.Status == StudioVideoStatus.Published)

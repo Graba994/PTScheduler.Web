@@ -821,3 +821,12 @@ html:not(.ld-js) .sc :is(.sc-push, .sc-card, .sc-tips li, .sc-chips, .sc-note, .
 .st-invite summary { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .st-invite form { margin-top: 12px; }
 @media (max-width: 560px) { .st-row { flex-direction: column; } .st-row input { flex: none; width: 100%; } .st-hero { padding: 116px 0 64px; } }
+
+/* ── /start: promocja z rezerwacją z listy ── */
+.st-offer { max-width: 560px; margin: 0 auto 18px; padding: 16px 18px; border-radius: 18px; text-align: left;
+    background: rgba(255, 107, 53, .12); border: 1px solid rgba(255, 138, 91, .45); }
+.st-offer-tag { display: inline-flex; align-items: center; gap: 6px; font-size: .74rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #FFB08F; }
+.st-offer-main { margin: 6px 0 4px; font-family: var(--pts-font-display); font-weight: 800; font-size: 1.25rem; color: #fff; line-height: 1.3; }
+.st-offer-meta { margin: 0; font-size: .9rem; color: #EDEAF7; display: flex; flex-wrap: wrap; column-gap: 6px; }
+.st-offer-meta b { color: #FFB08F; }
+.st-offer-note { margin: 8px 0 0; font-size: .82rem; color: #C9C1E6; line-height: 1.5; }

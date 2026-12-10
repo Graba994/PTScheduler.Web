@@ -13,6 +13,22 @@
     </Actions>
 </PanelHeader>
 
+@if (!_loading)
+{
+    var shown = _items.Count(f => f.ShowOnHomepage && !string.IsNullOrWhiteSpace(f.Text));
+    <div class="alert @(shown >= HomeShared.MinReviews ? "alert-success" : "alert-light border") py-2 small">
+        <i class="bi bi-globe me-1"></i>
+        @if (shown >= HomeShared.MinReviews)
+        {
+            <span>Sekcja „Opinie trenerów” jest na stronie głównej (@shown opinii). Pokazuj tylko opinie za zgodą autora — podpis ustawiasz przy opinii.</span>
+        }
+        else
+        {
+            <span>Sekcja „Opinie trenerów” pojawi się na stronie głównej sama, gdy oznaczysz „Na stronę” co najmniej @HomeShared.MinReviews opinie (teraz: @shown). Pokazuj tylko opinie za zgodą autora.</span>
+        }
+    </div>
+}
+
 @if (_loading)
 {
     <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>

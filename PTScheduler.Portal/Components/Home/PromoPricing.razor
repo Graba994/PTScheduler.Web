@@ -1,0 +1,23 @@
+@* Nad cennikiem: warunki promocji, wolne miejsca i odliczanie do końca (Panel → Promocje). *@
+@if (Info is { } info)
+{
+    <div class="pp-promo-head">
+        <div class="pp-promo-copy">
+            <span class="pp-promo-tag"><i class="bi bi-tag-fill"></i>@info.Promotion.Name</span>
+            <b>@info.Promotion.Label@(info.Promotion.MaxSeats > 0 ? $" dla pierwszych {info.Promotion.MaxSeats} trenerów" : "")</b>
+            <span class="pp-promo-meta">
+                @if (PromotionService.SeatsText(info) is { } seats) { <span class="pp-promo-seats">@seats</span> }
+                @if (PromotionService.UntilText(info.Promotion) is { } until) { <span>· @until</span> }
+                @if (info.Promotion.Kind == PromotionKind.PercentMonths) { <span>· przy rozliczeniu miesięcznym</span> }
+            </span>
+        </div>
+        @if (info.Promotion.EndsAt is { } end && end > DateTime.UtcNow)
+        {
+            <Countdown Target="end" Css="cd-sm" />
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public PromotionService.Info? Info { get; set; }
+}

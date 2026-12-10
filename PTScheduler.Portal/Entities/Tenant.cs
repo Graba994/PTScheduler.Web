@@ -60,6 +60,20 @@ public class Tenant
     public int? ReferredByTenantId { get; set; }
     /// <summary>Kod linku śledzącego (hantly.pl/go/…), z którego przyszedł trener — post, kanał, bio albo reklama.</summary>
     public string? SignupSource { get; set; }
+
+    // ── Promocja abonamentu (Panel → Promocje) — kopia warunków z chwili zapisu, żeby zmiana promocji nie ruszała płacących ──
+    public int? PromotionId { get; set; }
+    /// <summary>„Cena założycielska (ZALOZYCIEL)” — widoczne w Trenerach i na rachunku.</summary>
+    public string? PromotionName { get; set; }
+    /// <summary><see cref="PromotionKind"/>.</summary>
+    public string? PromotionKind { get; set; }
+    public int PromotionPercent { get; set; }
+    public int PromotionMonths { get; set; }
+    /// <summary>Dodatkowe dni okresu próbnego z promocji (rodzaj „trial”).</summary>
+    public int PromotionTrialDays { get; set; }
+    public DateTime? PromotionAppliedAt { get; set; }
+    /// <summary>Rezygnacja z abonamentu kończy promocję (po powrocie — zwykła cena).</summary>
+    public DateTime? PromotionEndedAt { get; set; }
     /// <summary>Kiedy polecający dostał nagrodę za tego trenera (po pierwszej płatności poleconego).</summary>
     public DateTime? ReferralRewardedAt { get; set; }
     /// <summary>Darmowe miesiące z poleceń do wykorzystania na rachunkach (przy Stripe — od razu saldo w Stripe).</summary>

@@ -77,6 +77,7 @@ builder.Services.AddSingleton<DockerService>();
 builder.Services.AddScoped<TenantService>();
 builder.Services.AddScoped<ContainerLogService>();
 builder.Services.AddScoped<OfferService>();
+builder.Services.AddHostedService<RegistrationOpenNotifier>();
 builder.Services.AddHostedService<OfferSyncService>();
 builder.Services.AddScoped<SiteSettingsService>();
 builder.Services.AddScoped<NpmService>();
@@ -149,6 +150,7 @@ builder.Services.AddSingleton<NpmHealthService>();
 builder.Services.AddSingleton<AppLaunchService>();
 builder.Services.AddScoped<RegistrationGateService>();
 builder.Services.AddScoped<ReferralService>();
+builder.Services.AddScoped<PromotionService>();
 builder.Services.AddScoped<InviteService>();
 builder.Services.AddScoped<LegalService>();
 builder.Services.AddScoped<AiService>();
@@ -398,6 +400,30 @@ app.Use(async (ctx, next) =>
     await next();
 });
 
+// Promocje (Panel → Promocje): link z reklamy hantly.pl/promo/KOD zapamiętuje kod na 30 dni (tylko do naliczenia rabatu
+// w kreatorze — bez śledzenia), liczy wejście i prowadzi na cennik albo na listę oczekujących. ?dalej= — strona docelowa
+// z kampanii (/, /start, /register, /demo, /pricing), ?src= — kod linku śledzącego.
+app.MapGet("/promo/{code}", async (string code, string? dalej, string? src, HttpContext ctx, PromotionService promotions, RegistrationLockService registrationLock) =>
+{
+    var srcCode = PTScheduler.Portal.Services.Social.LinkService.ValidCode(src?.ToLowerInvariant()) ? src!.ToLowerInvariant() : null;
+    var info = await promotions.FindAsync(code);
+    var closed = (await registrationLock.GetAsync()).Closed;
+    var target = dalej is "/" or "/start" or "/register" or "/demo" or "/pricing" ? dalej : closed ? "/start" : "/";
+    var query = new List<string>();
+    if (info is { Open: true } open)
+    {
+        ctx.Response.Cookies.Append(PromotionService.CookieName, open.Promotion.Code, new CookieOptions
+        {
+            MaxAge = TimeSpan.FromDays(PromotionService.CookieDays), SameSite = SameSiteMode.Lax, HttpOnly = false, Secure = ctx.Request.IsHttps, IsEssential = true
+        });
+        await promotions.TrackVisitAsync(open.Promotion.Id);
+    }
+    if (info is not null) query.Add("promo=" + info.Promotion.Code); // zakończona — strona powie to uczciwie
+    if (srcCode is not null) query.Add("src=" + srcCode);
+    var anchor = target == "/" ? "#cennik" : target == "/start" ? "#zapis" : "";
+    return Results.Redirect(target + (query.Count > 0 ? "?" + string.Join('&', query) : "") + anchor);
+});
+
 // Wyszukiwarki: mapa publicznych stron i robots.txt (Panel, API i linki prywatne poza indeksem).
 string PublicBase(HttpContext ctx) =>
     app.Configuration.GetValue<string>("Portal:PublicUrl")?.TrimEnd('/') is { Length: > 0 } pub ? pub : $"{ctx.Request.Scheme}://{ctx.Request.Host}";
@@ -467,7 +493,8 @@ app.MapGet("/api/internal/git-config", async (HttpContext ctx, SiteSettingsServi
 // „Nie teraz? Wyślemy Ci link” ze strony głównej: jeden e-mail z linkiem do kreatora (z nazwą studia
 // i kolorem z kreatora na żywo). Adresu nie zapisujemy; ten sam adres dostaje link najwyżej raz na 10 minut.
 // Zapisy zamknięte: „powiadom mnie o starcie” ze strony /start (zgoda wymagana, ukryte pole na boty, limit jak wyżej).
-app.MapPost("/powiadom-o-starcie", async (HttpContext ctx, Microsoft.AspNetCore.Antiforgery.IAntiforgery antiforgery, RegistrationLockService registrationLock) =>
+app.MapPost("/powiadom-o-starcie", async (HttpContext ctx, Microsoft.AspNetCore.Antiforgery.IAntiforgery antiforgery, RegistrationLockService registrationLock,
+    PromotionService promotions) =>
 {
     var form = await ctx.Request.ReadFormAsync();
     var srcValue = form["src"].ToString().ToLowerInvariant();
@@ -477,7 +504,12 @@ app.MapPost("/powiadom-o-starcie", async (HttpContext ctx, Microsoft.AspNetCore.
     catch (Microsoft.AspNetCore.Antiforgery.AntiforgeryValidationException) { return Results.Redirect(Back("blad")); }
     if (!string.IsNullOrEmpty(form["strona"])) return Results.Redirect(Back("ok")); // ukryte pole wypełnił bot
     if (form["zgoda"] != "tak") return Results.Redirect(Back("zgoda"));
-    return Results.Redirect(Back(await registrationLock.JoinAsync(form["email"], src) switch
+    var joined = await registrationLock.JoinAsync(form["email"], src);
+    // Promocja z rezerwacją z listy (Panel → Promocje): zapis zajmuje miejsce, póki są wolne.
+    if (joined is RegistrationLockService.JoinResult.Added or RegistrationLockService.JoinResult.Already
+        && await promotions.ReserveAsync(form["email"].ToString()) is not null)
+        return Results.Redirect(Back("rezerwacja"));
+    return Results.Redirect(Back(joined switch
     {
         RegistrationLockService.JoinResult.Added => "ok",
         RegistrationLockService.JoinResult.Already => "juz",
