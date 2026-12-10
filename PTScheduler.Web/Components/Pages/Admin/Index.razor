@@ -18,15 +18,20 @@
 @using PTScheduler.Web.Components.Layout
 @rendermode PTScheduler.Web.RenderModes.Server
 
-<AppTitle Page="Zarządzanie" />
+<AppTitle Page="Ustawienia" />
+
+<div class="set-hub">
 
 <div class="set-head">
     <div>
-        <h4 class="set-title"><i class="bi bi-sliders2"></i>Zarządzanie</h4>
-        <p class="set-sub">Wszystko, co ustawiasz raz — oferta, płatności, powiadomienia i wygląd aplikacji. Kliknij <i class="bi bi-info-circle"></i>, żeby zobaczyć, do czego służy dana opcja.</p>
+        <h4 class="set-title"><i class="bi bi-sliders2"></i>Ustawienia</h4>
+        <p class="set-sub">Na górze to, co zmieniasz najczęściej. To, co ustawiasz raz, czeka niżej. Kliknij <i class="bi bi-info-circle"></i>, żeby zobaczyć, do czego służy dana opcja.</p>
     </div>
-    <div class="d-flex flex-column align-items-end gap-2">
-        <span class="badge bg-body-secondary text-body"><i class="bi bi-person-fill me-1"></i>@_userEmail · @_role</span>
+    <div class="set-head-side">
+        @if (_canUpgrade && !_firstWeek)
+        {
+            <a href="/admin/upgrade" class="upg-btn"><i class="bi bi-stars"></i><span>Ulepsz plan</span></a>
+        }
         @if (_isAdmin) { <ViewToggle Sidebar="false" /> }
     </div>
 </div>
@@ -90,19 +95,9 @@ else
         }
     }
 
-    @if (!_isHighestPlan && _access.IsOwner && !_firstWeek)
-    {
-        <a href="/admin/upgrade" class="set-upgrade">
-            <i class="bi bi-rocket-takeoff-fill"></i>
-            <span><b>Potrzebujesz więcej?</b> Sprawdź wyższy plan — @(Entitlements.Current.SmsAvailable ? "SMS-y, " : "")płatności online, kursy i zespół.</span>
-            <i class="bi bi-chevron-right ms-auto"></i>
-        </a>
-    }
 
-    @foreach (var group in AdminMenu.Groups.Where(g => !g.Advanced))
-    {
-        @RenderGroup(group)
-    }
+    @RenderTier(SettingTier.Often, "Najczęściej zmieniasz", null)
+    @RenderTier(SettingTier.Sometimes, "Od czasu do czasu", "Sprzedaż i kontakt z klientami — wracasz tu przy promocjach albo zmianach oferty.")
 
     var locked = AdminMenu.Groups.SelectMany(g => g.Items).Where(i => _access.Sees(i) && AdminMenu.Offered(i, Entitlements) && IsLocked(i)).ToList();
     @if (_access.IsOwner && !_isHighestPlan && locked.Count > 0)
@@ -124,18 +119,30 @@ else
         </details>
     }
 
-    // Zwinięte „Więcej ustawień” pokazujemy tylko z tym, co faktycznie jest w środku (w Starterze bywa puste).
-    var advanced = AdminMenu.Groups.Where(g => g.Advanced).SelectMany(g => g.Items).Where(i => _access.Sees(i) && !IsLocked(i)).ToList();
-    @if (advanced.Count > 0)
+    @* Ustawiane raz (płatności, wygląd, dokumenty, integracje) — zwinięte, żeby nie zasłaniały codziennych spraw. *@
+    var once = Visible(SettingTier.Once).ToList();
+    @if (once.Count > 0)
     {
-        <details class="set-more">
-            <summary><i class="bi bi-sliders"></i>Więcej ustawień: @string.Join(", ", advanced.Select(i => i.Title.ToLower()))</summary>
-            @foreach (var group in AdminMenu.Groups.Where(g => g.Advanced))
+        <details class="set-fold">
+            <summary>
+                <span class="set-fold-title">Ustawiasz raz <span class="set-fold-count">@once.Count</span></span>
+                <span class="set-fold-sub">Na start albo przy dużej zmianie — potem możesz o nich zapomnieć.</span>
+                <i class="bi bi-chevron-down set-fold-chev"></i>
+            </summary>
+            @foreach (var group in AdminMenu.Groups.Where(g => g.Tier == SettingTier.Once))
             {
-                @RenderGroup(group)
+                @RenderGroup(group, true, true, null)
             }
         </details>
     }
+
+    <section class="set-tier" aria-labelledby="set-tier-account">
+        <h5 class="set-tier-title" id="set-tier-account">Konto i zespół</h5>
+        @foreach (var group in AdminMenu.Groups.Where(g => g.Tier == SettingTier.Account))
+        {
+            @RenderGroup(group, false, true, AccountLead)
+        }
+    </section>
 
     <div class="set-foot">
         <a href="/admin/feedback"><i class="bi bi-chat-heart me-1"></i>Oceń aplikację i napisz, czego brakuje</a>
@@ -301,6 +308,7 @@ else
         </details>
     }
 }
+</div>
 
 <style>
     .adm-stat-card {
@@ -383,33 +391,76 @@ else
 
     private AdminStats _stats = new();
 
-    // Grupa kafelków: skonfigurowane opcje zwinięte do małych „✓”, żeby na wierzchu zostało to, co do zrobienia.
-    private RenderFragment RenderGroup(AdminMenuGroup group) => __builder =>
+    // Widoczne pozycje danego poziomu — bez tych spoza planu (te są zebrane w „W wyższym planie”).
+    private IEnumerable<AdminMenuItem> Visible(SettingTier tier) =>
+        AdminMenu.Groups.Where(g => g.Tier == tier).SelectMany(g => g.Items)
+            .Where(i => _access.Sees(i) && AdminMenu.Offered(i, Entitlements) && !IsLocked(i));
+
+    // Poziom ważności: nagłówek i grupy. Przy jednej grupie jej tytuł byłby powtórzeniem nagłówka.
+    private RenderFragment RenderTier(SettingTier tier, string title, string? sub) => __builder =>
+    {
+        if (!Visible(tier).Any()) return;
+        var groups = AdminMenu.Groups.Where(g => g.Tier == tier).ToList();
+        var id = "set-tier-" + tier.ToString().ToLowerInvariant();
+        <section class="set-tier set-tier-@tier.ToString().ToLowerInvariant()" aria-labelledby="@id">
+            <h5 class="set-tier-title" id="@id">@title</h5>
+            @if (sub is not null) { <p class="set-tier-sub">@sub</p> }
+            @foreach (var group in groups)
+            {
+                // Najczęściej zmieniane zostają dużymi kartami ze stanem — nie zwijamy ich do „Gotowe”.
+                @RenderGroup(group, groups.Count > 1, tier != SettingTier.Often, null)
+            }
+        </section>
+    };
+
+    // Na początku „Konto i zespół”: ulepszenie planu (w kolorach motywu) i Moje konto.
+    private RenderFragment AccountLead => __builder =>
+    {
+        if (_canUpgrade)
+        {
+            <div class="set-tile set-tile-upg">
+                <span class="set-tile-icon"><i class="bi bi-stars"></i></span>
+                <div class="set-tile-body">
+                    <a class="set-tile-link" href="/admin/upgrade">Ulepsz plan</a>
+                    <div class="set-tile-desc">Twój plan: <b>@Entitlements.Current.Name</b>. Wyższy plan to m.in. @(Entitlements.Current.SmsAvailable ? "SMS-y, " : "")płatności online, kursy i zespół.</div>
+                    <span class="set-chip set-chip-plan"><i class="bi bi-arrow-up-right"></i>Zobacz plany</span>
+                </div>
+                <InfoTip Title="Ulepsz plan" Text="Wyższy plan odblokowuje funkcje oznaczone nazwą planu, np. automatyzacje, kupony czy zespół. Dodatki (więcej SMS-ów, miejsca na wideo, pomoc przy konfiguracji) dokupisz osobno w Sklepie usług." Class="set-tile-info" />
+            </div>
+        }
+        <div class="set-tile">
+            <span class="set-tile-icon"><i class="bi bi-person-gear"></i></span>
+            <div class="set-tile-body">
+                <a class="set-tile-link" href="/Account/Manage">Moje konto</a>
+                <div class="set-tile-desc">Hasło, e-mail, logowanie kluczem dostępu</div>
+            </div>
+            <InfoTip Title="Moje konto" Text="Zmiana hasła i adresu e-mail, logowanie kluczem dostępu zamiast hasła i weryfikacja dwuetapowa." Class="set-tile-info" />
+        </div>
+    };
+
+    // Grupa kafelków: skonfigurowane opcje (gdy collapseDone) zwinięte do małych „✓”, żeby na wierzchu zostało to, co do zrobienia.
+    private RenderFragment RenderGroup(AdminMenuGroup group, bool showTitle, bool collapseDone, RenderFragment? lead) => __builder =>
     {
         // Opcje spoza planu nie zaśmiecają listy — są zebrane w „W wyższym planie”.
         var items = group.Items.Where(i => _access.Sees(i) && AdminMenu.Offered(i, Entitlements) && !IsLocked(i)).ToList();
-        if (items.Count == 0) return;
-        var configured = items.Where(i => _setup.StatusOf(i).IsConfigured && !(i.PlanFlag is not null && !Entitlements.IsAllowed(i.PlanFlag))).ToList();
+        if (items.Count == 0 && lead is null) return;
+        var configured = collapseDone ? items.Where(i => _setup.StatusOf(i).IsConfigured).ToList() : [];
         var open = items.Except(configured).ToList();
         <section class="set-group set-tone-@group.Tone" aria-label="@group.Title">
-            <h6 class="set-group-title"><i class="bi @group.Icon"></i>@group.Title</h6>
-            @if (open.Count > 0)
+            @if (showTitle) { <h6 class="set-group-title"><i class="bi @group.Icon"></i>@group.Title</h6> }
+            @if (open.Count > 0 || lead is not null)
             {
-                <div class="set-grid">
+                <div class="set-grid @(group.Tier == SettingTier.Often ? "set-grid-lg" : "")">
+                    @lead
                     @foreach (var item in open)
                     {
-                        var locked = item.PlanFlag is not null && !Entitlements.IsAllowed(item.PlanFlag);
                         var status = _setup.StatusOf(item);
-                        <div class="set-tile @(locked ? "locked" : "")">
+                        <div class="set-tile">
                             <span class="set-tile-icon"><i class="bi @item.Icon"></i></span>
                             <div class="set-tile-body">
-                                <a class="set-tile-link" href="/@item.Href">@item.Title</a>
+                                <a class="set-tile-link" href="@_access.Link(item)">@item.Title</a>
                                 <div class="set-tile-desc">@item.Description</div>
-                                @if (locked)
-                                {
-                                    <span class="set-chip set-chip-plan"><i class="bi bi-lock-fill"></i>Plan @Entitlements.PlanFor(item.PlanFlag ?? "", item.PlanName ?? "Pro")</span>
-                                }
-                                else if (status.Text is not null)
+                                @if (status.Text is not null)
                                 {
                                     <span class="set-chip set-chip-@status.Tone">@status.Text</span>
                                 }
@@ -425,16 +476,18 @@ else
                     <span class="set-done-label">Gotowe:</span>
                     @foreach (var item in configured)
                     {
-                        <a href="/@item.Href" title="@item.Description"><i class="bi bi-check-circle-fill"></i>@item.Title <small>@_setup.StatusOf(item).Text</small></a>
+                        <a href="@_access.Link(item)" title="@item.Description"><i class="bi bi-check-circle-fill"></i>@item.Title <small>@_setup.StatusOf(item).Text</small></a>
                     }
                 </div>
             }
         </section>
     };
 
-    // Strona „Zarządzanie”: kto co widzi, pierwsze kroki i stan kafelków.
+    // Strona „Ustawienia”: kto co widzi, pierwsze kroki i stan kafelków.
     private AdminAccess _access = new();
     private bool _isHighestPlan;
+    /// <summary>Właściciel studia i jest wyższy plan — pokazujemy „Ulepsz plan”.</summary>
+    private bool _canUpgrade => _access.IsOwner && !_isHighestPlan;
     /// <summary>Pierwszy tydzień po uruchomieniu — bez zachęt do wyższego planu (najpierw pierwsze kroki).</summary>
     private bool _firstWeek;
     private SetupState _setup = new();

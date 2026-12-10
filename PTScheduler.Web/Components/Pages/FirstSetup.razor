@@ -282,7 +282,7 @@
                                 <label class="wz-switch"><input type="checkbox" class="form-check-input" role="switch" @bind="_cfg.OffPackageAtTrainer" /><span><b>Klient może zapłacić u Ciebie</b><small>Gotówką, przelewem albo kartą na treningu — odhaczysz to w Finansach.</small></span></label>
                                 <label class="wz-switch @(_paymentsOn ? "" : "dis")">
                                     <input type="checkbox" class="form-check-input" role="switch" @bind="_cfg.OffPackageOnline" disabled="@(!_paymentsOn)" />
-                                    <span><b>Klient może zapłacić online</b><small>@(_paymentsOn ? "BLIK albo karta przy zapisie." : "Włączysz po podłączeniu płatności online (Zarządzanie → Płatności).")</small></span>
+                                    <span><b>Klient może zapłacić online</b><small>@(_paymentsOn ? "BLIK albo karta przy zapisie." : "Włączysz po podłączeniu płatności online (Ustawienia → Płatności).")</small></span>
                                 </label>
                                 <label class="wz-switch"><input type="checkbox" class="form-check-input" role="switch" @bind="_cfg.OffPackageNeedsApproval" /><span><b>Takie zapisy zatwierdzasz Ty</b><small>Dostaniesz powiadomienie z przyciskami „Akceptuj” i „Odrzuć”.</small></span></label>
                             </div>
@@ -459,7 +459,7 @@
                     case "mail":
                         <section class="wz-card" aria-labelledby="wz-m">
                             <h1 id="wz-m">Kto wysyła e-maile do Twoich klientów?</h1>
-                            <p class="wz-lead">Przypomnienia o treningach, potwierdzenia zapisów, zaproszenia i rachunki. Zmienisz to w każdej chwili w Zarządzanie → E-maile.</p>
+                            <p class="wz-lead">Przypomnienia o treningach, potwierdzenia zapisów, zaproszenia i rachunki. Zmienisz to w każdej chwili w Ustawienia → E-maile.</p>
                             <div class="wz-choices" role="radiogroup">
                                 @if (_platform)
                                 {
@@ -669,7 +669,7 @@
                             <p class="wz-lead">Online klient płaci BLIK-iem albo kartą przy zapisie czy zakupie pakietu, a pieniądze trafiają prosto na Twoje konto w bramce płatności.</p>
                             @if (_paymentsOn)
                             {
-                                <div class="wz-detail"><div class="wz-ok"><i class="bi bi-check-circle-fill"></i><span><b>Płatności online działają</b><small>@(_payNames.Count > 0 ? string.Join(", ", _payNames) : "Bramka włączona") — zmienisz to w Zarządzanie → Płatności.</small></span></div></div>
+                                <div class="wz-detail"><div class="wz-ok"><i class="bi bi-check-circle-fill"></i><span><b>Płatności online działają</b><small>@(_payNames.Count > 0 ? string.Join(", ", _payNames) : "Bramka włączona") — zmienisz to w Ustawienia → Płatności.</small></span></div></div>
                             }
                             else
                             {
@@ -711,7 +711,7 @@
                                                     </div>
                                                 }
                                             </div>
-                                            <label class="wz-switch"><input type="checkbox" class="form-check-input" role="switch" @bind="_paySandbox" /><span><b>To klucze testowe (sandbox)</b><small>Klienci nie zapłacą wtedy naprawdę — przełączysz na produkcję w Zarządzanie → Płatności.</small></span></label>
+                                            <label class="wz-switch"><input type="checkbox" class="form-check-input" role="switch" @bind="_paySandbox" /><span><b>To klucze testowe (sandbox)</b><small>Klienci nie zapłacą wtedy naprawdę — przełączysz na produkcję w Ustawienia → Płatności.</small></span></label>
                                             @if (meta.Key == PTScheduler.Domain.Constants.PaymentProviders.AutoPay)
                                             {
                                                 <div class="wz-note mt-2 mb-0"><i class="bi bi-link-45deg"></i><span>W panelu Autopay wpisz adres powiadomień <b>@(Nav.BaseUri)payments/autopay/notify</b> i powrotu <b>@(Nav.BaseUri)payments/autopay/return</b>.</span></div>
@@ -865,7 +865,7 @@
                         <section class="wz-card wz-done" aria-labelledby="wz-d">
                             <div class="wz-done-ic" aria-hidden="true"><i class="bi bi-check-lg"></i></div>
                             <h1 id="wz-d">Gotowe! Aplikacja czeka na klientów 🎉</h1>
-                            <p class="wz-lead">Wszystko zmienisz później w Zarządzaniu. Teraz wyślij klientom link albo pokaż im kod QR na treningu — zapiszą się sami.</p>
+                            <p class="wz-lead">Wszystko zmienisz później w Ustawieniach. Teraz wyślij klientom link albo pokaż im kod QR na treningu — zapiszą się sami.</p>
                             <ul class="wz-recap">
                                 @foreach (var (ok, label, value, href) in Recap)
                                 {
@@ -1908,7 +1908,7 @@
         }
         catch (Exception)
         {
-            _error = "Nie udało się zapisać. Spróbuj jeszcze raz albo pomiń — ustawisz to później w Zarządzaniu.";
+            _error = "Nie udało się zapisać. Spróbuj jeszcze raz albo pomiń — ustawisz to później w Ustawieniach.";
         }
         finally { _busy = false; }
     }

@@ -35,7 +35,7 @@ public sealed class SetupState
 }
 
 /// <summary>
-/// Liczy „Pierwsze kroki” i stan opcji ustawień — jedno źródło dla strony „Zarządzanie”, Pulpitu,
+/// Liczy „Pierwsze kroki” i stan opcji ustawień — jedno źródło dla strony „Ustawienia”, Pulpitu,
 /// ekranu Dziś i paska samouczka na podstronach (jedna lista, jeden licznik).
 /// </summary>
 public sealed class SetupGuide(
@@ -80,6 +80,10 @@ public sealed class SetupGuide(
                 ["availability"] = weeklyHours > 0 ? new($"{weeklyHours:0.#} h w tygodniu", "ok") : new("Do ustawienia", "warn"),
                 ["sessionTypes"] = Count(sessionTypes, "rodzaj", "rodzaje", "rodzajów", "Do ustawienia"),
                 ["packages"] = Count(packages, "pakiet", "pakiety", "pakietów"),
+                // „Oferta i ceny” = rodzaje treningów + pakiety na jednej karcie.
+                ["offer"] = sessionTypes == 0 ? new("Do ustawienia", "warn")
+                    : new($"{sessionTypes} {Pl(sessionTypes, "rodzaj", "rodzaje", "rodzajów")} · "
+                        + (packages == 0 ? "bez pakietów" : $"{packages} {Pl(packages, "pakiet", "pakiety", "pakietów")}"), "ok"),
                 ["memberships"] = Count(memberships, "karnet", "karnety", "karnetów", emptyTone: "muted"),
                 ["payments"] = paymentsEnabled ? new("Włączone", "ok") : new("Wyłączone", "muted"),
                 ["coupons"] = Count(coupons, "aktywny", "aktywne", "aktywnych", emptyTone: "muted"),
@@ -88,7 +92,7 @@ public sealed class SetupGuide(
                 ["users"] = new($"{users} {Pl(users, "konto", "konta", "kont")}", "muted")
             };
 
-            // Jedna lista „Pierwsze kroki” — ta sama w Zarządzaniu, na Pulpicie, na ekranie Dziś i na podstronach.
+            // Jedna lista „Pierwsze kroki” — ta sama w Ustawieniach, na Pulpicie, na ekranie Dziś i na podstronach.
             // Zalicza też to, co trener zrobił w kreatorze na hantly.pl i w „Pierwszych ustawieniach” (/witaj).
             // Tylko kroki, które ta osoba może wykonać (asystent bez uprawnień do wyglądu nie dostanie linku do niego).
             var steps = new List<SetupStep>();

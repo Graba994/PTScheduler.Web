@@ -4,7 +4,7 @@ using PTScheduler.Domain.Constants;
 
 namespace PTScheduler.Web.Components.Layout;
 
-/// <summary>Pozycja ustawień trenera: menu boczne i kafelek na stronie „Zarządzanie”.</summary>
+/// <summary>Pozycja ustawień trenera: menu boczne i kafelek na stronie „Ustawienia”.</summary>
 public sealed record AdminMenuItem(
     string Href,
     string Icon,
@@ -20,15 +20,32 @@ public sealed record AdminMenuItem(
     bool OwnerOnly = false,
     /// <summary>Ukryte w instancji zarządzanej przez Portal (tam robi to platforma).</summary>
     bool HideWhenManaged = false,
-    /// <summary>Klucz stanu wyliczanego na stronie „Zarządzanie” (np. liczba typów treningów).</summary>
+    /// <summary>Klucz stanu wyliczanego na stronie „Ustawienia” (np. liczba typów treningów).</summary>
     string? StatusKey = null,
     /// <summary>Tylko konto techniczne (Root) — funkcje, którymi administrator studia nie musi się zajmować.</summary>
     bool RootOnly = false,
     /// <summary>Uprawnienie, bez którego pozycji w ogóle nie ma — także jako zajawki (np. SMS bez bramki na platformie).</summary>
-    string? HideUnless = null);
+    string? HideUnless = null,
+    /// <summary>Kilka stron pod jedną pozycją (np. „Oferta i ceny”: rodzaje treningów i pakiety) — zakładki nad stroną.</summary>
+    IReadOnlyList<AdminMenuTab>? Tabs = null);
 
-/// <param name="Advanced">Rzadko używane — na stronie „Zarządzanie” schowane pod „Więcej ustawień”.</param>
-public sealed record AdminMenuGroup(string Title, string Icon, string Tone, IReadOnlyList<AdminMenuItem> Items, bool Advanced = false);
+/// <summary>Zakładka pozycji ustawień złożonej z kilku stron.</summary>
+public sealed record AdminMenuTab(string Href, string Title, string Icon, string? Permission = null);
+
+/// <summary>Jak często trener wraca do ustawienia — od tego zależy miejsce na stronie „Ustawienia”.</summary>
+public enum SettingTier
+{
+    /// <summary>Zmienia się co tydzień (godziny pracy, oferta i ceny) — na samej górze.</summary>
+    Often,
+    /// <summary>Od czasu do czasu (promocje, nowe karnety).</summary>
+    Sometimes,
+    /// <summary>Ustawiasz raz i zapominasz — zwinięte.</summary>
+    Once,
+    /// <summary>Konto, zespół i dane — na samym dole.</summary>
+    Account
+}
+
+public sealed record AdminMenuGroup(string Title, string Icon, string Tone, IReadOnlyList<AdminMenuItem> Items, SettingTier Tier = SettingTier.Sometimes);
 
 /// <summary>Kto co widzi w ustawieniach (rola i uprawnienia nadane w „Uprawnieniach”).</summary>
 public sealed class AdminAccess
@@ -43,13 +60,23 @@ public sealed class AdminAccess
     public bool Can(string? permission) => permission is null || IsAdmin || Granted.Contains(permission);
 
     public bool Sees(AdminMenuItem item) =>
-        Can(item.Permission)
+        // Pozycja z zakładkami jest widoczna, gdy ta osoba może otworzyć choć jedną z nich.
+        (item.Tabs is { Count: > 0 } tabs ? tabs.Any(Sees) : SeesPage(item.Href, item.Permission))
         && (!item.OwnerOnly || IsOwner)
         && (!item.RootOnly || IsRoot)
-        // Strony dostępne tylko dla wybranych ról — bez tego kafelek prowadził do „Brak dostępu”.
-        && (IsAdmin || !AdminMenu.AdminOnly.Contains(item.Href))
-        && (IsOwner || !AdminMenu.AdminOrTrainer.Contains(item.Href))
         && (!item.HideWhenManaged || !PTScheduler.Infrastructure.Services.PlatformConnection.IsManaged);
+
+    public bool Sees(AdminMenuTab tab) => SeesPage(tab.Href, tab.Permission);
+
+    /// <summary>Adres pozycji: pierwsza zakładka, którą ta osoba może otworzyć.</summary>
+    public string Link(AdminMenuItem item) =>
+        "/" + (item.Tabs?.FirstOrDefault(Sees)?.Href ?? item.Href);
+
+    private bool SeesPage(string href, string? permission) =>
+        Can(permission)
+        // Strony dostępne tylko dla wybranych ról — bez tego kafelek prowadził do „Brak dostępu”.
+        && (IsAdmin || !AdminMenu.AdminOnly.Contains(href))
+        && (IsOwner || !AdminMenu.AdminOrTrainer.Contains(href));
 
     public static async Task<AdminAccess> LoadAsync(AuthenticationStateProvider authState, IPermissionService permissions)
     {
@@ -70,7 +97,7 @@ public sealed class AdminAccess
 }
 
 /// <summary>
-/// Jedna lista ustawień dla menu bocznego i strony „Zarządzanie” — nazwy i opisy językiem trenera,
+/// Jedna lista ustawień dla menu bocznego i strony „Ustawienia” — nazwy i opisy językiem trenera,
 /// pogrupowane według tego, czym trener się zajmuje (oferta, sprzedaż, klienci, marka…).
 /// </summary>
 public static class AdminMenu
@@ -94,61 +121,26 @@ public static class AdminMenu
         // Funkcja spoza planu ustawiona w panelu planów jako „ukryta” — bez zajawki.
         && (item.PlanFlag is null || !entitlements.HiddenWhenLocked(item.PlanFlag));
 
+    /// <summary>
+    /// Ustawienia według tego, jak często trener do nich wraca: na górze to, co zmienia się co tydzień,
+    /// na dole to, co ustawia się raz. Strona „Ustawienia” i wyszukiwarka idą w tej kolejności.
+    /// </summary>
     public static readonly IReadOnlyList<AdminMenuGroup> Groups =
     [
-        new("Oferta i grafik", "bi-calendar-week", "blue",
+        new("Najczęściej zmieniasz", "bi-lightning-charge", "blue",
         [
             new("trainer/availability", "bi-clock-fill", "Godziny pracy",
                 "Kiedy klienci mogą się zapisać",
                 "Ustaw dni i godziny, w których przyjmujesz klientów. Klienci widzą w aplikacji tylko wolne terminy z tych godzin — nie musisz niczego potwierdzać ręcznie.",
                 StatusKey: "availability"),
-            new("admin/session-types", "bi-lightning-charge-fill", "Rodzaje treningów",
-                "Nazwa, czas trwania i cena zajęć",
-                "Np. „Trening personalny 60 min — 150 zł” albo „Konsultacja online 30 min”. Klient wybiera rodzaj przy rezerwacji, a aplikacja sama dopasuje długość terminu.",
-                Permissions.ManageSessionTypes, StatusKey: "sessionTypes"),
-            new("admin/package-offers", "bi-box-seam-fill", "Pakiety treningów",
-                "Np. 10 treningów w lepszej cenie",
-                "Pakiety klient kupuje online (albo dopisujesz je ręcznie). Aplikacja sama odlicza wykorzystane treningi i przypomina, gdy pakiet się kończy.",
-                Permissions.ManagePackages, StatusKey: "packages")
-        ]),
-        new("Sprzedaż i płatności", "bi-wallet2", "green",
-        [
-            new("admin/payments", "bi-credit-card-fill", "Płatności online",
-                "BLIK, karta i przelew na Twoje konto",
-                "Podłączasz swoje konto PayU albo Przelewy24 — pieniądze za pakiety i karnety trafiają prosto do Ciebie. Platforma nie pobiera prowizji od Twoich płatności.",
-                Permissions.ManagePayments, "PaymentsEnabled", "Starter", StatusKey: "payments")
-        ]),
-        new("Klienci i wiadomości", "bi-bell", "violet",
-        [
-            new("trainer/asystent", "bi-stars", "Asystent i AI",
-                "Styl wiadomości, pomysły, poranny brief",
-                "Jak asystent pisze szkice wiadomości w Twoim imieniu, które pomysły może proponować (wolne okienka, przerwy klientów, rekordy…), poranny brief i co dzieje się z danymi. Asystent tylko podpowiada — decyzja zawsze należy do Ciebie.",
-                OwnerOnly: true),
-            new("admin/automations", "bi-magic", "Automatyzacje",
-                "Powitanie, powroty, urodziny",
-                "Wiadomości, które aplikacja wysyła sama: seria powitalna dla nowych klientów, zaproszenie do powrotu po przerwie albo po końcu pakietu (z kuponem) i życzenia urodzinowe. Widzisz, kto dostał wiadomość i kto wrócił.",
-                Permissions.ManageClients, "Automations", "Pro"),
-            new("admin/sms", "bi-chat-dots-fill", "Przypomnienia SMS",
-                "SMS dzień przed treningiem",
-                "Klient dostaje SMS-a dzień przed treningiem — mniej nieobecności. SMS-y idą z miesięcznego limitu planu i dodatków; jednorazowe doładowania czekają w odwodzie.",
-                Permissions.ManageSms, "SmsReminders", "Pro", HideUnless: "SmsAvailable")
-        ]),
-        new("Twoja marka", "bi-palette", "pink",
-        [
-            new("admin/branding", "bi-palette-fill", "Wygląd",
-                "Logo, kolory i nazwa aplikacji",
-                "Klienci widzą aplikację z Twoim logo i w Twoich kolorach — także ikonę na ekranie telefonu po instalacji.",
-                Permissions.ManageBranding, StatusKey: "branding"),
-            new("admin/site", "bi-globe", "Twoja strona",
-                "Oferta, opinie i „Umów trening”",
-                "Publiczna strona pod Twoim adresem: kim jesteś, oferta, opinie i przycisk do umówienia pierwszego treningu. Link wrzucasz na Instagram i do wizytówki Google.",
-                Permissions.ManageBranding),
-            new("admin/regulamin", "bi-file-earmark-check-fill", "Regulamin i prywatność",
-                "Twoje dane w dokumentach dla klientów",
-                "Regulamin, polityka prywatności i cookies, które klienci akceptują przy rejestracji. Wpisujesz tylko swoje dane (imię i nazwisko albo firmę, adres, NIP, jeśli masz) — resztę, np. zasady odwołań i płatności, dokumenty biorą z ustawień aplikacji.",
-                OwnerOnly: true)
-        ]),
-        new("Więcej: oferta i sprzedaż", "bi-bag", "blue",
+            new("admin/session-types", "bi-lightning-charge-fill", "Oferta i ceny",
+                "Rodzaje treningów i pakiety w jednym miejscu",
+                "Rodzaje treningów to nazwa, czas trwania i cena zajęć — np. „Trening personalny 60 min — 150 zł”; klient wybiera rodzaj przy rezerwacji, a aplikacja sama dopasuje długość terminu. Pakiety to kilka treningów w lepszej cenie: klient kupuje je online (albo dopisujesz je ręcznie), a aplikacja odlicza wykorzystane treningi i przypomina, gdy pakiet się kończy.",
+                StatusKey: "offer",
+                Tabs: [new("admin/session-types", "Rodzaje treningów", "bi-lightning-charge", Permissions.ManageSessionTypes),
+                       new("admin/package-offers", "Pakiety", "bi-box-seam", Permissions.ManagePackages)])
+        ], SettingTier.Often),
+        new("Sprzedaż", "bi-bag", "green",
         [
             new("admin/memberships", "bi-arrow-repeat", "Karnety miesięczne",
                 "Stała liczba treningów co miesiąc",
@@ -157,10 +149,6 @@ public static class AdminMenu
             new("trainer/intro-config", "bi-person-lines-fill", "Pierwsza wizyta",
                 "Trening próbny dla nowych osób ze strony",
                 "Ustal, jak nowa osoba może umówić pierwszy trening prosto z Twojej strony — rodzaj zajęć, cena i kilka pytań na start. Najprostsza droga od „ciekawe” do pierwszej wizyty."),
-            new("admin/modules", "bi-toggles", "Funkcje aplikacji",
-                "Włącz albo ukryj moduły",
-                "Ukryj to, z czego nie korzystasz (np. kursy albo plany treningowe) — klienci zobaczą prostszą aplikację. Możesz to zmienić w każdej chwili.",
-                Permissions.ManageBranding),
             new("admin/coupons", "bi-tag-fill", "Kupony rabatowe",
                 "Kody zniżkowe na pakiety",
                 "Np. kod WIOSNA20 na 20% zniżki. Ustawiasz limit użyć i datę ważności — dobre na promocje i dla nowych klientów.",
@@ -172,18 +160,60 @@ public static class AdminMenu
             new("admin/referrals", "bi-gift-fill", "Program poleceń",
                 "Nagroda za poleconego klienta",
                 "Każdy klient dostaje swój link. Gdy polecona osoba odbędzie pierwszy trening, aplikacja sama przyzna nagrodę (np. darmową sesję).",
-                Permissions.ManagePayments, "ReferralProgram", "Pro"),
-            new("admin/sklep", "bi-shop", "Sklep usług",
-                "Więcej SMS-ów i miejsca na wideo, pomoc",
-                "Dodatki do Twojego abonamentu: więcej SMS-ów, miejsca i transferu na wideo co miesiąc, pomoc przy konfiguracji. Płacisz tylko za to, czego potrzebujesz, i rezygnujesz jednym kliknięciem.",
-                OwnerOnly: true)
-        ], Advanced: true),
-        new("Więcej: klienci i wiadomości", "bi-envelope", "violet",
+                Permissions.ManagePayments, "ReferralProgram", "Pro")
+        ], SettingTier.Sometimes),
+        new("Kontakt z klientami", "bi-chat-heart", "violet",
         [
+            new("trainer/asystent", "bi-stars", "Asystent i AI",
+                "Styl wiadomości, pomysły, poranny brief",
+                "Jak asystent pisze szkice wiadomości w Twoim imieniu, które pomysły może proponować (wolne okienka, przerwy klientów, rekordy…), poranny brief i co dzieje się z danymi. Asystent tylko podpowiada — decyzja zawsze należy do Ciebie.",
+                OwnerOnly: true),
+            new("admin/reviews", "bi-star-half", "Opinie klientów",
+                "Zbieraj opinie na swoją stronę",
+                "Aplikacja poprosi klienta o opinię po kilku treningach i podsunie link do opinii w Google. Wybrane opinie pokażesz na swojej stronie.",
+                Permissions.ManageBranding)
+        ], SettingTier.Sometimes),
+        new("Płatności, marka i dokumenty", "bi-palette", "pink",
+        [
+            new("admin/payments", "bi-credit-card-fill", "Płatności online",
+                "BLIK, karta i przelew na Twoje konto",
+                "Podłączasz swoje konto PayU albo Przelewy24 — pieniądze za pakiety i karnety trafiają prosto do Ciebie. Platforma nie pobiera prowizji od Twoich płatności.",
+                Permissions.ManagePayments, "PaymentsEnabled", "Starter", StatusKey: "payments"),
+            new("admin/branding", "bi-palette-fill", "Wygląd",
+                "Logo, kolory i nazwa aplikacji",
+                "Klienci widzą aplikację z Twoim logo i w Twoich kolorach — także ikonę na ekranie telefonu po instalacji.",
+                Permissions.ManageBranding, StatusKey: "branding"),
+            new("admin/site", "bi-globe", "Twoja strona",
+                "Oferta, opinie i „Umów trening”",
+                "Publiczna strona pod Twoim adresem: kim jesteś, oferta, opinie i przycisk do umówienia pierwszego treningu. Link wrzucasz na Instagram i do wizytówki Google.",
+                Permissions.ManageBranding),
+            new("admin/regulamin", "bi-file-earmark-check-fill", "Regulamin i prywatność",
+                "Twoje dane w dokumentach dla klientów",
+                "Regulamin, polityka prywatności i cookies, które klienci akceptują przy rejestracji. Wpisujesz tylko swoje dane (imię i nazwisko albo firmę, adres, NIP, jeśli masz) — resztę, np. zasady odwołań i płatności, dokumenty biorą z ustawień aplikacji.",
+                OwnerOnly: true),
             new("admin/documents", "bi-file-earmark-check", "Dokumenty i zgody",
                 "Regulamin, wizerunek, oświadczenie zdrowotne",
                 "Klient akceptuje regulamin i zgody w aplikacji przy logowaniu — Ty widzisz, kto i kiedy to zrobił. Zmienisz treść? Możesz poprosić wszystkich o ponowną akceptację.",
                 Permissions.ManageClients, "Documents", "Pro"),
+            new("admin/surveys", "bi-clipboard2-pulse", "Ankiety",
+                "Wywiad zdrowotny i ocena treningu",
+                "Ankieta zdrowotna przed pierwszym treningiem (ze zgodą RODO) i krótka ocena po treningu. Odpowiedzi widzisz w profilu klienta.",
+                Permissions.ManageBranding, "Surveys", "Pro"),
+            new("admin/modules", "bi-toggles", "Funkcje aplikacji",
+                "Włącz albo ukryj moduły",
+                "Ukryj to, z czego nie korzystasz (np. kursy albo plany treningowe) — klienci zobaczą prostszą aplikację. Możesz to zmienić w każdej chwili.",
+                Permissions.ManageBranding)
+        ], SettingTier.Once),
+        new("Wiadomości i integracje", "bi-plug", "teal",
+        [
+            new("admin/automations", "bi-magic", "Automatyzacje",
+                "Powitanie, powroty, urodziny",
+                "Wiadomości, które aplikacja wysyła sama: seria powitalna dla nowych klientów, zaproszenie do powrotu po przerwie albo po końcu pakietu (z kuponem) i życzenia urodzinowe. Widzisz, kto dostał wiadomość i kto wrócił.",
+                Permissions.ManageClients, "Automations", "Pro"),
+            new("admin/sms", "bi-chat-dots-fill", "Przypomnienia SMS",
+                "SMS dzień przed treningiem",
+                "Klient dostaje SMS-a dzień przed treningiem — mniej nieobecności. SMS-y idą z miesięcznego limitu planu i dodatków; jednorazowe doładowania czekają w odwodzie.",
+                Permissions.ManageSms, "SmsReminders", "Pro", HideUnless: "SmsAvailable"),
             new("admin/email", "bi-envelope-fill", "E-maile",
                 "Nadawca i wysyłka wiadomości",
                 "Potwierdzenia rezerwacji, przypomnienia i faktury wychodzą e-mailem. Tu ustawiasz, od kogo przychodzą i sprawdzasz, czy wysyłka działa.",
@@ -196,17 +226,6 @@ public static class AdminMenu
                 "Powiadomienia na telefonie klienta",
                 "Klient, który zainstalował aplikację na telefonie, dostaje powiadomienia jak z każdej innej aplikacji — o treningu, wiadomości czy płatności.",
                 Permissions.ManageEmail, "PushNotifications", "Pro"),
-            new("admin/surveys", "bi-clipboard2-pulse", "Ankiety",
-                "Wywiad zdrowotny i ocena treningu",
-                "Ankieta zdrowotna przed pierwszym treningiem (ze zgodą RODO) i krótka ocena po treningu. Odpowiedzi widzisz w profilu klienta.",
-                Permissions.ManageBranding, "Surveys", "Pro"),
-            new("admin/reviews", "bi-star-half", "Opinie klientów",
-                "Zbieraj opinie na swoją stronę",
-                "Aplikacja poprosi klienta o opinię po kilku treningach i podsunie link do opinii w Google. Wybrane opinie pokażesz na swojej stronie.",
-                Permissions.ManageBranding)
-        ], Advanced: true),
-        new("Integracje i treści", "bi-plug", "teal",
-        [
             new("admin/google-calendar", "bi-calendar2-week-fill", "Kalendarz Google",
                 "Wizyty w Twoim kalendarzu",
                 "Treningi trafiają do Twojego Kalendarza Google, a prywatne wydarzenia z kalendarza blokują te godziny w grafiku — nikt nie zapisze się na Twój dentystę.",
@@ -223,9 +242,13 @@ public static class AdminMenu
                 "Miejsce na filmy do kursów",
                 "Twoje filmy (lekcje, instruktaże ćwiczeń) — ile miejsca i transferu zostało w Twoim planie. Więcej dokupisz w Sklepie usług.",
                 Permissions.ManageCourses, "CoursesEnabled", "Pro", OwnerOnly: true)
-        ], Advanced: true),
-        new("Zespół", "bi-people", "orange",
+        ], SettingTier.Once),
+        new("Konto i zespół", "bi-people", "slate",
         [
+            new("admin/sklep", "bi-shop", "Sklep usług",
+                "Więcej SMS-ów i miejsca na wideo, pomoc",
+                "Dodatki do Twojego abonamentu: więcej SMS-ów, miejsca i transferu na wideo co miesiąc, pomoc przy konfiguracji. Płacisz tylko za to, czego potrzebujesz, i rezygnujesz jednym kliknięciem.",
+                OwnerOnly: true),
             new("admin/users", "bi-people-fill", "Użytkownicy",
                 "Trenerzy, asystenci i konta klientów",
                 "Dodawaj trenerów i asystentów do swojego studia, resetuj hasła klientów, blokuj konta.",
@@ -233,14 +256,7 @@ public static class AdminMenu
             new("admin/permissions", "bi-shield-lock-fill", "Uprawnienia",
                 "Co może asystent, a co trener",
                 "Decydujesz, co widzą i mogą zmieniać asystenci i inni trenerzy — np. grafik tak, finanse nie.",
-                Permissions.ManageUsers, "RoleBasedAccess", "Business")
-        ], Advanced: true),
-        new("Dane i bezpieczeństwo", "bi-shield-check", "slate",
-        [
-            new("admin/backup", "bi-archive-fill", "Kopie zapasowe",
-                "Kopia danych na wszelki wypadek",
-                "Kopie Twoich danych robią się automatycznie. Tu możesz zrobić dodatkową kopię albo pobrać ją na dysk.",
-                Permissions.ManageBackup, RootOnly: true),
+                Permissions.ManageUsers, "RoleBasedAccess", "Business"),
             new("admin/export", "bi-download", "Eksport danych",
                 "Klienci, wizyty i płatności do Excela",
                 "Pobierz dane do arkusza — np. dla księgowej albo do własnych analiz.",
@@ -249,11 +265,15 @@ public static class AdminMenu
                 "Kto i co zmienił",
                 "Lista ważnych zdarzeń: logowania, zmiany ustawień, usunięte wizyty — przydaje się, gdy pracujesz z zespołem.",
                 Permissions.ViewAuditLogs, "AuditLog", "Business"),
+            new("admin/backup", "bi-archive-fill", "Kopie zapasowe",
+                "Kopia danych na wszelki wypadek",
+                "Kopie Twoich danych robią się automatycznie. Tu możesz zrobić dodatkową kopię albo pobrać ją na dysk.",
+                Permissions.ManageBackup, RootOnly: true),
             new("admin/settings", "bi-database-fill", "Baza danych",
                 "Połączenie z bazą (instalacja własna)",
                 "Ustawienia bazy danych dla instalacji na własnym serwerze.",
                 Permissions.ManageBackup, HideWhenManaged: true, RootOnly: true)
-        ], Advanced: true)
+        ], SettingTier.Account)
     ];
 
     /// <summary>Miejsca spoza listy ustawień, które też warto znaleźć wyszukiwarką.</summary>
@@ -272,7 +292,7 @@ public static class AdminMenu
         ["trainer/availability"] = "grafik dostępność urlop wolne sloty terminy kalendarz",
         ["admin/documents"] = "dokumenty regulamin zgoda wizerunek rodo oświadczenie zdrowotne akceptacja podpis",
         ["admin/automations"] = "automatyczne wiadomości powitanie urodziny życzenia powrót odzyskiwanie kupon marketing",
-        ["admin/session-types"] = "usługi cennik cena czas trwania",
+        ["admin/session-types"] = "usługi cennik cena czas trwania rodzaje treningów pakiety karnet wejścia oferta",
         ["admin/package-offers"] = "cennik oferta karnet wejścia",
         ["admin/memberships"] = "abonament subskrypcja miesięczny",
         ["admin/modules"] = "moduły włącz wyłącz ćwiczenia aktywność dieta",
@@ -310,10 +330,11 @@ public static class AdminMenu
     public static (AdminMenuGroup Group, AdminMenuItem Item)? Find(string path)
     {
         path = path.Trim('/');
+        static bool Under(string path, string href) =>
+            path.Equals(href, StringComparison.OrdinalIgnoreCase) || path.StartsWith(href + "/", StringComparison.OrdinalIgnoreCase);
         foreach (var g in Groups)
             foreach (var i in g.Items)
-                if (path.Equals(i.Href, StringComparison.OrdinalIgnoreCase)
-                    || path.StartsWith(i.Href + "/", StringComparison.OrdinalIgnoreCase))
+                if (Under(path, i.Href) || (i.Tabs?.Any(t => Under(path, t.Href)) ?? false))
                     return (g, i);
         return null;
     }

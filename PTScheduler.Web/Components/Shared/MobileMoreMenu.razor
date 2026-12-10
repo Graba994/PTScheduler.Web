@@ -7,6 +7,9 @@
 @inject PTScheduler.Web.Services.UpsellService Upsell
 @inject PTScheduler.Application.Interfaces.IAccountService AccountSvc
 @inject PTScheduler.Web.Services.BugReportService BugReports
+@inject PTScheduler.Web.Services.TrainerNav TrainerNavigation
+@inject PTScheduler.Application.Interfaces.IPermissionService Permissions
+@using PTScheduler.Web.Components.Layout
 @using Microsoft.AspNetCore.Components.Authorization
 @using PTScheduler.Domain.Constants
 @using System.Security.Claims
@@ -45,137 +48,57 @@
             </button>
         </div>
 
+        @* Personel: wyszukiwarka funkcji i ustawień + kafelki obszarów (to samo źródło co menu boczne i zakładki).
+           Dziś, Kalendarz i Klienci są na dolnym pasku, więc tu tylko ich podstrony. *@
         <AuthorizeView Roles="Admin,Trainer,Subordinate">
             <Authorized>
-                <div class="mobile-sheet-section">
-                    <div class="mobile-sheet-label">Nawigacja</div>
-                    <div class="mobile-sheet-grid">
-                        <a href="/app" class="mobile-sheet-tile" @onclick="CloseSheet">
-                            <i class="bi bi-house-fill"></i>
-                            <span>Pulpit</span>
-                        </a>
-                        <a href="/sessions" class="mobile-sheet-tile" @onclick="CloseSheet">
-                            <i class="bi bi-calendar-check"></i>
-                            <span>Lista wizyt</span>
-                        </a>
-                        <a href="/chat" class="mobile-sheet-tile position-relative" @onclick="CloseSheet">
-                            <i class="bi bi-chat-dots-fill"></i>
-                            <span>Wiadomości</span>
-                            <ChatUnreadBadge />
-                        </a>
-                        <a href="/uwaga" class="mobile-sheet-tile" @onclick="CloseSheet">
-                            <i class="bi bi-person-exclamation"></i>
-                            <span>Wymaga uwagi</span>
-                        </a>
-                        <AuthorizeView Roles="Admin,Trainer" Context="ownerTiles">
-                        <a href="/trainer/asystent" class="mobile-sheet-tile" @onclick="CloseSheet">
-                            <i class="bi bi-stars"></i>
-                            <span>Asystent i AI</span>
-                        </a>
-                        </AuthorizeView>
-                        @if (Entitlements.IsAllowed("AdvancedAnalytics"))
-                        {
-                            <a href="/stats" class="mobile-sheet-tile" @onclick="CloseSheet">
-                                <i class="bi bi-bar-chart-line-fill"></i>
-                                <span>Statystyki</span>
-                            </a>
-                        }
-                        @if (Entitlements.IsAllowed("FinancialReports"))
-                        {
-                            <a href="/finance" class="mobile-sheet-tile" @onclick="CloseSheet">
-                                <i class="bi bi-currency-dollar"></i>
-                                <span>Finanse</span>
-                            </a>
-                            <a href="/finance/hidden" class="mobile-sheet-tile" @onclick="CloseSheet">
-                                <i class="bi bi-eye-slash"></i>
-                                <span>Ukryte finanse</span>
-                            </a>
-                        }
-                    </div>
+                <div class="mobile-sheet-search">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input type="search" placeholder="Szukaj funkcji i ustawień" aria-label="Szukaj funkcji i ustawień" autocomplete="off"
+                           @bind="_query" @bind:event="oninput" />
                 </div>
-                <div class="mobile-sheet-section">
-                    <div class="mobile-sheet-label">Zarządzanie</div>
-                    <div class="mobile-sheet-grid">
-                        <a href="/trainer/availability" class="mobile-sheet-tile" @onclick="CloseSheet">
-                            <i class="bi bi-clock-fill"></i>
-                            <span>Godziny pracy</span>
-                        </a>
-                        @if (Entitlements.IsAllowed("RecurringSessions"))
-                        {
-                            <a href="/trainer/series" class="mobile-sheet-tile" @onclick="CloseSheet">
-                                <i class="bi bi-repeat"></i>
-                                <span>Serie wizyt</span>
-                            </a>
-                        }
-                        <AuthorizeView Roles="Admin,Trainer" Context="weekTplTile">
-                            <a href="/trainer/szablon-tygodnia" class="mobile-sheet-tile" @onclick="CloseSheet">
-                                <i class="bi bi-calendar-range"></i>
-                                <span>Szablon tygodnia</span>
-                            </a>
-                        </AuthorizeView>
-                        <a href="/trainer/pairs" class="mobile-sheet-tile" @onclick="CloseSheet">
-                            <i class="bi bi-people-fill"></i>
-                            <span>Treningi w parach</span>
-                        </a>
-                    </div>
-                </div>
-                @if (Entitlements.IsAllowed("TrainingPlansEnabled"))
+                @if (string.IsNullOrWhiteSpace(_query))
                 {
-                <div class="mobile-sheet-section">
-                    <div class="mobile-sheet-label">Trening</div>
-                    <div class="mobile-sheet-grid">
-                        <a href="/exercises" class="mobile-sheet-tile" @onclick="CloseSheet">
-                            <i class="bi pt-ico-dumbbell"></i>
-                            <span>Ćwiczenia</span>
-                        </a>
-                        <a href="/plans" class="mobile-sheet-tile" @onclick="CloseSheet">
-                            <i class="bi bi-list-check"></i>
-                            <span>Plany</span>
-                        </a>
-                        <a href="/trainer/activity" class="mobile-sheet-tile" @onclick="CloseSheet">
-                            <i class="bi bi-people"></i>
-                            <span>Aktywność</span>
-                        </a>
-                    </div>
-                </div>
+                    @foreach (var grp in _staffGroups)
+                    {
+                        <div class="mobile-sheet-section">
+                            <div class="mobile-sheet-label">@grp.Label</div>
+                            <div class="mobile-sheet-grid">
+                                @foreach (var t in grp.Tiles)
+                                {
+                                    <a href="@t.Href" class="mobile-sheet-tile position-relative @t.Css" @onclick="CloseSheet">
+                                        <i class="bi @t.Icon"></i>
+                                        <span>@t.Label</span>
+                                        @if (t.Href == "/chat") { <ChatUnreadBadge /> }
+                                        @if (t.Dot) { <span class="nav-dot"></span> }
+                                    </a>
+                                }
+                            </div>
+                        </div>
+                    }
                 }
-            </Authorized>
-        </AuthorizeView>
-
-        <AuthorizeView Roles="Admin">
-            <Authorized>
-                <div class="mobile-sheet-section">
-                    <div class="mobile-sheet-label">Administracja</div>
-                    <div class="mobile-sheet-grid">
-                        <a href="/admin" class="mobile-sheet-tile" @onclick="CloseSheet">
-                            <i class="bi bi-shield-fill-check"></i>
-                            <span>Zarządzanie</span>
-                        </a>
-                    </div>
-                </div>
-            </Authorized>
-        </AuthorizeView>
-
-        @* Sklep i plan — zawsze pod ręką dla właściciela studia. *@
-        <AuthorizeView Roles="Admin,Trainer">
-            <Authorized>
-                <div class="mobile-sheet-section">
-                    <div class="mobile-sheet-label">Plan i dodatki</div>
-                    <div class="mobile-sheet-grid">
-                        <a href="/admin/sklep" class="mobile-sheet-tile position-relative" @onclick="CloseSheet">
-                            <i class="bi bi-bag-heart-fill"></i>
-                            <span>Sklep</span>
-                            @if (_urgent) { <span class="nav-dot"></span> }
-                        </a>
-                        @if (PlanCatalog.HasUpgrade(Entitlements.Current))
+                else
+                {
+                    var found = Search(_query).ToList();
+                    <div class="mobile-sheet-section">
+                        <div class="mobile-sheet-label">Wyniki</div>
+                        @foreach (var r in found)
                         {
-                            <a href="/admin/upgrade" class="mobile-sheet-tile" @onclick="CloseSheet">
-                                <i class="bi bi-rocket-takeoff-fill"></i>
-                                <span>Ulepsz plan</span>
+                            <a href="@r.Href" class="mobile-sheet-link" @onclick="CloseSheet">
+                                <i class="bi @r.Icon"></i>
+                                <span class="d-flex flex-column" style="min-width:0">
+                                    <span>@r.Label</span>
+                                    <small class="text-muted text-truncate">@r.Group@(string.IsNullOrEmpty(r.Description) ? "" : " · " + r.Description)</small>
+                                </span>
+                                <i class="bi bi-chevron-right ms-auto" style="font-size:.7rem;opacity:.4"></i>
                             </a>
                         }
+                        @if (found.Count == 0)
+                        {
+                            <p class="text-muted small mb-0 py-2">Nic nie pasuje. Spróbuj innego słowa — np. „godziny”, „płatności”, „logo”.</p>
+                        }
                     </div>
-                </div>
+                }
             </Authorized>
         </AuthorizeView>
 
@@ -301,6 +224,8 @@
             try { _dark = await JS.InvokeAsync<bool>("PTTheme.isDark"); } catch { }
             try { _referralsEnabled = Entitlements.IsAllowed("ReferralProgram") && (await MarketingSettings.GetAsync()).ReferralEnabled; } catch { }
             try { _clientSections = await ClientNavigation.GetSectionsAsync(); } catch { }
+            if (user.IsInRole(Roles.Admin) || user.IsInRole(Roles.Trainer) || user.IsInRole(Roles.Subordinate))
+                try { await LoadStaffAsync(); } catch { }
             try
             {
                 var standalone = await JS.InvokeAsync<bool>("eval",
@@ -322,7 +247,81 @@
     }
 
     private void ToggleSheet() => _sheetOpen = !_sheetOpen;
-    private void CloseSheet() => _sheetOpen = false;
+    private void CloseSheet() { _sheetOpen = false; _query = ""; }
+
+    // ── Personel: kafelki obszarów i wyszukiwarka ──
+    private sealed record Tile(string Href, string Icon, string Label, string Group, string Description = "", string Css = "", bool Dot = false, string Words = "", bool Often = false);
+    private sealed record TileGroup(string Label, List<Tile> Tiles);
+
+    private string _query = "";
+    private List<TileGroup> _staffGroups = [];
+    private List<Tile> _searchable = [];
+
+    private async Task LoadStaffAsync()
+    {
+        var sections = await TrainerNavigation.GetSectionsAsync();
+        var access = await AdminAccess.LoadAsync(AuthState, Permissions);
+        var groups = new List<TileGroup>();
+        var all = new List<Tile>();
+
+        foreach (var sec in sections)
+        {
+            var tiles = sec.Tabs.Select(t => new Tile(t.Href, t.Icon, t.Label, sec.Label)).ToList();
+            all.AddRange(tiles);
+            var rest = tiles.Where(t => !TrainerNav.BottomBar.Contains(t.Href)).ToList();
+            if (sec.Key == "chat")
+            {
+                // Wiadomości to jeden kafelek — na początku pierwszej grupy zamiast osobnej sekcji.
+                if (groups.Count > 0) groups[0].Tiles.InsertRange(0, rest); else groups.Add(new(sec.Label, rest));
+                continue;
+            }
+            if (sec.Key == "business" && Entitlements.IsAllowed("FinancialReports"))
+                rest.Add(new("/finance/hidden", "bi-eye-slash", "Ukryte finanse", sec.Label));
+            if (rest.Count > 0) groups.Add(new(sec.Label, rest));
+        }
+
+        // Ustawienia: najczęściej zmieniane (bez tych, które już są wyżej) + wszystkie.
+        var settings = AdminMenu.Groups
+            .SelectMany(g => g.Items.Select(i => (Group: g, Item: i)))
+            .Where(x => access.Sees(x.Item) && AdminMenu.Offered(x.Item, Entitlements) && (x.Item.PlanFlag is null || Entitlements.IsAllowed(x.Item.PlanFlag)))
+            .Select(x => new Tile(access.Link(x.Item), x.Item.Icon, x.Item.Title, "Ustawienia · " + x.Group.Title, x.Item.Description,
+                Words: AdminMenu.SearchWords.GetValueOrDefault(x.Item.Href) ?? "", Often: x.Group.Tier == SettingTier.Often))
+            .ToList();
+        var shown = groups.SelectMany(g => g.Tiles).Select(t => t.Href).ToHashSet();
+        var settingsTiles = settings.Where(t => t.Often && !shown.Contains(t.Href)).ToList();
+        settingsTiles.Add(new Tile("/admin", "bi-sliders2", "Wszystkie ustawienia", "Ustawienia"));
+        groups.Add(new("Ustawienia", settingsTiles));
+        all.AddRange(settings);
+        all.AddRange(AdminMenu.Extra
+            .Where(i => access.Sees(i) && (i.Href != "admin/upgrade" || PlanCatalog.HasUpgrade(Entitlements.Current)))
+            .Select(i => new Tile("/" + i.Href, i.Icon, i.Title, "Skróty", i.Description)));
+
+        if (access.IsOwner)
+        {
+            var plan = new List<Tile>();
+            if (PlanCatalog.HasUpgrade(Entitlements.Current))
+                plan.Add(new("/admin/upgrade", "bi-stars", "Ulepsz plan", "Plan i dodatki", Css: "mobile-sheet-tile-upg"));
+            plan.Add(new("/admin/sklep", "bi-bag-heart-fill", "Sklep usług", "Plan i dodatki", Dot: _urgent));
+            groups.Add(new("Plan i dodatki", plan));
+        }
+
+        _staffGroups = groups;
+        _searchable = all.GroupBy(t => t.Href).Select(g => g.First()).ToList();
+    }
+
+    // Jak wyszukiwarka ustawień: bez polskich znaków, po rdzeniu słowa („platnosc” → „płatności”).
+    private IEnumerable<Tile> Search(string query)
+    {
+        var words = AdminMenu.Normalize(query).Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Select(w => w.Length >= 5 ? w[..Math.Max(4, w.Length - 2)] : w).ToArray();
+        if (words.Length == 0) return [];
+        return _searchable
+            .Select(t => (Tile: t, Text: AdminMenu.Normalize($"{t.Label} {t.Description} {t.Words}"), Title: AdminMenu.Normalize(t.Label)))
+            .Where(x => words.All(w => x.Text.Contains(w)))
+            .OrderByDescending(x => words.Count(w => x.Title.Contains(w)))
+            .Select(x => x.Tile)
+            .Take(10);
+    }
 
     // Najpierw zamykamy arkusz (żeby nie wszedł na zrzut ekranu), potem bug-report.js robi zrzut i otwiera okno.
     private async Task ReportBugAsync()

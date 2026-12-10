@@ -6,7 +6,7 @@
 @inject PTScheduler.Application.Interfaces.IPermissionService Permission
 @inject IJSRuntime JS
 
-@* „Pierwsze kroki” na ekranie Dziś — ta sama lista i ten sam licznik co w Zarządzaniu i na Pulpicie
+@* „Pierwsze kroki” na ekranie Dziś — ta sama lista i ten sam licznik co w Ustawieniach i na Pulpicie
    (SetupGuide). Kroki odhaczają się same; kartę można schować. *@
 @if (_steps is { } steps && !_hidden && steps.Any(s => !s.Done))
 {

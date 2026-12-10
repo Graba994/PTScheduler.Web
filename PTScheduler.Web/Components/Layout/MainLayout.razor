@@ -17,6 +17,9 @@
             <AuthorizeView Roles="Client">
                 <Authorized><ClientTabs /></Authorized>
             </AuthorizeView>
+            <AuthorizeView Roles="Admin,Trainer,Subordinate">
+                <Authorized><TrainerTabs /></Authorized>
+            </AuthorizeView>
             @if (ShowAdminBanner)
             {
                 <AuthorizeView Roles="Admin">

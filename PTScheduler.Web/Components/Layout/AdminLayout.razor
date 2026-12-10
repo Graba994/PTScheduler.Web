@@ -7,7 +7,7 @@
 @inject EntitlementService Entitlements
 
 @* Ustawienia w dwóch widokach (wybór zapamiętany w ciasteczku, przełącza administrator):
-   „Kafelki” — strona Zarządzanie z kafelkami, na podstronach tylko powrót i „Przejdź do…”;
+   „Kafelki” — strona Ustawienia z kafelkami, na podstronach tylko powrót i „Przejdź do…”;
    „Menu boczne” — klasyczna lista wszystkich ustawień po lewej, z wyszukiwarką. *@
 @if (_sidebar)
 {
@@ -24,7 +24,7 @@
                     @foreach (var item in items)
                     {
                         var done = _state?.StatusOf(item).IsConfigured == true;
-                        <a href="/@item.Href" class="setx-side-link @(_current?.Item == item ? "active" : "")" title="@item.Description">
+                        <a href="@_access.Link(item)" class="setx-side-link @(_current?.Item == item ? "active" : "")" title="@item.Description">
                             <i class="bi @item.Icon"></i><span>@item.Title</span>
                             @if (done) { <i class="bi bi-check-circle-fill setx-jump-ok" title="Skonfigurowane"></i> }
                         </a>
@@ -37,6 +37,7 @@
         </aside>
         <div class="setx-main">
             @if (!_isHub && _state is not null) { <SetupGuideBar State="_state" /> }
+            @Tabs
             @Body
         </div>
     </div>
@@ -78,7 +79,7 @@ else
                                 @foreach (var item in items)
                                 {
                                     var done = _state?.StatusOf(item).IsConfigured == true;
-                                    <a href="/@item.Href" class="@(_current?.Item == item ? "active" : "")">
+                                    <a href="@_access.Link(item)" class="@(_current?.Item == item ? "active" : "")">
                                         <i class="bi @item.Icon"></i><span>@item.Title</span>
                                         @if (done) { <i class="bi bi-check-circle-fill setx-jump-ok" title="Skonfigurowane"></i> }
                                     </a>
@@ -95,6 +96,7 @@ else
             @if (_state is not null) { <SetupGuideBar State="_state" /> }
         }
         <div class="setx-page">
+            @Tabs
             @Body
         </div>
     </div>
@@ -110,6 +112,24 @@ else
     private AdminAccess _access = new();
     private SetupState? _state;
     private (AdminMenuGroup Group, AdminMenuItem Item)? _current;
+
+    // Pozycja złożona z kilku stron (np. „Oferta i ceny”) — zakładki nad stroną, tylko te, które ta osoba może otworzyć.
+    private RenderFragment Tabs => __builder =>
+    {
+        if (_current?.Item.Tabs is not { } tabs) return;
+        var visible = tabs.Where(_access.Sees).ToList();
+        if (visible.Count < 2) return;
+        var path = Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].Trim('/');
+        <nav class="client-tabs setx-tabs" aria-label="@_current.Value.Item.Title" style="--tabs:@visible.Count">
+            @foreach (var t in visible)
+            {
+                var active = path.Equals(t.Href, StringComparison.OrdinalIgnoreCase) || path.StartsWith(t.Href + "/", StringComparison.OrdinalIgnoreCase);
+                <a href="/@t.Href" class="client-tab @(active ? "active" : "")" aria-current="@(active ? "page" : null)">
+                    <i class="bi @t.Icon"></i><span>@t.Title</span>
+                </a>
+            }
+        </nav>
+    };
 
     // W menu nie pokazujemy opcji spoza planu — tylko to, z czego da się skorzystać.
     private IEnumerable<AdminMenuItem> VisibleItems(AdminMenuGroup group) =>
