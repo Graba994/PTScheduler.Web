@@ -523,6 +523,8 @@ else
     private bool _sending;
 
     private string _tab = "look";
+    /// <summary>Zakładka z adresu (?tab=look|behavior|ai) — np. z wyszukiwarki ustawień.</summary>
+    [SupplyParameterFromQuery(Name = "tab")] public string? TabQuery { get; set; }
 
     // Podgląd animowanego Leo (gdy ikony są wbudowane).
     private static readonly string LeoAnimatedSvg = PuppyArt.AnimatedSvg();
@@ -644,6 +646,7 @@ else
     protected override async Task OnParametersSetAsync()
     {
         _agent = string.Equals(AgentSlug, "leo", StringComparison.OrdinalIgnoreCase) ? AssistantService.Leo : AssistantService.Hantly;
+        if (TabQuery is "look" or "behavior" or "ai") _tab = TabQuery;
         _tryResult = null;
         _message = null;
         var s = await Settings.GetAllAsync(K.AssistantEnabled, K.AssistantName, K.AssistantAnimation, K.AiEnabled, K.AiModel,
