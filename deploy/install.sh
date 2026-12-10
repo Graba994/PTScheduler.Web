@@ -58,7 +58,8 @@ if [ "$TAILSCALE" = 1 ]; then
     say "Tailscale"
     command -v tailscale >/dev/null || { curl -fsSL https://tailscale.com/install.sh | sh >/dev/null; ok "Zainstalowany"; }
     echo "  Otwórz link poniżej i zaloguj się tym samym kontem, którego używasz w domu:"
-    tailscale up
+    # --accept-routes: VPS widzi też sieć domową, gdy Tailscale działa w routerze (subnet router), a nie na komputerze.
+    tailscale up --accept-routes
     ok "Ten serwer w sieci Tailscale: $(tailscale ip -4 | head -1)"
     echo "  Dalej: w domu uruchom polecenie z Panelu (Studio reklam → Renderer filmów) i wpisz tam adres, który wypisze."
     exit 0
