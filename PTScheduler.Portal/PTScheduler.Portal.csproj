@@ -9,6 +9,9 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Legal\*.html" LogicalName="Legal.%(Filename)%(Extension)" />
+    <!-- Katalog poradników wideo (Studio reklam → Poradniki); robot w studio/server/tips.mjs czyta te same kroki. -->
+    <Content Remove="Services\Studio\Tips.json" />
+    <EmbeddedResource Include="Services\Studio\Tips.json" LogicalName="Studio.Tips.json" />
   </ItemGroup>
 
   <ItemGroup>

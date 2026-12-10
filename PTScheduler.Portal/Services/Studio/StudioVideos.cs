@@ -120,6 +120,7 @@ public class StudioVideos(
         await using var db = await dbFactory.CreateDbContextAsync();
         var v = await db.StudioVideos.FirstOrDefaultAsync(x => x.Id == id);
         if (v is null) return "Nie ma takiego filmu.";
+        if (v.TipKey is not null) return "Poradnik poprawiasz ręcznie — zmień tekst lektora albo napis w scenie i zapisz.";
         if (v.Status is StudioVideoStatus.Writing or StudioVideoStatus.Voicing or StudioVideoStatus.Rendering) return "Poczekaj, aż skończy się bieżący etap.";
         if (await ai.UnavailableReasonAsync() is { } reason) return reason;
         v.ReviewComment = comment.Trim();
@@ -161,6 +162,13 @@ public class StudioVideos(
     {
         var v = await GetAsync(id);
         if (v is null || v.Status != StudioVideoStatus.Failed) return "Ten film nie czeka na ponowienie.";
+        if (v.TipKey is not null && TipShots(v).Count < v.Scenes.Count(s => s.StoryJson.Contains("\"tip-step\"", StringComparison.Ordinal)))
+        {
+            // poradnik stanął na zrzutach z konta demo — robot jeszcze raz
+            await SetStatusAsync(id, StudioVideoStatus.Writing, [StudioVideoStatus.Failed]);
+            await jobs.EnqueueAsync(TipVideos.JobType, id);
+            return null;
+        }
         if (v.Scenes.Count == 0)
         {
             await SetStatusAsync(id, StudioVideoStatus.Writing, [StudioVideoStatus.Failed]);
@@ -197,7 +205,7 @@ public class StudioVideos(
         {
             JsonObject? story;
             try { story = JsonNode.Parse(e.StoryJson) as JsonObject; } catch (JsonException) { return $"Scena {i + 1}: ujęcie nie jest poprawnym JSON-em."; }
-            if (story is null || !AdRules.Templates.Contains(AdRules.Template(story))) return $"Scena {i + 1}: nieznane ujęcie — dozwolone: {string.Join(", ", AdRules.Templates)}.";
+            if (story is null || !AdRules.EditableTemplates.Contains(AdRules.Template(story))) return $"Scena {i + 1}: nieznane ujęcie — dozwolone: {string.Join(", ", AdRules.EditableTemplates)}.";
             if (string.IsNullOrWhiteSpace(e.Text)) return $"Scena {i + 1}: pusty tekst lektora.";
         }
         await using var db = await dbFactory.CreateDbContextAsync();
@@ -236,6 +244,19 @@ public class StudioVideos(
 
     // ── Pliki ────────────────────────────────────────────────────────
 
+    /// <summary>Zrzuty kroków poradnika w katalogu filmu (tip-N.png → wymiary).</summary>
+    public Dictionary<string, (int W, int H)> TipShots(StudioVideo v)
+    {
+        var dir = Dir(v);
+        if (!Directory.Exists(dir)) return [];
+        return Directory.EnumerateFiles(dir, "tip-*.png").Select(f => (Name: Path.GetFileName(f), Size: TipVideos.PngSize(f)))
+            .Where(x => RendererClient.IsTipShot(x.Name) && x.Size is not null).ToDictionary(x => x.Name, x => x.Size!.Value);
+    }
+
+    /// <summary>Plik kroku poradnika do podglądu w panelu; null = brak albo zła nazwa.</summary>
+    public string? TipShotPath(StudioVideo v, string file) =>
+        RendererClient.IsTipShot(file) && File.Exists(Path.Combine(Dir(v), file)) ? Path.Combine(Dir(v), file) : null;
+
     public static List<string> List(string json) => JsonSerializer.Deserialize<List<string>>(string.IsNullOrWhiteSpace(json) ? "[]" : json) ?? [];
 
     public async Task<string> DescriptionTxtAsync(StudioVideo v, string website) =>
@@ -251,7 +272,7 @@ public class StudioVideos(
         var allowed = StudioScreens.Usable(state, v.Garmin).Select(s => s.File).ToHashSet();
         foreach (var key in sizes.Keys.Where(k => !allowed.Contains(k)).ToList()) sizes.Remove(key);
         var sound = StudioMedia.SoundSection(await media.SoundOptionsAsync(), media.AvailableSounds(), v.Id);
-        var json = AdRules.EpisodeJson(v, v.Scenes.OrderBy(s => s.Order).ToList(), website, StudioScreens.Dir, sizes, sound);
+        var json = AdRules.EpisodeJson(v, v.Scenes.OrderBy(s => s.Order).ToList(), website, StudioScreens.Dir, sizes, sound, TipShots(v));
         Directory.CreateDirectory(Dir(v));
         await File.WriteAllTextAsync(Path.Combine(Dir(v), "episode.json"), json, ct);
         return json;

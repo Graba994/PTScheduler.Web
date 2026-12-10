@@ -9,6 +9,7 @@
 @inject AiService AiSvc
 @inject NavigationManager Nav
 @inject PTScheduler.Portal.Services.Social.FilmPublisher Films
+@inject TipVideos Tips
 @implements IDisposable
 @rendermode InteractiveServer
 
@@ -29,7 +30,7 @@ else
         <div class="min-w-0">
             <h4 class="fw-bold mb-1 text-break">@(string.IsNullOrWhiteSpace(_v.Title) ? "Nowa reklama" : _v.Title)</h4>
             <div class="small text-muted">
-                Film 9:16@(_v.Manual ? " · ręcznie" : "")@(_v.Garmin ? " · z Garminem" : "") · @InstagramRules.ToWarsaw(_v.CreatedAt).ToString("dd.MM.yyyy HH:mm")
+                @(Tip is not null ? $"Poradnik 30 s · {TipCatalog.RoleLabel(Tip)}" : "Film 9:16")@(_v.Manual && Tip is null ? " · ręcznie" : "")@(_v.Garmin ? " · z Garminem" : "") · @InstagramRules.ToWarsaw(_v.CreatedAt).ToString("dd.MM.yyyy HH:mm")
                 @if (_v.VideoSeconds is { } sec) { <span> · @sec.ToString("0") s</span> }
             </div>
         </div>
@@ -92,9 +93,16 @@ else
                 {
                     <PanelCard Title="Akceptacja wideo" Icon="bi-check2-circle" IconClass="pp-tone-info">
                         <button class="btn btn-success btn-sm w-100 mb-2" @onclick="ApproveVideoAsync" disabled="@_busy"><i class="bi bi-check-lg me-1"></i>Akceptuję wideo</button>
-                        <textarea class="form-control form-control-sm mb-2" rows="2" placeholder="Co poprawić? np. „scena 3 za długa”, „mocniejszy hak” — AI zmieni tylko to"
-                                  @bind="_comment" @bind:event="oninput" aria-label="Uwaga do poprawki"></textarea>
-                        <button class="btn btn-outline-primary btn-sm w-100" @onclick="RewriteAsync" disabled="@(_busy || string.IsNullOrWhiteSpace(_comment) || _aiOff is not null)"><i class="bi bi-magic me-1"></i>Popraw scenariusz z AI</button>
+                        @if (Tip is null)
+                        {
+                            <textarea class="form-control form-control-sm mb-2" rows="2" placeholder="Co poprawić? np. „scena 3 za długa”, „mocniejszy hak” — AI zmieni tylko to"
+                                      @bind="_comment" @bind:event="oninput" aria-label="Uwaga do poprawki"></textarea>
+                            <button class="btn btn-outline-primary btn-sm w-100" @onclick="RewriteAsync" disabled="@(_busy || string.IsNullOrWhiteSpace(_comment) || _aiOff is not null)"><i class="bi bi-magic me-1"></i>Popraw scenariusz z AI</button>
+                        }
+                        else
+                        {
+                            <button class="btn btn-outline-primary btn-sm w-100" @onclick="RecaptureAsync" disabled="@_busy"><i class="bi bi-camera me-1"></i>Nowe zrzuty kroków</button>
+                        }
                         <div class="small text-muted mt-2">Animację (ujęcia) możesz też poprawić sam niżej i wyrenderować ponownie — bez nowego głosu.</div>
                     </PanelCard>
                 }
@@ -134,14 +142,23 @@ else
             @if (_v.Status == StudioVideoStatus.ScriptReview)
             {
                 <div class="fm-approve">
-                    <div class="small mb-2">Przeczytaj, popraw ręcznie albo poproś AI o zmianę. Po akceptacji Hantelek nagra głos i powstanie film (ok. 6–8 min).</div>
+                    <div class="small mb-2">@(Tip is not null
+                        ? "Sprawdź zrzuty kroków i tekst lektora — możesz go poprawić ręcznie. Po akceptacji Hantelek nagra głos i powstanie film (ok. 5 min)."
+                        : "Przeczytaj, popraw ręcznie albo poproś AI o zmianę. Po akceptacji Hantelek nagra głos i powstanie film (ok. 6–8 min).")</div>
                     <div class="d-flex flex-wrap gap-2 mb-2">
                         <button class="btn btn-success btn-sm" @onclick="ApproveScriptAsync" disabled="@_busy"><i class="bi bi-check-lg me-1"></i>Akceptuję tekst — nagraj i wyrenderuj</button>
                     </div>
-                    <div class="input-group input-group-sm">
-                        <input class="form-control" placeholder="Co zmienić? np. „hak o płatnościach”, „więcej humoru w scenie 2”" @bind="_comment" @bind:event="oninput" aria-label="Uwaga do poprawki" />
-                        <button class="btn btn-outline-primary" @onclick="RewriteAsync" disabled="@(_busy || string.IsNullOrWhiteSpace(_comment) || _aiOff is not null)"><i class="bi bi-magic me-1"></i>Przepisz z AI</button>
-                    </div>
+                    @if (Tip is null)
+                    {
+                        <div class="input-group input-group-sm">
+                            <input class="form-control" placeholder="Co zmienić? np. „hak o płatnościach”, „więcej humoru w scenie 2”" @bind="_comment" @bind:event="oninput" aria-label="Uwaga do poprawki" />
+                            <button class="btn btn-outline-primary" @onclick="RewriteAsync" disabled="@(_busy || string.IsNullOrWhiteSpace(_comment) || _aiOff is not null)"><i class="bi bi-magic me-1"></i>Przepisz z AI</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <button class="btn btn-outline-secondary btn-sm" @onclick="RecaptureAsync" disabled="@_busy"><i class="bi bi-camera me-1"></i>Nowe zrzuty kroków</button>
+                    }
                     @if (_voiceOff is not null) { <div class="small text-warning mt-2"><i class="bi bi-mic-mute me-1"></i>@_voiceOff</div> }
                 </div>
             }
@@ -179,12 +196,25 @@ else
                         <span class="pp-chip pp-tone-muted text-nowrap">@scene.Template</span>
                         @if (scene.NeedsVoice && _hasVideo) { <span class="pp-chip pp-tone-warn text-nowrap" title="Tekst zmienił się od nagrania">nowy głos</span> }
                     </div>
+                    @if (scene.Template == "tip-step" && scene.Shot is { } shot)
+                    {
+                        <div class="fm-tip">
+                            <div class="fm-tip-shot">
+                                <img src="/api/panel/studio/film/@_v.Id/tip/@shot?v=@(_v.UpdatedAt.Ticks)" alt="Krok @scene.Order na koncie demo" loading="lazy" />
+                                @if (scene.Box is { } b)
+                                {
+                                    <span class="fm-tip-box" style="@($"left:{b.X * 100:0.##}%;top:{b.Y * 100:0.##}%;width:{b.W * 100:0.##}%;height:{b.H * 100:0.##}%".Replace(',', '.'))"></span>
+                                }
+                            </div>
+                            <div class="small text-muted">@(scene.Box is null ? "Krok bez stuknięcia — kamera tylko pokazuje ekran." : "Ramka = miejsce stuknięcia w filmie.")</div>
+                        </div>
+                    }
                     <textarea class="form-control form-control-sm mt-2" rows="2" @bind="scene.Text" @bind:event="oninput" disabled="@(!Editable)" aria-label="Tekst lektora"></textarea>
                     <div class="small text-muted mt-1">Lektor · @WordCount(scene.Text) słów@(scene.SpeechText.Length > 0 && scene.SpeechText != scene.Text ? $" · czyta: „{scene.SpeechText}”" : "")</div>
                     <details class="mt-2">
                         <summary class="small">Ujęcie (animacja) — @Summary(scene)</summary>
                         <textarea class="form-control form-control-sm font-monospace mt-1 fm-story" rows="7" @bind="scene.StoryJson" disabled="@(!Editable)" aria-label="Ujęcie w JSON" spellcheck="false"></textarea>
-                        <div class="small text-muted mt-1">Szablony: @string.Join(", ", AdRules.Templates). *gwiazdki* = słowa wyróżnione kolorem.</div>
+                        <div class="small text-muted mt-1">Szablony: @string.Join(", ", Tip is null ? AdRules.Templates : AdRules.TipTemplates). *gwiazdki* = słowa wyróżnione kolorem.</div>
                     </details>
                 </div>
             }
@@ -231,6 +261,10 @@ else
         public string StoryJson { get; set; } = "{}";
         public bool NeedsVoice { get; init; }
         public string Template => Story()?["template"]?.ToString() ?? "?";
+        public string? Shot => Story()?["shot"] is JsonValue v && v.TryGetValue<string>(out var f) && RendererClient.IsTipShot(f) ? f : null;
+        public RendererClient.TipBox? Box => Story()?["box"] is JsonObject b
+            && new[] { "x", "y", "w", "h" }.Select(k => b[k] is JsonValue n && n.TryGetValue<double>(out var d) ? d : double.NaN).ToArray() is var a
+            && a.All(double.IsFinite) ? new RendererClient.TipBox(a[0], a[1], a[2], a[3]) : null;
         public JsonObject? Story() { try { return JsonNode.Parse(StoryJson) as JsonObject; } catch (JsonException) { return null; } }
     }
 
@@ -263,7 +297,7 @@ else
         if (_v is null) return;
         _hasVideo = Videos.HasVideo(_v);
         _voiceOff = _v.Status == StudioVideoStatus.ScriptReview ? await ScopedVoiceOffAsync() : null;
-        _job = Working ? await Jobs.LastAsync(_v.Status switch { StudioVideoStatus.Writing => "write", StudioVideoStatus.Voicing => "voice", _ => _v.QaJson is null && _v.RenderedAt is not null ? "qa" : "render" }, _v.Id) : null;
+        _job = Working ? await Jobs.LastAsync(_v.Status switch { StudioVideoStatus.Writing => _v.TipKey is null ? "write" : TipVideos.JobType, StudioVideoStatus.Voicing => "voice", _ => _v.QaJson is null && _v.RenderedAt is not null ? "qa" : "render" }, _v.Id) : null;
         _qa = ParseQa(_v.QaJson);
         if (!full) return;
         await LoadSocialAsync();
@@ -288,6 +322,7 @@ else
         StateHasChanged();
     }
 
+    private TipCatalog.Tip? Tip => TipCatalog.Find(_v?.TipKey);
     private bool Working => _v?.Status is StudioVideoStatus.Writing or StudioVideoStatus.Voicing or StudioVideoStatus.Rendering;
     private bool Editable => _v?.Status is StudioVideoStatus.ScriptReview or StudioVideoStatus.VideoReview or StudioVideoStatus.ReadyToPublish or StudioVideoStatus.Failed;
     private int Words => AdRules.Length(_scenes.Select(s => s.Text)).Words;
@@ -296,7 +331,7 @@ else
 
     private string StatusLabel => _v?.Status switch
     {
-        StudioVideoStatus.Writing => "AI pisze",
+        StudioVideoStatus.Writing => _v.TipKey is null ? "AI pisze" : "Robot zbiera kroki",
         StudioVideoStatus.ScriptReview => "Czeka na akceptację tekstu",
         StudioVideoStatus.Voicing => "Nagrywam głos",
         StudioVideoStatus.Rendering => _v.RenderedAt is not null && _v.QaJson is null && _job?.Type == "qa" ? "Kontrola klatek" : "Renderuję",
@@ -318,7 +353,9 @@ else
 
     private string WorkingText => _v?.Status switch
     {
-        StudioVideoStatus.Writing => "AI pisze scenariusz, sprawdza fakty i redaguje polszczyznę — zwykle 2–4 minuty.",
+        StudioVideoStatus.Writing => _v.TipKey is null
+            ? "AI pisze scenariusz, sprawdza fakty i redaguje polszczyznę — zwykle 2–4 minuty."
+            : "Robot przechodzi kroki poradnika na koncie demo i robi zrzuty telefonem — około minuty.",
         StudioVideoStatus.Voicing => "Hantelek nagrywa głos — kilkadziesiąt sekund.",
         _ => _job?.Type == "qa" ? "AI ogląda klatki filmu i szuka usterek — ok. minuty." : "Renderer składa film — około 5–8 minut (jeden film naraz).",
     };
@@ -357,6 +394,9 @@ else
             "ad-compare" => "przed / po",
             "ad-benefits" => "lista korzyści",
             "ad-cta" => $"finał „{Get("button")}”",
+            "tip-intro" => $"otwarcie poradnika „{Get("title")}”",
+            "tip-step" => $"krok {Get("shot")}: „{Get("caption")}”",
+            "tip-done" => "finał poradnika",
             _ => s.Template,
         };
     }
@@ -474,6 +514,14 @@ else
     {
         Flash(await Videos.MarkPublishedAsync(Id), "Zaznaczono jako opublikowany.");
         await LoadAsync(full: true);
+    }
+
+    private async Task RecaptureAsync()
+    {
+        _busy = true;
+        Flash(await Tips.RecaptureAsync(Id), "Robot zbiera kroki jeszcze raz — teksty zostają.");
+        await LoadAsync(full: true);
+        _busy = false;
     }
 
     private async Task RetryAsync()

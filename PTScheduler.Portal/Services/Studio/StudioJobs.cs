@@ -141,6 +141,7 @@ public class StudioJobs(
         "qa" => "Kontrola klatek",
         "screens" => "Zrzuty aplikacji",
         "sounds" => "Biblioteka dźwięków",
+        "tipshots" => "Kroki poradnika",
         _ => type,
     };
 

@@ -898,6 +898,10 @@ app.MapGet("/api/panel/studio/film/{id:int}/video.mp4", async (int id, bool? dow
     await videos.GetAsync(id) is { } v && videos.HasVideo(v)
         ? await videos.VideoResultAsync(v, ctx, download == true ? $"{v.Slug}.mp4" : null)
         : Results.NotFound()).RequireAuthorization(p => p.RequireRole("Admin"));
+// Studio reklam: zrzut kroku poradnika (konto demo) do podglądu przy scenie.
+app.MapGet("/api/panel/studio/film/{id:int}/tip/{file}", async (int id, string file, PTScheduler.Portal.Services.Studio.StudioVideos videos) =>
+    await videos.GetAsync(id) is { } v && videos.TipShotPath(v, file) is { } path ? Results.File(path, "image/png") : Results.NotFound())
+    .RequireAuthorization(p => p.RequireRole("Admin"));
 app.MapGet("/api/panel/studio/film/{id:int}/opis.txt", async (int id, PTScheduler.Portal.Services.Studio.StudioVideos videos, PTScheduler.Portal.Services.Studio.AdWriter writer) =>
     await videos.GetAsync(id) is { } v
         ? Results.File(System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(await videos.DescriptionTxtAsync(v, await writer.WebsiteAsync()))).ToArray(),

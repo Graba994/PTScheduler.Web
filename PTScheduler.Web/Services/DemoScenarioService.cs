@@ -467,6 +467,8 @@ public class DemoScenarioService(
             {
                 Logins.Add($"Klient: {sample.User.Email} / {ClientPassword}");
                 state.SampleClientUserId = sample.User.Id;
+                // Konto „Zobacz jako klient” (i poradniki wideo) musi pokazywać samodzielną rezerwację.
+                if (!sample.Client.AllowSelfBooking) { sample.Client.AllowSelfBooking = true; await db.SaveChangesAsync(); }
             }
         }
 

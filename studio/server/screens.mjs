@@ -5,20 +5,20 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-const CHROME = process.env.CHROME_PATH
+export const CHROME = process.env.CHROME_PATH
   ?? "/app/node_modules/.remotion/chrome-headless-shell/linux64/chrome-headless-shell-linux64/chrome-headless-shell";
-const HIDE_CSS = `.demo-bar,.admin-role-banner,.pwa-banner,#blazor-error-ui,#components-reconnect-modal,.toast-container,[class*="cookie"]{display:none!important}
+export const HIDE_CSS = `.demo-bar,.admin-role-banner,.switched-bar,.pwa-banner,#blazor-error-ui,#components-reconnect-modal,.toast-container,[class*="cookie"]{display:none!important}
 *{caret-color:transparent!important;scroll-behavior:auto!important}`;
-const UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+export const UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
 
 const nameOf = (p) => (p.replace(/^\/+|\/+$/g, "").replace(/\{[^}]+\}/g, "id").replace(/[^A-Za-z0-9]+/g, "-").toLowerCase() || "start");
 const patternRe = (p) =>
   new RegExp("^" + p.split(/(\{[^}]+\})/).map((part) =>
     part.startsWith("{") ? (part.includes(":int") ? "\\d+" : "[^/?#]+") : part.replace(/[.*+?^$()|[\]\\]/g, "\\$&")).join("") + "$");
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const fail = (msg) => Object.assign(new Error(msg), { status: 422 });
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+export const fail = (msg) => Object.assign(new Error(msg), { status: 422 });
 
-async function preparePage(browser, width, height) {
+export async function preparePage(browser, width, height) {
   const ctx = await browser.createBrowserContext();
   const page = await ctx.newPage();
   await page.setUserAgent(UA);
@@ -31,14 +31,14 @@ async function preparePage(browser, width, height) {
   return { ctx, page };
 }
 
-async function settle(page) {
+export async function settle(page) {
   await page.waitForNetworkIdle({ idleTime: 600, timeout: 15000 }).catch(() => {});
   await page.addStyleTag({ content: HIDE_CSS }).catch(() => {});
   await sleep(1400); // Blazor: dorysowanie po połączeniu obwodu
 }
 
 /** Wejście do aplikacji dla roli; zwraca origin, pod którym robot dalej chodzi po trasach. */
-async function enter(page, { mode, startUrl, entries }, role, log) {
+export async function enter(page, { mode, startUrl, entries }, role, log) {
   if (mode === "public") return new URL(startUrl).origin; // strony publiczne (np. cennik), bez logowania
   const url = entries?.[role];
   if (!url) throw fail(`Brak linku wejścia dla widoku ${role === "client" ? "klienta" : "trenera"}.`);

@@ -40,6 +40,11 @@ public class StudioVideo
     public bool Garmin { get; set; }
     /// <summary>Powstał ręcznie (bez AI).</summary>
     public bool Manual { get; set; }
+    /// <summary>
+    /// Poradnik „jak to zrobić w aplikacji” (klucz z Services/Studio/Tips.json). Sceny powstają z katalogu, a kroki
+    /// to prawdziwe zrzuty z konta demo (zadanie „tipshots”) — bez AI w scenariuszu.
+    /// </summary>
+    public string? TipKey { get; set; }
 
     public string Title { get; set; } = "";
     public string Description { get; set; } = "";
