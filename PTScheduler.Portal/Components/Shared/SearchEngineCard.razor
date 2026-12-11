@@ -29,6 +29,7 @@
                 <li>W Search Console: <b>Mapy witryny</b> → wpisz <code>sitemap.xml</code> → Prześlij.</li>
                 <li><b>Sprawdzenie adresu URL</b> → wklej <code>@BaseUrl/</code> → „Poproś o zindeksowanie” (to samo dla cennika i stron „aplikacja dla trenera…”).</li>
                 <li>Opcjonalnie Bing (także wyszukiwanie w ChatGPT i Copilot): <a href="https://www.bing.com/webmasters" target="_blank" rel="noopener">Bing Webmaster Tools</a> → „Importuj z Google Search Console” albo kod niżej.</li>
+                <li>Po aktualizacji strony kliknij niżej <b>„Zgłoś strony do Bing (IndexNow)”</b> — Bing i inne wyszukiwarki dostaną listę stron od razu.</li>
             </ol>
         </details>
 
@@ -59,6 +60,9 @@
 
         <div class="d-flex flex-wrap gap-2 align-items-center mt-3">
             <button class="btn btn-primary btn-sm" disabled="@_busy" @onclick="SaveAsync"><i class="bi bi-floppy me-1"></i>Zapisz</button>
+            <button class="btn btn-outline-secondary btn-sm" disabled="@_busy" @onclick="IndexNowAsync" title="Bing, DuckDuckGo, Yandex i inne dowiedzą się o stronach od razu">
+                <i class="bi bi-send me-1"></i>Zgłoś strony do Bing (IndexNow)
+            </button>
             <a class="btn btn-outline-secondary btn-sm" href="@($"https://search.google.com/test/rich-results?url={Uri.EscapeDataString(BaseUrl + "/")}")" target="_blank" rel="noopener">
                 <i class="bi bi-clipboard-check me-1"></i>Test wyników z elementami rozszerzonymi
             </a>
@@ -85,6 +89,13 @@
         _profiles = string.Join('\n', head.Profiles);
         _savedGoogle = head.Google is not null;
         _loaded = true;
+    }
+
+    private async Task IndexNowAsync()
+    {
+        _busy = true;
+        try { (_ok, _message) = await Seo.SubmitIndexNowAsync(Nav.BaseUri); }
+        finally { _busy = false; }
     }
 
     private async Task SaveAsync()

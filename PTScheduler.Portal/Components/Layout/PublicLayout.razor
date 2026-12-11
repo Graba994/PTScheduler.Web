@@ -69,7 +69,10 @@
     @* Poradniki i porównania dla trenerów (strony pod wyszukiwarkę) — linki z każdej strony pomagają Google je znaleźć. *@
     <nav class="pts-container pts-footer-guides" aria-label="Dla trenerów">
         <span>Dla trenerów</span>
-        <a href="/kalkulator-stawki-trenera"><i class="bi bi-calculator me-1" aria-hidden="true"></i>Kalkulator stawki trenera</a>
+        @foreach (var tool in PTScheduler.Portal.Services.Seo.SeoService.Tools)
+        {
+            <a href="@tool.Path"><i class="bi @tool.Icon me-1" aria-hidden="true"></i>@tool.Label</a>
+        }
         @foreach (var (path, guide) in PTScheduler.Portal.Services.Seo.SeoPages.All)
         {
             <a href="@path">@guide.Eyebrow</a>

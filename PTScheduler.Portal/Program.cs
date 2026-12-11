@@ -433,11 +433,14 @@ string PublicBase(HttpContext ctx) =>
 app.MapGet("/sitemap.xml", (HttpContext ctx) =>
 {
     var root = PublicBase(ctx);
-    var pages = new[] { "/", "/register", "/pricing" }.Concat(PTScheduler.Portal.Services.Seo.SeoPages.All.Keys)
-        .Concat(["/kalkulator-stawki-trenera", "/linki", "/regulamin", "/polityka-prywatnosci", "/umowa-powierzenia"]);
+    var pages = PTScheduler.Portal.Services.Seo.SeoService.PublicPaths;
     var urls = string.Concat(pages.Select(p => $"<url><loc>{System.Security.SecurityElement.Escape(root + p)}</loc></url>"));
     return Results.Content($"<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">{urls}</urlset>", "application/xml; charset=utf-8");
 });
+
+// IndexNow (Bing, Yandex, Seznam…): klucz potwierdzający, że zgłoszenia stron są nasze.
+app.MapGet("/indexnow-key.txt", async (PTScheduler.Portal.Services.Seo.SeoService seo) =>
+    await seo.IndexNowKeyAsync(create: false) is { } key ? Results.Text(key, "text/plain; charset=utf-8") : Results.NotFound());
 
 app.MapGet("/robots.txt", (HttpContext ctx) => Results.Text(
     $"User-agent: *\nDisallow: /panel\nDisallow: /api/\nDisallow: /subskrypcja/\nDisallow: /rachunek/\nDisallow: /login\nDisallow: /go/\nAllow: /\n\nSitemap: {PublicBase(ctx)}/sitemap.xml\n",

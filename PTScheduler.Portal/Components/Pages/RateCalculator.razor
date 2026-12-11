@@ -103,14 +103,5 @@
         ("Czy kalkulator zapisuje moje dane?", "Nie. Liczy wszystko w przeglądarce. Dane trafiają do adresu strony tylko wtedy, gdy klikniesz „Kopiuj link z wynikiem”.")
     ];
 
-    private static string FaqJsonLd => "<script type=\"application/ld+json\">" + System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object>
-    {
-        ["@context"] = "https://schema.org",
-        ["@type"] = "FAQPage",
-        ["mainEntity"] = Faq.Select(f => new Dictionary<string, object>
-        {
-            ["@type"] = "Question", ["name"] = f.Q,
-            ["acceptedAnswer"] = new Dictionary<string, object> { ["@type"] = "Answer", ["text"] = f.A }
-        }).ToArray()
-    }) + "</script>";
+    private static string FaqJsonLd => SeoFaq.JsonLd(Faq);
 }
