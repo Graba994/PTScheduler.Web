@@ -7,11 +7,10 @@
    Przyciski na stronę Hantly idą przez linki śledzące — w Panelu widać, który przynosi rejestracje. *@
 
 <PageTitle>@_page.Settings.Title — linki</PageTitle>
-<HeadContent>
-    <meta name="description" content="@_page.Settings.Text" />
+<SeoMeta Title="@($"{_page.Settings.Title} — linki")" Path="/linki" Description="@_page.Settings.Text">
     <meta name="theme-color" content="#110E1B" />
     <style>html, body { background: #110E1B; }</style>
-</HeadContent>
+</SeoMeta>
 
 <main class="bio">
     <div class="bio-glow" aria-hidden="true"></div>
@@ -47,7 +46,18 @@
                 <div class="bio-grid">
                     @foreach (var p in _page.Posts)
                     {
-                        <a href="@p.Href" target="_blank" rel="noopener" title="@p.Title"><img src="@p.Image" alt="@p.Title" loading="lazy" /></a>
+                        @* Kafelek z tytułem leży pod zdjęciem: gdy grafiki brak albo się nie wczyta, widać tytuł zamiast pustego pola. *@
+                        <a href="@p.Href" target="_blank" rel="noopener" aria-label="@p.Title" @key="p.Href" data-enhance-nav="false">
+                            <span class="bio-tile" aria-hidden="true">
+                                <i class="bi @(p.Video ? "bi-play-circle" : "bi-instagram")"></i>
+                                <span>@p.Title</span>
+                            </span>
+                            @if (p.Image is not null)
+                            {
+                                <img src="@p.Image" alt="" loading="lazy" decoding="async" width="360" height="450" onerror="this.remove()" />
+                            }
+                            @if (p.Video) { <i class="bi bi-play-fill bio-play" aria-hidden="true"></i> }
+                        </a>
                     }
                 </div>
             </section>
