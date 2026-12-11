@@ -1,0 +1,104 @@
+@using PTScheduler.Portal.Services.Seo
+@inject SeoService Seo
+@inject NavigationManager Nav
+
+@* Panel → Strona publiczna: Google Search Console i Bing (kod weryfikacji jako znacznik meta), profile marki dla Google.
+   Bez skryptów śledzących — tylko znaczniki dla robotów. Logika: SeoService. *@
+<div class="card border-0 shadow-sm mb-4" id="google">
+    <div class="card-header pp-card-header">
+        <span class="pp-icon pp-icon-sm"><i class="bi bi-google"></i></span>Google i wyszukiwarki
+        @if (_loaded)
+        {
+            <span class="badge ms-2 @(_savedGoogle ? "text-bg-success" : "text-bg-secondary")">@(_savedGoogle ? "kod Google na stronie" : "bez kodu Google")</span>
+        }
+    </div>
+    <div class="card-body">
+        <p class="text-muted small mb-3">
+            Strona ma już mapę (<a href="/sitemap.xml" target="_blank" rel="noopener">sitemap.xml</a>), <a href="/robots.txt" target="_blank" rel="noopener">robots.txt</a>,
+            adresy kanoniczne, podgląd linku z grafiką i dane firmy dla Google. Zostaje potwierdzić w Google, że domena jest Twoja —
+            wtedy widać, na jakie frazy pokazuje się Hantly, i można poprosić o szybsze dodanie stron.
+        </p>
+
+        <details class="mb-3">
+            <summary class="fw-semibold small">Jak dodać stronę do Google (5 minut, jednorazowo)</summary>
+            <ol class="small mt-2 mb-0 d-flex flex-column gap-1">
+                <li>Otwórz <a href="https://search.google.com/search-console" target="_blank" rel="noopener">Google Search Console</a> i zaloguj się kontem, które ma zarządzać marką.</li>
+                <li><b>Polecane:</b> „Dodaj usługę” → <b>Domena</b> → wpisz <code>@Domain</code> → Google pokaże rekord <b>TXT</b>. Dodaj go w DNS u rejestratora domeny
+                    (typ TXT, nazwa <code>@@</code>, wartość od Google). Po kilku minutach kliknij „Zweryfikuj”. To obejmuje też <code>www</code> i subdomeny trenerów.</li>
+                <li><b>Bez dostępu do DNS:</b> „Prefiks URL” → <code>@BaseUrl/</code> → metoda <b>Tag HTML</b> → skopiuj cały znacznik i wklej go niżej → Zapisz → „Zweryfikuj”.</li>
+                <li>W Search Console: <b>Mapy witryny</b> → wpisz <code>sitemap.xml</code> → Prześlij.</li>
+                <li><b>Sprawdzenie adresu URL</b> → wklej <code>@BaseUrl/</code> → „Poproś o zindeksowanie” (to samo dla cennika i stron „aplikacja dla trenera…”).</li>
+                <li>Opcjonalnie Bing (także wyszukiwanie w ChatGPT i Copilot): <a href="https://www.bing.com/webmasters" target="_blank" rel="noopener">Bing Webmaster Tools</a> → „Importuj z Google Search Console” albo kod niżej.</li>
+            </ol>
+        </details>
+
+        @if (_message is not null)
+        {
+            <div class="alert @(_ok ? "alert-success" : "alert-danger") py-2 small">@_message</div>
+        }
+
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label small fw-semibold" for="seo-google">Kod weryfikacji Google (Tag HTML)</label>
+                <input id="seo-google" class="form-control form-control-sm font-monospace" @bind="_google" @bind:event="oninput"
+                       placeholder="@GooglePlaceholder" />
+                <div class="form-text small">Wklej cały znacznik albo samą wartość content. Przy weryfikacji przez DNS zostaw puste.</div>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small fw-semibold" for="seo-bing">Kod weryfikacji Bing (opcjonalnie)</label>
+                <input id="seo-bing" class="form-control form-control-sm font-monospace" @bind="_bing" @bind:event="oninput"
+                       placeholder="@BingPlaceholder" />
+            </div>
+            <div class="col-12">
+                <label class="form-label small fw-semibold" for="seo-profiles">Profile Hantly w serwisach</label>
+                <textarea id="seo-profiles" class="form-control form-control-sm" rows="3" @bind="_profiles" @bind:event="oninput"
+                          placeholder="@ProfilesPlaceholder"></textarea>
+                <div class="form-text small">Po jednym adresie w linii (Instagram, Facebook, YouTube, TikTok, LinkedIn). Google łączy je z marką w wynikach wyszukiwania.</div>
+            </div>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2 align-items-center mt-3">
+            <button class="btn btn-primary btn-sm" disabled="@_busy" @onclick="SaveAsync"><i class="bi bi-floppy me-1"></i>Zapisz</button>
+            <a class="btn btn-outline-secondary btn-sm" href="@($"https://search.google.com/test/rich-results?url={Uri.EscapeDataString(BaseUrl + "/")}")" target="_blank" rel="noopener">
+                <i class="bi bi-clipboard-check me-1"></i>Test wyników z elementami rozszerzonymi
+            </a>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string? _google, _bing, _profiles, _message;
+    private bool _loaded, _savedGoogle, _busy, _ok;
+
+    private const string GooglePlaceholder = "<meta name=\"google-site-verification\" content=\"…\" />";
+    private const string BingPlaceholder = "<meta name=\"msvalidate.01\" content=\"…\" />";
+    private const string ProfilesPlaceholder = "https://www.instagram.com/hantly.pl\nhttps://www.facebook.com/hantly";
+
+    private string BaseUrl => Seo.PublicBase(Nav.BaseUri);
+    private string Domain => Uri.TryCreate(BaseUrl, UriKind.Absolute, out var u) ? u.Host.Replace("www.", "") : "hantly.pl";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var head = await Seo.HeadAsync();
+        _google = head.Google;
+        _bing = head.Bing;
+        _profiles = string.Join('\n', head.Profiles);
+        _savedGoogle = head.Google is not null;
+        _loaded = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        try
+        {
+            (_ok, _message) = await Seo.SaveAsync(_google, _bing, _profiles);
+            if (_ok)
+            {
+                var head = await Seo.HeadAsync();
+                (_google, _bing, _profiles, _savedGoogle) = (head.Google, head.Bing, string.Join('\n', head.Profiles), head.Google is not null);
+            }
+        }
+        finally { _busy = false; }
+    }
+}

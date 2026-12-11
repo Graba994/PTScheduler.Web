@@ -23,7 +23,17 @@
    prosto do aplikacji (konto, kolor, strona, oferta), więc /setup nie pyta o nie drugi raz. *@
 
 <PageTitle>@(AdminMode ? "Zbuduj dla trenera — Hantly Portal" : "Zbuduj swoją aplikację — Hantly")</PageTitle>
-<HeadContent><link rel="stylesheet" href="builder.css" /></HeadContent>
+@if (AdminMode)
+{
+    <HeadContent><link rel="stylesheet" href="builder.css" /></HeadContent>
+}
+else
+{
+    <SeoMeta Title="Zbuduj swoją aplikację — Hantly" Path="/register"
+             Description="Zbuduj aplikację dla swoich klientów w kilka minut: nazwa, kolor, logo — i gotowe. Zapisy, płatności i plany treningowe pod Twoją marką. Zacznij za darmo.">
+        <link rel="stylesheet" href="builder.css" />
+    </SeoMeta>
+}
 
 <section class="bd @(_phase == Phase.Build ? "" : "bd-launch") @(_phase == Phase.Done ? "bd-is-done" : "")" style="@StyleVars">
     <div class="bd-shell">

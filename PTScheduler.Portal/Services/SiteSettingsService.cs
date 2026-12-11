@@ -228,6 +228,11 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
         public const string BioTitle = "bio_title";
         public const string BioText = "bio_text";
         public const string BioShowPosts = "bio_show_posts";
+        public const string BioSeeded = "bio_seeded";
+        // Wyszukiwarki: kody weryfikacji (znacznik meta) i profile marki (dane strukturalne dla Google), po jednym adresie w linii.
+        public const string GoogleSiteVerification = "google_site_verification";
+        public const string BingSiteVerification = "bing_site_verification";
+        public const string BrandProfiles = "brand_profiles";
         public const string SocialWeeklyOn = "social_weekly_on";
         public const string SocialWeeklySent = "social_weekly_sent";
         public const string DmLastError = "dm_last_error";

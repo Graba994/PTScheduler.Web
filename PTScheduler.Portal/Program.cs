@@ -119,6 +119,7 @@ builder.Services.AddScoped<PTScheduler.Portal.Services.Social.ThreadsClient>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.SocialService>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.LinkService>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.BioService>();
+builder.Services.AddScoped<PTScheduler.Portal.Services.Seo.SeoService>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.SocialReportService>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.MessagesClient>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.DmService>();
@@ -431,7 +432,7 @@ string PublicBase(HttpContext ctx) =>
 app.MapGet("/sitemap.xml", (HttpContext ctx) =>
 {
     var root = PublicBase(ctx);
-    var pages = new[] { "/", "/register", "/pricing", "/aplikacja-dla-trenera-personalnego", "/porownanie/excel-i-whatsapp", "/porownanie/systemy-rezerwacji", "/regulamin", "/polityka-prywatnosci", "/umowa-powierzenia" };
+    var pages = new[] { "/", "/register", "/pricing", "/aplikacja-dla-trenera-personalnego", "/porownanie/excel-i-whatsapp", "/porownanie/systemy-rezerwacji", "/regulamin", "/polityka-prywatnosci", "/umowa-powierzenia", "/linki" };
     var urls = string.Concat(pages.Select(p => $"<url><loc>{System.Security.SecurityElement.Escape(root + p)}</loc></url>"));
     return Results.Content($"<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">{urls}</urlset>", "application/xml; charset=utf-8");
 });
@@ -812,12 +813,30 @@ app.MapGet("/panel/instagram/callback", async (string? code, string? state, stri
     return Results.Redirect($"/panel/instagram?t=polaczenie&{(ok ? "ok" : "err")}={Uri.EscapeDataString(message)}");
 }).RequireAuthorization(p => p.RequireRole("Admin"));
 // Grafiki postów — Instagram pobiera je stąd przy publikacji (adres nieodgadniony, tylko JPEG).
-app.MapGet("/media/ig/{token}.jpg", async (string token, HttpContext ctx, InstagramService ig) =>
+// w — miniatura (np. siatka postów na /linki), pamiętana na serwerze.
+app.MapGet("/media/ig/{token}.jpg", async (string token, int? w, HttpContext ctx, InstagramService ig, Microsoft.Extensions.Caching.Memory.IMemoryCache cache) =>
 {
-    var data = await ig.AssetBytesAsync(token);
+    byte[]? data;
+    if (w is int side)
+    {
+        side = Math.Clamp(side, 160, 1080);
+        data = await Microsoft.Extensions.Caching.Memory.CacheExtensions.GetOrCreateAsync(cache, $"ig-thumb:{token}:{side}", async e =>
+        {
+            e.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(1);
+            return await ig.AssetBytesAsync(token) is { } full ? PTScheduler.Portal.Services.BrandArt.Thumbnail(full, side) : null;
+        });
+    }
+    else data = await ig.AssetBytesAsync(token);
     if (data is null) return Results.NotFound();
     ctx.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
     return Results.File(data, "image/jpeg");
+});
+// Miniatury postów z Instagrama na /linki — przez nasz serwer (adresy Meta wygasają).
+app.MapGet("/media/bio/{id}.jpg", async (string id, HttpContext ctx, PTScheduler.Portal.Services.Social.BioService bio) =>
+{
+    if (await bio.PostThumbAsync(id, ctx.RequestAborted) is not { } data) return Results.NotFound();
+    ctx.Response.Headers.CacheControl = "public, max-age=21600";
+    return Results.File(data, PTScheduler.Portal.Services.Social.LibraryService.ContentType(data));
 });
 
 // Filmy ze Studia dla Meta (Instagram, Facebook, Threads pobierają plik przy publikacji) — adres z podpisem HMAC.

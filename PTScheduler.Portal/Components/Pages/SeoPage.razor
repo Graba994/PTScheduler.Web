@@ -3,20 +3,14 @@
 @page "/porownanie/systemy-rezerwacji"
 @layout PublicLayout
 @inject NavigationManager Nav
-@inject IConfiguration Config
 
 @* Strony pod wyszukiwarkę: „aplikacja dla trenera personalnego” i uczciwe porównania z tym, czego trenerzy
    używają dziś. Treść w Pages (niżej) — jedna strona = jeden wpis, ten sam układ. *@
 
 <PageTitle>@P.Title</PageTitle>
-<HeadContent>
-    <meta name="description" content="@P.Description" />
-    <link rel="canonical" href="@Canonical" />
-    <meta property="og:title" content="@P.Title" />
-    <meta property="og:description" content="@P.Description" />
-    <meta property="og:type" content="website" />
+<SeoMeta Title="@P.Title" Path="@Path" Description="@P.Description">
     @((MarkupString)FaqJsonLd)
-</HeadContent>
+</SeoMeta>
 
 <section class="seo-hero">
     <div class="pts-container">
@@ -142,8 +136,6 @@
     private string Path => "/" + Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].TrimEnd('/');
     private Page P => Pages.GetValueOrDefault(Path) ?? Pages.First().Value;
 
-    private string Canonical =>
-        (Config.GetValue<string>("Portal:PublicUrl")?.TrimEnd('/') is { Length: > 0 } pub ? pub : Nav.BaseUri.TrimEnd('/')) + Path;
 
     private string FaqJsonLd
     {
