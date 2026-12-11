@@ -95,6 +95,9 @@ body:has(.pts-nav) { background: var(--pts-bg); color: var(--pts-text); font-fam
 .pts-footer-links { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-start; }
 .pts-footer a { color: #CFC9E0; text-decoration: none; font-size: 0.9rem; }
 .pts-footer a:hover { color: #fff; }
+.pts-footer-guides { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 28px; padding-top: 20px; border-top: 1px solid rgba(255, 255, 255, .08); }
+.pts-footer-guides span { width: 100%; font-size: .72rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #9B95AD; }
+.pts-footer-guides a { font-size: .82rem; }
 .pts-footer-copy { text-align: center; margin-top: 28px !important; max-width: none !important; font-size: 0.8rem !important; opacity: .7; }
 
 @media (max-width: 900px) {
