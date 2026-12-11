@@ -229,6 +229,8 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
         public const string BioText = "bio_text";
         public const string BioShowPosts = "bio_show_posts";
         public const string BioSeeded = "bio_seeded";
+        /// <summary>Poczta: obrazki z sieci w oryginałach maili pokazywane od razu (inaczej po kliknięciu).</summary>
+        public const string InboxRemoteImages = "inbox_remote_images";
         // Wyszukiwarki: kody weryfikacji (znacznik meta) i profile marki (dane strukturalne dla Google), po jednym adresie w linii.
         public const string GoogleSiteVerification = "google_site_verification";
         public const string BingSiteVerification = "bing_site_verification";

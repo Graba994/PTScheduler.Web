@@ -169,3 +169,73 @@ public class InboxTests
         (await inbox.SecretMatchesAsync(secret + "x")).Should().BeFalse();
     }
 }
+
+/// <summary>Czytelna treść maili: Markdown z tabel od Brevo i HTML newsletterów bez „| --- |”, linków i ukrytego tekstu.</summary>
+public class InboxReadableTextTests
+{
+    private const string TableMarkdown = """
+        Facebook
+
+        | | | |
+        |---|---|---|
+        || | | |
+        |---|---|---|
+        | |[🔗](https://www.instagram.com/_n/user?utm_campaign=ig_suspicious_login&target_user_id=1&username=graba994)| ||
+        || |
+        |---|
+        | |
+        |---|
+        |We noticed a new login, graba994||
+        ||
+        |---|
+        |We noticed a login from a device you don't usually use.||
+        |[Secure account](https://www.instagram.com/accounts/password/reset/)||
+        """;
+
+    private const string Html = """
+        <html><head><title>x</title><style>.a{color:red}</style></head><body>
+        <div style="display:none;max-height:0;overflow:hidden">Podgląd ͏‌ ͏‌ ͏‌ ͏‌</div>
+        <table><tr><td><img src="https://x/logo.png" alt=""></td></tr>
+        <tr><td><h1>We noticed a new login,&nbsp;graba994</h1></td></tr>
+        <tr><td><p>We noticed a login from a device you don't usually use.</p></td></tr>
+        <tr><td>Chrome</td><td>Windows</td></tr>
+        <tr><td><a href="https://www.instagram.com/accounts/password/reset/">Secure account</a></td></tr>
+        <!-- komentarz -->
+        </table><ul><li>Pierwszy</li><li>Drugi</li></ul></body></html>
+        """;
+
+    [Fact]
+    public void TableMarkdown_FallsBackToHtml_WhenAvailable()
+    {
+        InboxParsing.TableLayout(TableMarkdown).Should().BeTrue();
+        var text = InboxParsing.Readable(TableMarkdown, Html);
+        text.Should().Be("We noticed a new login, graba994\n\nWe noticed a login from a device you don't usually use.\n\nChrome Windows\nSecure account\n\n• Pierwszy\n• Drugi");
+    }
+
+    [Fact]
+    public void TableMarkdown_WithoutHtml_IsCleaned()
+    {
+        var text = InboxParsing.Readable(TableMarkdown, null);
+        text.Should().NotContain("|").And.NotContain("---").And.NotContain("http").And.NotContain("🔗");
+        text.Should().Contain("We noticed a new login, graba994").And.Contain("Secure account");
+        text.Should().StartWith("Facebook");
+    }
+
+    [Fact]
+    public void PlainReply_KeepsExtractedText()
+    {
+        InboxParsing.Readable("Cześć,\n\njak zmienić **plan**? Zobacz [cennik](https://hantly.pl/#cennik).", "<p>Cześć</p><blockquote>stara wiadomość</blockquote>")
+            .Should().Be("Cześć,\n\njak zmienić plan? Zobacz cennik.");
+    }
+
+    [Fact]
+    public void Brevo_TableMarkdown_StoresHtmlText()
+    {
+        var json = System.Text.Json.JsonSerializer.Serialize(new { items = new[] { new {
+            From = new { Address = "security@mail.instagram.com", Name = "Instagram" }, To = new[] { new { Address = "kontakt@hantly.pl" } },
+            Subject = "New login", ExtractedMarkdownMessage = TableMarkdown, RawHtmlBody = Html } } });
+        var m = InboxParsing.ParseBrevo(System.Text.Json.JsonDocument.Parse(json).RootElement).Single();
+        m.Text.Should().StartWith("We noticed a new login, graba994");
+        InboxParsing.Snippet(m.Text).Should().NotContain("|");
+    }
+}

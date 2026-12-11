@@ -889,6 +889,36 @@ button.pp-chip:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .ibx-subj { font-size: .86rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ibx-snip { font-size: .8rem; color: var(--ink-3); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .ibx-snip .pp-chip { margin-right: .3rem; font-size: .7rem; }
+/* Porządki: ważność (pasek z lewej + etykieta), kategoria, podsumowanie zamiast początku treści. */
+.ibx-triage { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: 0 .2rem; }
+.ibx-triage .pp-seg button { padding: .3rem .7rem; font-size: .8rem; }
+.ibx-thread { position: relative; }
+.ibx-thread.is-urgent::before, .ibx-thread.is-important::before { content: ""; position: absolute; left: 0; top: .6rem; bottom: .6rem; width: 3px; border-radius: 3px; }
+.ibx-thread.is-urgent::before { background: #dc2626; }
+.ibx-thread.is-important::before { background: #f59e0b; }
+.ibx-thread.is-noise { opacity: .72; }
+.ibx-tags { display: flex; flex-wrap: wrap; gap: .3rem; margin: .15rem 0 .05rem; }
+.ibx-tags:empty { display: none; }
+.ibx-prio, .ibx-cat { display: inline-flex; align-items: center; gap: .25rem; font-size: .7rem; font-weight: 600; line-height: 1; padding: .22rem .45rem; border-radius: 999px; }
+.ibx-prio.is-urgent { background: #fee2e2; color: #b91c1c; }
+.ibx-prio.is-important { background: #fef3c7; color: #92400e; }
+.ibx-prio.is-normal { background: #f1f5f9; color: #475569; }
+.ibx-prio.is-noise { background: #f8fafc; color: #94a3b8; }
+.ibx-cat { background: #f5f3ff; color: #5b21b6; }
+.ibx-rest { border-top: 1px solid var(--card-bd); padding-top: .4rem; }
+.ibx-rest > summary { cursor: pointer; padding: .45rem .65rem; font-size: .85rem; font-weight: 600; color: var(--ink-2, #334155); display: flex; align-items: center; gap: .4rem; list-style: none; }
+.ibx-rest > summary::-webkit-details-marker { display: none; }
+.ibx-rest > summary::before { content: "\F285"; font-family: "bootstrap-icons"; font-size: .7rem; transition: transform .15s ease; }
+.ibx-rest[open] > summary::before { transform: rotate(90deg); }
+.ibx-rest > summary small { font-weight: 400; color: var(--ink-3); }
+.ibx-badge.is-muted { background: #e2e8f0; color: #475569; }
+.ibx-noise { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; padding: .4rem .3rem; font-size: .82rem; }
+.ibx-summary { display: flex; gap: .7rem; align-items: flex-start; padding: .75rem .9rem; border-radius: .85rem; background: #f5f3ff; border: 1px solid #ede9fe; }
+.ibx-summary > i { font-size: 1.1rem; color: #6d28d9; margin-top: .1rem; }
+.ibx-summary-label { font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #6d28d9; }
+.ibx-summary p { margin: .15rem 0 0; font-size: .92rem; line-height: 1.45; }
+.ibx-prio-pick select { min-width: 9.5rem; }
+@media (prefers-reduced-motion: reduce) { .ibx-rest > summary::before { transition: none; } }
 .ibx-view { padding: 1rem; display: flex; flex-direction: column; gap: 1rem; }
 .ibx-view-head { display: flex; gap: .6rem; align-items: flex-start; flex-wrap: wrap; }
 .ibx-view-head h2 { font-size: 1.1rem; font-weight: 700; margin: 0 0 .15rem; overflow-wrap: anywhere; }
@@ -900,7 +930,8 @@ button.pp-chip:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .ibx-msg header { display: flex; gap: .4rem; align-items: baseline; flex-wrap: wrap; font-size: .88rem; }
 .ibx-msg header time { margin-left: auto; font-size: .75rem; color: var(--ink-3); }
 .ibx-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .92rem; line-height: 1.55; }
-.ibx-frame { width: 100%; height: 60vh; border: 1px solid var(--card-bd); border-radius: .6rem; background: #fff; }
+/* Wysokość ramki ustawia inbox-frame.js według treści maila (bez wewnętrznego przewijania); 420px to start przed wczytaniem. */
+.ibx-frame { display: block; width: 100%; height: 420px; border: 1px solid var(--card-bd); border-radius: .6rem; background: #fff; }
 .ibx-msg-tools { display: flex; gap: .5rem; }
 .ibx-atts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .25rem; font-size: .85rem; }
 .ibx-atts small { color: var(--ink-3); margin-left: .3rem; }

@@ -39,9 +39,10 @@ public static partial class InboxParsing
                 ? toArr.EnumerateArray().Select(t => Address(t).Address).FirstOrDefault(a => !string.IsNullOrEmpty(a))
                 : Address(Prop(item, "To")).Address;
             var html = Str(item, "RawHtmlBody");
-            var text = Str(item, "ExtractedMarkdownMessage");
-            if (string.IsNullOrWhiteSpace(text)) text = Str(item, "RawTextBody");
-            if (string.IsNullOrWhiteSpace(text) && !string.IsNullOrWhiteSpace(html)) text = HtmlToText(html);
+            // Markdown od Brevo to sama nowa odpowiedź (bez cytatów) — dobry przy mailach od ludzi. Przy mailach
+            // zbudowanych z tabel (powiadomienia, newslettery) jest pełen „| --- |” — wtedy tekst z HTML.
+            var text = Readable(Str(item, "ExtractedMarkdownMessage"), html);
+            if (string.IsNullOrWhiteSpace(text)) text = CleanMarkdown(Str(item, "RawTextBody"));
             double? spam = Prop(item, "SpamScore") is { ValueKind: JsonValueKind.Number } sc ? sc.GetDouble() : null;
 
             var refs = new List<string>();
@@ -125,26 +126,116 @@ public static partial class InboxParsing
         return s.Length <= 160 ? s : s[..157].TrimEnd() + "…";
     }
 
-    /// <summary>Zwykły tekst z HTML: bez skryptów i stylów, akapity jako nowe linie.</summary>
+    /// <summary>
+    /// Tekst do czytania: oczyszczony tekst (Markdown od Brevo), a gdy to układ z tabel (powiadomienia, newslettery) albo pusto —
+    /// tekst z HTML. Także dla wiadomości zapisanych wcześniej, z kreskami z tabel w treści.
+    /// </summary>
+    public static string Readable(string? text, string? html)
+    {
+        if (!string.IsNullOrWhiteSpace(text) && !TableLayout(text)) return CleanMarkdown(text);
+        if (!string.IsNullOrWhiteSpace(html) && HtmlToText(html) is { Length: > 0 } fromHtml) return fromHtml;
+        return CleanMarkdown(text);
+    }
+
+    /// <summary>Markdown z układu tabelkowego: co najmniej 3 linie z pionową kreską.</summary>
+    public static bool TableLayout(string text) => text.Split('\n').Count(l => l.Contains('|')) >= 3;
+
+    /// <summary>Zwykły tekst z HTML: bez skryptów, stylów i ukrytego tekstu; komórki tabel obok siebie, linki jako sam tekst.</summary>
     public static string HtmlToText(string html)
     {
         var s = ScriptOrStyle().Replace(html, " ");
+        s = HtmlComments().Replace(s, " ");
+        s = HiddenBlocks().Replace(s, " ");
+        s = Regex.Replace(s, @"\s+", " "); // w HTML znaki nowej linii nic nie znaczą — znaczą znaczniki
+        s = ParagraphEnd().Replace(s, "\n\n");
+        s = ListItem().Replace(s, "\n• ");
         s = LineBreakTags().Replace(s, "\n");
+        s = CellEnd().Replace(s, " ");
         s = Tags().Replace(s, "");
         s = WebUtility.HtmlDecode(s);
-        s = Regex.Replace(s, @"[ \t]+", " ");
-        s = Regex.Replace(s, @"\n\s*\n\s*\n+", "\n\n");
-        return s.Trim();
+        return Tidy(s);
     }
 
-    [GeneratedRegex(@"<(script|style|head)[^>]*>.*?</\1>", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+    /// <summary>Tekst albo Markdown z maila: bez kresek z tabel, linki jako sam opis, bez znaków niewidocznych.</summary>
+    public static string CleanMarkdown(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "";
+        var s = MdImage().Replace(text, "");
+        s = MdLink().Replace(s, m => IsWordy(m.Groups[1].Value) ? m.Groups[1].Value : "");
+        s = MdEmphasis().Replace(s, "$2");
+        var lines = s.Replace("\r", "").Split('\n').Select(line =>
+        {
+            if (TableRule().IsMatch(line)) return "";
+            var l = line.Trim();
+            if (l.StartsWith('|') || l.EndsWith('|')) l = string.Join("  ", l.Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
+            return MdHeading().Replace(l, "");
+        });
+        return Tidy(string.Join('\n', lines));
+    }
+
+    private static bool IsWordy(string s) => s.Any(char.IsLetterOrDigit);
+
+    /// <summary>Znaki niewidoczne (wypełniacze podglądu w newsletterach), spacje w liniach i najwyżej jedna pusta linia z rzędu.</summary>
+    private static string Tidy(string s)
+    {
+        s = Invisible().Replace(s, "");
+        s = s.Replace('\u00A0', ' ').Replace("\r", "");
+        var lines = s.Split('\n').Select(l => Regex.Replace(l, @"[ \t]+", " ").Trim()).ToList();
+        var sb = new StringBuilder();
+        var blank = 0;
+        foreach (var l in lines)
+        {
+            if (l.Length == 0) { blank++; continue; }
+            if (sb.Length > 0) sb.Append(blank > 0 ? "\n\n" : "\n");
+            sb.Append(l);
+            blank = 0;
+        }
+        return sb.ToString();
+    }
+
+    [GeneratedRegex(@"<(script|style|head|title)[^>]*>.*?</\1>", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
     private static partial Regex ScriptOrStyle();
 
-    [GeneratedRegex(@"<\s*(br|/p|/div|/li|/tr|/h\d)\b[^>]*>", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"<!--.*?-->", RegexOptions.Singleline)]
+    private static partial Regex HtmlComments();
+
+    /// <summary>Ukryty podgląd z newsletterów (display:none / max-height:0) — nie ma go w treści.</summary>
+    [GeneratedRegex(@"<(div|span|td|p)\b[^>]*style\s*=\s*[""'][^""']*(display\s*:\s*none|max-height\s*:\s*0|font-size\s*:\s*0|opacity\s*:\s*0)[^""']*[""'][^>]*>.*?</\1>", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+    private static partial Regex HiddenBlocks();
+
+    [GeneratedRegex(@"<\s*li\b[^>]*>", RegexOptions.IgnoreCase)]
+    private static partial Regex ListItem();
+
+    [GeneratedRegex(@"<\s*(br|/div|/tr|/ul|/ol|hr)\b[^>]*>", RegexOptions.IgnoreCase)]
     private static partial Regex LineBreakTags();
+
+    [GeneratedRegex(@"<\s*/(p|h\d|table|blockquote)\s*>", RegexOptions.IgnoreCase)]
+    private static partial Regex ParagraphEnd();
+
+    [GeneratedRegex(@"<\s*/(td|th)\s*>", RegexOptions.IgnoreCase)]
+    private static partial Regex CellEnd();
 
     [GeneratedRegex(@"<[^>]+>")]
     private static partial Regex Tags();
+
+    [GeneratedRegex(@"[\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u206A-\u206F\u3164\uFEFF\uFFA0]")]
+    private static partial Regex Invisible();
+
+    [GeneratedRegex(@"!\[[^\]]*\]\([^)]*\)")]
+    private static partial Regex MdImage();
+
+    [GeneratedRegex(@"\[([^\]]*)\]\((?:[^()]|\([^)]*\))*\)")]
+    private static partial Regex MdLink();
+
+    [GeneratedRegex(@"(\*\*|__)(.+?)\1")]
+    private static partial Regex MdEmphasis();
+
+    /// <summary>Linia z samych kresek, dwukropków i pionowych kresek (wiersz-separator tabeli albo pusty wiersz).</summary>
+    [GeneratedRegex(@"^[\s|:\-]*$")]
+    private static partial Regex TableRule();
+
+    [GeneratedRegex(@"^#{1,6}\s+")]
+    private static partial Regex MdHeading();
 
     /// <summary>Przed wysłaniem do AI: adresy e-mail i numery telefonów zamienione na znaczniki, najwyżej 2000 znaków.</summary>
     public static string MaskForAi(string? text)

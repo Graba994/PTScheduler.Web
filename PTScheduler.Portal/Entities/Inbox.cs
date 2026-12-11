@@ -23,6 +23,15 @@ public class InboxThread
     public DateTime LastAt { get; set; } = DateTime.UtcNow;
     /// <summary>Początek ostatniej wiadomości — podgląd na liście.</summary>
     public string? Snippet { get; set; }
+    /// <summary>Ważność 1–4 (InboxTriage); 0 — jeszcze nie oceniono.</summary>
+    public int Priority { get; set; }
+    /// <summary>Kategoria z InboxTriage.Categories (klient, trener, płatności…).</summary>
+    public string? Category { get; set; }
+    /// <summary>Jedno zdanie: czego dotyczy wątek i co zrobić.</summary>
+    public string? Summary { get; set; }
+    /// <summary>Kiedy oceniono (ponowna ocena po nowej wiadomości); źródło: ai | reguly | recznie.</summary>
+    public DateTime? TriagedAt { get; set; }
+    public string? TriageSource { get; set; }
     public List<InboxMessage> Messages { get; set; } = [];
 }
 

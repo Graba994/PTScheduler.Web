@@ -23,6 +23,7 @@ public class InboxService(
     EmailService email,
     CreditService credits,
     AssistantService assistant,
+    AiService ai,
     IDataProtectionProvider dataProtection,
     IHttpClientFactory httpFactory,
     IConfiguration config,
@@ -275,6 +276,9 @@ public class InboxService(
                           || (t.CounterpartName != null && EF.Functions.ILike(t.CounterpartName, s))
                           || t.Messages.Any(m => m.Text != null && EF.Functions.ILike(m.Text, s)));
         }
+        // Odebrane: najpierw ważne (nieocenione traktujemy jak ważne), potem najnowsze.
+        if (folder == InboxFolder.Inbox && string.IsNullOrWhiteSpace(search))
+            return await q.OrderByDescending(t => t.Priority == 0 ? InboxTriage.Important : t.Priority).ThenByDescending(t => t.LastAt).Take(take).ToListAsync();
         return await q.OrderByDescending(t => t.LastAt).Take(take).ToListAsync();
     }
 
@@ -318,7 +322,7 @@ public class InboxService(
         var quoteHeader = last is null ? null
             : $"{ContainerLogService.ToLocal(last.At):dd.MM.yyyy, HH:mm} · {(string.IsNullOrWhiteSpace(last.FromName) ? last.FromAddress : $"{last.FromName} <{last.FromAddress}>")}:";
         var refs = t.Messages.Where(m => m.MessageId != null).OrderBy(m => m.At).Select(m => m.MessageId!).TakeLast(10).ToList();
-        return await SendAndStoreAsync(db, t, t.Counterpart, subject, body, InboxParsing.ReplyHtml(body, quoteHeader, last?.Text),
+        return await SendAndStoreAsync(db, t, t.Counterpart, subject, body, InboxParsing.ReplyHtml(body, quoteHeader, last is null ? null : InboxParsing.Readable(last.Text, last.Html)),
             last?.MessageId, refs, adminEmail);
     }
 
@@ -366,12 +370,83 @@ public class InboxService(
         return (true, null);
     }
 
+    // ── Porządki (ważność, kategoria, podsumowanie) ─────────────────────────────────────
+
+    /// <summary>Ocena jednego wątku: reguły, a gdy AI działa — AI. Ręcznie ustawionej ważności nie nadpisujemy bez nowej wiadomości.</summary>
+    public async Task<InboxTriage.Verdict?> TriageAsync(int threadId, bool useAi = true, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var t = await db.InboxThreads.Include(x => x.Messages).FirstOrDefaultAsync(x => x.Id == threadId, ct);
+        if (t is null || t.Messages.Count == 0) return null;
+        var msgs = t.Messages.OrderBy(m => m.At).ToList();
+        var lastIn = msgs.LastOrDefault(m => m.Incoming) ?? msgs[^1];
+        var text = InboxParsing.Readable(lastIn.Text, lastIn.Html);
+        var input = new InboxTriage.Input(t.Counterpart, t.Subject, text.Length > 2500 ? text[..2500] : text, t.TenantId is not null,
+            !msgs[^1].Incoming, InboxTriage.HasUnsubscribe(lastIn.Html, lastIn.Text));
+
+        var verdict = InboxTriage.Rules(input);
+        var source = "reguly";
+        if (useAi && !input.LastFromUs)
+        {
+            var r = await ai.CompleteAsync("poczta-porzadki", null, InboxTriage.System, InboxTriage.UserPrompt(input), maxTokens: 200, ct: ct);
+            if (InboxTriage.Parse(r.Text) is { } fromAi) { verdict = fromAi; source = "ai"; }
+        }
+        else if (input.LastFromUs && t.Summary is { Length: > 0 } kept)
+            verdict = verdict with { Category = t.Category ?? verdict.Category, Summary = kept }; // po naszej odpowiedzi zostaje dotychczasowe podsumowanie
+
+        t.Priority = verdict.Priority;
+        t.Category = verdict.Category;
+        t.Summary = verdict.Summary;
+        t.TriagedAt = DateTime.UtcNow;
+        t.TriageSource = source;
+        await db.SaveChangesAsync(ct);
+        return verdict;
+    }
+
+    /// <summary>Wątki w Odebranych bez oceny albo z nową wiadomością od czasu oceny. Zwraca, ile oceniono.</summary>
+    public async Task<int> TriagePendingAsync(int limit = 10, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var ids = await db.InboxThreads
+            .Where(t => t.Folder == InboxFolder.Inbox && (t.TriagedAt == null || t.TriagedAt < t.LastAt))
+            .OrderByDescending(t => t.LastAt).Select(t => t.Id).Take(limit).ToListAsync(ct);
+        var useAi = await ai.UnavailableReasonAsync() is null;
+        foreach (var id in ids) await TriageAsync(id, useAi, ct);
+        return ids.Count;
+    }
+
+    /// <summary>Ważność ustawiona przez administratora — zostaje do nowej wiadomości w wątku.</summary>
+    public async Task SetPriorityAsync(int threadId, int priority)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        if (await db.InboxThreads.FirstOrDefaultAsync(t => t.Id == threadId) is not { } t) return;
+        t.Priority = Math.Clamp(priority, InboxTriage.Noise, InboxTriage.Urgent);
+        t.TriageSource = "recznie";
+        t.TriagedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>„Zarchiwizuj mało ważne” — klika administrator; nieprzeczytane też idą do Archiwum (nic nie jest usuwane).</summary>
+    public async Task<int> ArchiveNoiseAsync()
+    {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        var noise = await db.InboxThreads.Where(t => t.Folder == InboxFolder.Inbox && t.Priority == InboxTriage.Noise).ToListAsync();
+        foreach (var t in noise) { t.Folder = InboxFolder.Archived; t.Unread = 0; }
+        await db.SaveChangesAsync();
+        return noise.Count;
+    }
+
+    public async Task<bool> AiReadyAsync() => await ai.UnavailableReasonAsync() is null;
+
+    public async Task<bool> RemoteImagesAsync() => await settings.GetAsync(K.InboxRemoteImages) == "1";
+    public Task SetRemoteImagesAsync(bool on) => settings.SetAsync(K.InboxRemoteImages, on ? "1" : "0");
+
     /// <summary>Szkic odpowiedzi od Leo (AI albo szablon). Do AI: temat i treść bez e-maili i telefonów.</summary>
     public async Task<AssistantService.Draft> DraftAsync(int threadId)
     {
         var t = await OpenAsync(threadId, markRead: false);
         var last = t?.Messages.LastOrDefault(m => m.Incoming);
-        var text = InboxParsing.MaskForAi(last?.Text);
+        var text = InboxParsing.MaskForAi(last is null ? null : InboxParsing.Readable(last.Text, last.Html));
         var facts = new Dictionary<string, string>
         {
             ["temat"] = InboxParsing.MaskForAi(t?.Subject),
@@ -406,5 +481,25 @@ public class InboxService(
             return (data, list[index].Type ?? "application/octet-stream", list[index].Name);
         }
         catch (Exception ex) { logger.LogWarning(ex, "Brevo: nie udało się pobrać załącznika."); return null; }
+    }
+}
+
+/// <summary>Co minutę ocenia nowe wątki w Poczcie (ważność, kategoria, podsumowanie) — po 10 naraz, żeby nie obciążać AI.</summary>
+public class InboxTriageWorker(IServiceScopeFactory scopes, ILogger<InboxTriageWorker> logger) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken ct)
+    {
+        try { await Task.Delay(TimeSpan.FromSeconds(30), ct); } catch (OperationCanceledException) { return; }
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                using var scope = scopes.CreateScope();
+                await scope.ServiceProvider.GetRequiredService<InboxService>().TriagePendingAsync(10, ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
+            catch (Exception ex) { logger.LogWarning(ex, "Porządki w Poczcie nie powiodły się."); }
+            try { await Task.Delay(TimeSpan.FromMinutes(1), ct); } catch (OperationCanceledException) { return; }
+        }
     }
 }
