@@ -1,0 +1,419 @@
+@page "/panel/promocje"
+@layout AdminLayout
+@attribute [Authorize(Roles = "Admin")]
+@inject PromotionService Promos
+@inject IDbContextFactory<PortalDbContext> DbFactory
+@inject IConfiguration Config
+@inject IJSRuntime JS
+@rendermode InteractiveServer
+
+<PageTitle>Promocje — Hantly Portal</PageTitle>
+
+<PanelHeader Title="Promocje" Icon="bi-tag" IconClass="pp-tone-warn"
+             Subtitle="Rabaty na abonament Hantly: kod, warunki, limit miejsc i czas. Pasek na hantly.pl, ceny przekreślone w cenniku i link do reklam." />
+
+@if (_message is not null)
+{
+    <div class="alert @(_msgError ? "alert-danger" : "alert-success") alert-dismissible py-2 small">
+        @_message
+        <button type="button" class="btn-close btn-close-sm" aria-label="Zamknij" @onclick="() => _message = null"></button>
+    </div>
+}
+
+<section class="card border-0 shadow-sm mb-3">
+    <div class="card-header pp-card-header"><span class="pp-icon pp-icon-sm"><i class="bi bi-window-stack"></i></span>Pasek na stronie hantly.pl</div>
+    <div class="card-body">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <select class="form-select form-select-sm w-auto" aria-label="Promocja na pasku" value="@(_bannerId?.ToString() ?? "")" @onchange="BannerChangedAsync">
+                <option value="">Wyłączony</option>
+                @foreach (var i in _list.Where(i => i.Promotion.IsActive))
+                {
+                    <option value="@i.Promotion.Id">@i.Promotion.Name (@i.Promotion.Code) — @StateText(i.State)</option>
+                }
+            </select>
+            @if (_list.FirstOrDefault(i => i.Promotion.Id == _bannerId) is { } b)
+            {
+                <span class="small @(b.Open ? "text-success" : "text-warning")">
+                    <i class="bi @(b.Open ? "bi-eye" : "bi-eye-slash") me-1"></i>@(b.Open ? "Widoczny: pasek, ceny przekreślone i odliczanie w cenniku." : $"Nie widać go teraz — promocja: {StateText(b.State).ToLowerInvariant()}.")
+                </span>
+                <a class="small" href="/" target="_blank" rel="noopener">Zobacz stronę <i class="bi bi-box-arrow-up-right"></i></a>
+            }
+        </div>
+        <div class="form-text small mt-2">Bez paska promocja działa tylko z linku z reklamy (hantly.pl/promo/KOD) i z listy oczekujących. Pasek pokazuje się tylko, gdy promocja trwa i są miejsca.</div>
+    </div>
+</section>
+
+<section class="card border-0 shadow-sm mb-3">
+    <div class="card-header pp-card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span class="d-flex align-items-center gap-2"><span class="pp-icon pp-icon-sm"><i class="bi bi-@(_editId is null ? "plus-lg" : "pencil")"></i></span>@(_editId is null ? "Nowa promocja" : $"Edycja: {_form.Name}")</span>
+        @if (_editId is null)
+        {
+            <button class="btn btn-outline-primary btn-sm" @onclick="FounderTemplate"><i class="bi bi-stars me-1"></i>Wzór: cena założycielska</button>
+        }
+    </div>
+    <div class="card-body">
+        <div class="row g-3">
+            <div class="col-md-5">
+                <label class="form-label small fw-semibold" for="pr-name">Nazwa (widzi ją trener)</label>
+                <input id="pr-name" class="form-control" @bind="_form.Name" @bind:event="oninput" maxlength="80" placeholder="np. Cena założycielska" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold" for="pr-code">Kod</label>
+                <input id="pr-code" class="form-control font-monospace text-uppercase" @bind="_form.Code" @bind:event="oninput" maxlength="40" placeholder="np. START-50" />
+                <div class="form-text small">W linku: hantly.pl/promo/@(PromotionService.NormalizeCode(_form.Code) ?? "KOD")</div>
+            </div>
+            <div class="col-md-4">
+                <span class="form-label small fw-semibold d-block">Rabat</span>
+                <div class="pp-seg flex-wrap" role="group" aria-label="Rodzaj rabatu">
+                    <button type="button" class="@(_form.Kind == PromotionKind.PercentForever ? "active" : "")" @onclick="() => _form.Kind = PromotionKind.PercentForever">−% na zawsze</button>
+                    <button type="button" class="@(_form.Kind == PromotionKind.PercentMonths ? "active" : "")" @onclick="() => _form.Kind = PromotionKind.PercentMonths">−% na miesiące</button>
+                    <button type="button" class="@(_form.Kind == PromotionKind.Trial ? "active" : "")" @onclick="() => _form.Kind = PromotionKind.Trial">Dłuższa próba</button>
+                </div>
+            </div>
+
+            @if (_form.Kind != PromotionKind.Trial)
+            {
+                <div class="col-6 col-md-2">
+                    <label class="form-label small fw-semibold" for="pr-pct">Rabat %</label>
+                    <input id="pr-pct" type="number" min="1" max="90" class="form-control" @bind="_form.Percent" @bind:event="oninput" />
+                </div>
+            }
+            @if (_form.Kind == PromotionKind.PercentMonths)
+            {
+                <div class="col-6 col-md-2">
+                    <label class="form-label small fw-semibold" for="pr-months">Przez miesięcy</label>
+                    <input id="pr-months" type="number" min="1" max="24" class="form-control" @bind="_form.Months" @bind:event="oninput" />
+                </div>
+            }
+            @if (_form.Kind == PromotionKind.Trial)
+            {
+                <div class="col-6 col-md-2">
+                    <label class="form-label small fw-semibold" for="pr-days">+ dni próby</label>
+                    <input id="pr-days" type="number" min="1" max="365" class="form-control" @bind="_form.TrialDays" @bind:event="oninput" />
+                </div>
+            }
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-semibold" for="pr-seats">Limit miejsc</label>
+                <input id="pr-seats" type="number" min="0" class="form-control" @bind="_form.MaxSeats" @bind:event="oninput" />
+                <div class="form-text small">0 = bez limitu</div>
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small fw-semibold" for="pr-from">Od (czas polski)</label>
+                <input id="pr-from" type="datetime-local" class="form-control" @bind="_from" />
+                <div class="form-text small">Puste = od razu</div>
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small fw-semibold" for="pr-to">Do (czas polski)</label>
+                <input id="pr-to" type="datetime-local" class="form-control" @bind="_to" />
+                <div class="form-text small">Puste = bez końca</div>
+            </div>
+
+            <div class="col-md-6">
+                <span class="form-label small fw-semibold d-block">Plany</span>
+                <div class="d-flex flex-wrap gap-3">
+                    @foreach (var p in _plans.Where(p => p.MonthlyPrice > 0))
+                    {
+                        var id = $"pr-plan-{p.Id}";
+                        <div class="form-check mb-0">
+                            <input class="form-check-input" type="checkbox" id="@id" checked="@_form.PlanIds.Contains(p.Id)" @onchange="e => TogglePlan(p.Id, e.Value is true)" />
+                            <label class="form-check-label small" for="@id">@p.Name <span class="text-muted">(@PlanPreview(p))</span></label>
+                        </div>
+                    }
+                </div>
+                <div class="form-text small">Nic nie zaznaczone = wszystkie płatne plany. Plan darmowy nie ma rabatu.</div>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small fw-semibold" for="pr-banner">Tekst paska <span class="text-muted fw-normal">(opcjonalnie)</span></label>
+                <input id="pr-banner" class="form-control" @bind="_form.BannerText" @bind:event="oninput" maxlength="200" placeholder="@AutoBanner" />
+                <div class="form-text small">Puste = „@AutoBanner”. Miejsca i termin pasek dopisze sam.</div>
+            </div>
+
+            <div class="col-12 d-flex flex-wrap gap-4">
+                <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" id="pr-wait" @bind="_form.ReserveFromWaitlist" />
+                    <label class="form-check-label small" for="pr-wait">Zapis na listę oczekujących rezerwuje miejsce (przy zamkniętych zapisach)</label>
+                </div>
+                <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" id="pr-on" @bind="_form.IsActive" />
+                    <label class="form-check-label small" for="pr-on">Włączona</label>
+                </div>
+            </div>
+
+            <div class="col-12">
+                <div class="pr-summary small"><i class="bi bi-info-circle me-1"></i>@Summary</div>
+            </div>
+            <div class="col-12 d-flex flex-wrap gap-2">
+                <button class="btn btn-primary btn-sm" disabled="@_saving" @onclick="SaveAsync"><i class="bi bi-save me-1"></i>@(_editId is null ? "Utwórz promocję" : "Zapisz zmiany")</button>
+                @if (_editId is not null)
+                {
+                    <button class="btn btn-link btn-sm" @onclick="NewForm">Anuluj</button>
+                }
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="card border-0 shadow-sm mb-3">
+    <div class="card-header pp-card-header"><span class="pp-icon pp-icon-sm"><i class="bi bi-list-ul"></i></span>Promocje (@_list.Count)</div>
+    <div class="card-body">
+        @if (_list.Count == 0)
+        {
+            <p class="text-muted small mb-0">Nie ma jeszcze promocji. Zacznij od wzoru „Cena założycielska” powyżej.</p>
+        }
+        <div class="pr-list">
+            @foreach (var i in _list)
+            {
+                var p = i.Promotion;
+                var st = _stats.GetValueOrDefault(p.Id);
+                <article class="pr-item" @key="p.Id">
+                    <div class="pr-top">
+                        <div class="pr-title">
+                            <b>@p.Name</b>
+                            <span class="pr-code font-monospace">@p.Code</span>
+                            <span class="badge @StateClass(i.State)">@StateText(i.State)</span>
+                            @if (p.Banner) { <span class="badge text-bg-warning"><i class="bi bi-window-stack me-1"></i>pasek</span> }
+                        </div>
+                        <div class="pr-terms small">
+                            <b>@p.Label</b>
+                            · @(p.Plans.Count == 0 ? "wszystkie płatne plany" : string.Join(", ", p.Plans.Select(PlanName)))
+                            @if (p.StartsAt is { } s) { <span> · od @Local(s)</span> }
+                            @if (p.EndsAt is { } e) { <span> · do @PromotionService.EndLocal(e).ToString("d MMM yyyy, HH:mm", Pl)</span> }
+                            @if (p.ReserveFromWaitlist) { <span> · rezerwacje z listy</span> }
+                        </div>
+                    </div>
+
+                    @if (p.MaxSeats > 0)
+                    {
+                        var used = Math.Min(p.MaxSeats, i.Used + i.Reserved);
+                        <div class="pr-seats">
+                            <div class="progress" role="progressbar" aria-label="Zajęte miejsca" aria-valuenow="@used" aria-valuemin="0" aria-valuemax="@p.MaxSeats">
+                                <div class="progress-bar bg-success" style="width:@(100.0 * i.Used / p.MaxSeats)%"></div>
+                                <div class="progress-bar bg-warning" style="width:@(100.0 * Math.Min(i.Reserved, p.MaxSeats - Math.Min(i.Used, p.MaxSeats)) / p.MaxSeats)%"></div>
+                            </div>
+                            <span class="small"><b>@i.Used</b> kont + <b>@i.Reserved</b> rezerwacji z @p.MaxSeats miejsc · @(PromotionService.SeatsText(i) ?? "")</span>
+                        </div>
+                    }
+
+                    @if (st is not null)
+                    {
+                        <div class="pr-stats">
+                            <span><b>@st.Visits</b> wejść z linku</span>
+                            <span><b>@st.Reservations</b> rezerwacji</span>
+                            <span><b>@st.Accounts</b> kont</span>
+                            <span><b>@st.Trialing</b> w okresie próbnym</span>
+                            <span><b>@st.Paying</b> płacących</span>
+                            @if (st.Ended > 0) { <span><b>@st.Ended</b> zrezygnowało</span> }
+                        </div>
+                    }
+
+                    <div class="pr-link input-group input-group-sm">
+                        <span class="input-group-text"><i class="bi bi-link-45deg"></i></span>
+                        <input class="form-control font-monospace" readonly value="@LinkOf(p)" aria-label="Link do reklam" />
+                        <button class="btn btn-outline-secondary" @onclick="() => CopyAsync(LinkOf(p))"><i class="bi bi-clipboard me-1"></i>@(_copied == p.Id ? "Skopiowane" : "Kopiuj link do reklam")</button>
+                    </div>
+
+                    <div class="pr-actions">
+                        <button class="btn btn-outline-primary btn-sm" @onclick="() => Edit(i)"><i class="bi bi-pencil me-1"></i>Edytuj</button>
+                        <button class="btn btn-outline-secondary btn-sm" @onclick="() => ToggleAsync(i)">@(p.IsActive ? "Wyłącz" : "Włącz")</button>
+                        <a class="btn btn-outline-secondary btn-sm" href="/panel/tenants?promocja=@p.Id"><i class="bi bi-people me-1"></i>Trenerzy z promocją</a>
+                        @if (_confirmDelete == p.Id)
+                        {
+                            <button class="btn btn-danger btn-sm" @onclick="() => DeleteAsync(p.Id)">Usuń na pewno</button>
+                            <button class="btn btn-link btn-sm" @onclick="() => _confirmDelete = null">Nie</button>
+                        }
+                        else
+                        {
+                            <button class="btn btn-link btn-sm text-danger ms-auto" @onclick="() => _confirmDelete = p.Id"><i class="bi bi-trash3 me-1"></i>Usuń</button>
+                        }
+                    </div>
+                </article>
+            }
+        </div>
+    </div>
+</section>
+
+<section class="card border-0 shadow-sm mb-3">
+    <div class="card-header pp-card-header"><span class="pp-icon pp-icon-sm"><i class="bi bi-question-circle"></i></span>Jak to działa</div>
+    <div class="card-body small">
+        <ul class="mb-0 ps-3">
+            <li><b>Link do reklam</b> (hantly.pl/promo/KOD) zapamiętuje kod na 30 dni i prowadzi na cennik z cenami promocyjnymi, a przy zamkniętych zapisach — na listę oczekujących. W kreatorze kampanii (Marketing) wybierasz promocję, a linki śledzące same ją niosą.</li>
+            <li><b>Miejsca</b> zajmują konta z promocją i rezerwacje z listy oczekujących. Rezerwacja działa, póki adres jest na liście (do @RegistrationLockService.KeepDaysAfterNotify dni po e-mailu o otwarciu zapisów) — e-mail o starcie przypomina o niej.</li>
+            <li><b>Rabat</b> nalicza się sam: przy karcie — kupon w Stripe, przy rachunkach — osobna pozycja „Rabat”. Warunki zapisują się na koncie trenera; późniejsza zmiana promocji dotyczy tylko nowych osób.</li>
+            <li><b>Rezygnacja</b> z abonamentu kończy promocję. Kto wróci, płaci cenę z cennika. „−% na miesiące” dotyczy rozliczenia miesięcznego; roczne dostaje tylko rabat „na zawsze”.</li>
+            <li>Trenerzy z promocją mają plakietkę na liście Trenerzy i opis rabatu na swojej karcie.</li>
+        </ul>
+    </div>
+</section>
+
+@code {
+    private List<PromotionService.Info> _list = [];
+    private Dictionary<int, PromotionService.Stats> _stats = [];
+    private List<Plan> _plans = [];
+    private PromotionService.Form _form = new();
+    private int? _editId, _bannerId, _confirmDelete, _copied;
+    private DateTime? _from, _to;
+    private string? _message;
+    private bool _msgError, _saving;
+
+    private static readonly System.Globalization.CultureInfo Pl = new("pl-PL");
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _plans = await db.Plans.AsNoTracking().Where(p => p.IsActive).OrderBy(p => p.SortOrder).ToListAsync();
+        await LoadAsync();
+        if (_list.Count == 0) FounderTemplate();
+    }
+
+    private async Task LoadAsync()
+    {
+        _list = await Promos.ListAsync();
+        _bannerId = _list.FirstOrDefault(i => i.Promotion.Banner)?.Promotion.Id;
+        _stats = [];
+        foreach (var i in _list) _stats[i.Promotion.Id] = await Promos.StatsAsync(i.Promotion.Id);
+    }
+
+    /// <summary>Cena założycielska: −40% na zawsze dla pierwszych 30, do końca grudnia (czas polski).</summary>
+    private void FounderTemplate()
+    {
+        var now = RegistrationLockService.ToPoland(DateTime.UtcNow);
+        _form = new PromotionService.Form
+        {
+            Name = "Cena założycielska", Code = "ZALOZYCIEL", Kind = PromotionKind.PercentForever, Percent = 40, MaxSeats = 30,
+            ReserveFromWaitlist = true, IsActive = true,
+        };
+        _from = null;
+        _to = new DateTime(now.Year, 12, 31, 23, 59, 0);
+    }
+
+    private void NewForm()
+    {
+        _editId = null;
+        _form = new PromotionService.Form();
+        _from = _to = null;
+    }
+
+    private void Edit(PromotionService.Info i)
+    {
+        var p = i.Promotion;
+        _editId = p.Id;
+        _form = new PromotionService.Form
+        {
+            Name = p.Name, Code = p.Code, Kind = p.Kind, Percent = p.Percent == 0 ? 40 : p.Percent, Months = p.Months == 0 ? 3 : p.Months,
+            TrialDays = p.TrialDays == 0 ? 30 : p.TrialDays, PlanIds = p.Plans.ToList(), MaxSeats = p.MaxSeats,
+            ReserveFromWaitlist = p.ReserveFromWaitlist, IsActive = p.IsActive, BannerText = p.BannerText,
+        };
+        _from = p.StartsAt is { } s ? RegistrationLockService.ToPoland(s) : null;
+        // „Do 23:59” zapisujemy jako 00:00 następnego dnia — w polu pokazujemy z powrotem 23:59.
+        _to = p.EndsAt is { } e ? PromotionService.EndLocal(e) : null;
+    }
+
+    private void TogglePlan(string id, bool on)
+    {
+        if (on && !_form.PlanIds.Contains(id)) _form.PlanIds.Add(id);
+        if (!on) _form.PlanIds.Remove(id);
+    }
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        try
+        {
+            _form.StartsAt = _from is { } f ? RegistrationLockService.FromPoland(f) : null;
+            // Koniec „do 31.12, 23:59” = do 1.01, 00:00 — ostatnia minuta też się liczy.
+            _form.EndsAt = _to is { } t ? RegistrationLockService.FromPoland(t.Hour == 23 && t.Minute == 59 ? t.Date.AddDays(1) : t) : null;
+            var (ok, msg, id) = await Promos.SaveAsync(_editId, _form);
+            Flash(ok, msg);
+            if (!ok) return;
+            if (_editId is null && _bannerId is null && _form.IsActive) await Promos.SetBannerAsync(id); // pierwsza promocja od razu na pasku
+            NewForm();
+            await LoadAsync();
+        }
+        finally { _saving = false; }
+    }
+
+    private async Task BannerChangedAsync(ChangeEventArgs e)
+    {
+        await Promos.SetBannerAsync(int.TryParse(e.Value?.ToString(), out var id) ? id : null);
+        await LoadAsync();
+        Flash(true, _bannerId is null ? "Pasek wyłączony." : "Pasek na stronie ustawiony.");
+    }
+
+    private async Task ToggleAsync(PromotionService.Info i)
+    {
+        var p = i.Promotion;
+        var form = new PromotionService.Form
+        {
+            Name = p.Name, Code = p.Code, Kind = p.Kind, Percent = p.Percent, Months = p.Months, TrialDays = p.TrialDays,
+            PlanIds = p.Plans.ToList(), StartsAt = p.StartsAt, EndsAt = p.EndsAt, MaxSeats = p.MaxSeats,
+            ReserveFromWaitlist = p.ReserveFromWaitlist, IsActive = !p.IsActive, BannerText = p.BannerText,
+        };
+        var (ok, msg, _) = await Promos.SaveAsync(p.Id, form);
+        Flash(ok, ok ? (form.IsActive ? "Promocja włączona." : "Promocja wyłączona — zapisani trenerzy zachowują rabat.") : msg);
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(int id)
+    {
+        var (ok, msg) = await Promos.DeleteAsync(id);
+        _confirmDelete = null;
+        Flash(ok, msg);
+        await LoadAsync();
+    }
+
+    private async Task CopyAsync(string text)
+    {
+        try { await JS.InvokeVoidAsync("navigator.clipboard.writeText", text); _copied = _list.FirstOrDefault(i => LinkOf(i.Promotion) == text)?.Promotion.Id; }
+        catch (JSException) { Flash(false, "Przeglądarka nie pozwoliła skopiować — zaznacz link i skopiuj ręcznie."); }
+    }
+
+    private void Flash(bool ok, string msg) { _message = msg; _msgError = !ok; }
+
+    private string LinkOf(PricePromotion p) => $"{PortalUrls.Public(Config)}/promo/{p.Code}";
+
+    private string PlanName(string id) => _plans.FirstOrDefault(p => p.Id == id)?.Name ?? id;
+
+    private static string Local(DateTime utc) => RegistrationLockService.ToPoland(utc).ToString("d MMM yyyy, HH:mm", Pl);
+
+    private string PlanPreview(Plan p) => _form.Kind == PromotionKind.Trial
+        ? $"{p.MonthlyPrice:0} zł"
+        : $"{p.MonthlyPrice:0} → {PromotionService.Money(PromotionService.Discounted(p.MonthlyPrice, Math.Clamp(_form.Percent, 0, 90)))} zł";
+
+    private string AutoBanner
+    {
+        get
+        {
+            var p = new PricePromotion { Name = string.IsNullOrWhiteSpace(_form.Name) ? "Promocja" : _form.Name.Trim(), Kind = _form.Kind, Percent = _form.Percent, Months = _form.Months, TrialDays = _form.TrialDays, MaxSeats = _form.MaxSeats };
+            return PromotionService.BannerText(new PromotionService.Info(p, PromotionService.State.Active, 0, 0));
+        }
+    }
+
+    private string Summary
+    {
+        get
+        {
+            var p = new PricePromotion { Kind = _form.Kind, Percent = _form.Percent, Months = _form.Months, TrialDays = _form.TrialDays };
+            var who = _form.MaxSeats > 0 ? $"Pierwszych {_form.MaxSeats} trenerów" : "Każdy trener";
+            var when = _to is { } t ? $" zapisanych do {t:d MMMM, HH:mm}" : "";
+            var plans = _form.PlanIds.Count == 0 ? "każdy płatny plan" : string.Join(", ", _form.PlanIds.Select(PlanName));
+            return $"{who}{when} dostaje {p.Label} ({plans}). " + (_form.ReserveFromWaitlist ? "Zapis na listę oczekujących też zajmuje miejsce." : "");
+        }
+    }
+
+    private static string StateText(PromotionService.State s) => s switch
+    {
+        PromotionService.State.Active => "Trwa",
+        PromotionService.State.Scheduled => "Zaplanowana",
+        PromotionService.State.Ended => "Zakończona",
+        PromotionService.State.SoldOut => "Brak miejsc",
+        _ => "Wyłączona",
+    };
+
+    private static string StateClass(PromotionService.State s) => s switch
+    {
+        PromotionService.State.Active => "text-bg-success",
+        PromotionService.State.Scheduled => "text-bg-info",
+        PromotionService.State.SoldOut => "text-bg-warning",
+        _ => "text-bg-secondary",
+    };
+}

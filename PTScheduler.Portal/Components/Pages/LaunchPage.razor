@@ -1,0 +1,143 @@
+@page "/start"
+@layout PublicLayout
+@inject RegistrationLockService Lock
+@inject PublicDemoService Demo
+@inject PromotionService Promos
+@inject NavigationManager Nav
+
+@* Zapisy trenerów zamknięte (Panel → Strona publiczna → Zapisy): odliczanie do otwarcia, lista „powiadom mnie”, kod zaproszenia
+   i konto testowe. Gdy zapisy są otwarte — przekierowanie do kreatora. ?podglad=1 — podgląd dla administratora. *@
+<PageTitle>@_state.Title — Hantly</PageTitle>
+<HeadContent>
+    <meta name="description" content="Hantly — aplikacja dla trenerów personalnych: grafik, zapisy, płatności i aplikacja dla klientów pod Twoją marką. Zapisy ruszają wkrótce — zostaw e-mail albo wypróbuj konto testowe." />
+</HeadContent>
+
+<div class="ld st">
+    <section class="st-hero">
+        <div class="lp-container st-inner">
+            <span class="st-mascot" aria-hidden="true">@((MarkupString)BrandArt.MascotSvg("celebrate", SeasonAccessory(DateTime.UtcNow)))</span>
+            <span class="st-eyebrow"><i class="bi bi-rocket-takeoff"></i>Zapisy dla trenerów</span>
+            <h1>@_state.Title</h1>
+            <p class="st-lead">@_state.Text</p>
+
+            @if (_state.OpensAt is DateTime opens && opens > DateTime.UtcNow)
+            {
+                <p class="st-when">Otwieramy <b>@RegistrationLockService.Friendly(opens)</b></p>
+                <Countdown Target="opens" Css="cd-xl" Reload="true" />
+            }
+            else
+            {
+                <p class="st-when">Termin otwarcia ogłosimy wkrótce.</p>
+            }
+
+            @if (_state.Waitlist && _offer is { } offer && Zapis != "rezerwacja")
+            {
+                <div class="st-offer">
+                    <span class="st-offer-tag"><i class="bi bi-tag-fill"></i>@offer.Promotion.Name</span>
+                    <p class="st-offer-main">@offer.Promotion.Label@(offer.Promotion.MaxSeats > 0 ? $" dla pierwszych {offer.Promotion.MaxSeats} osób z listy" : " dla osób z listy")</p>
+                    <p class="st-offer-meta">
+                        @if (PromotionService.SeatsText(offer) is { } seats) { <b>@seats</b> }
+                        @if (PromotionService.UntilText(offer.Promotion) is { } until) { <span>· zapisy na listę @until</span> }
+                    </p>
+                    <p class="st-offer-note">Zapis rezerwuje miejsce. Rabat naliczy się sam, gdy po otwarciu zapisów założysz konto na ten adres.</p>
+                </div>
+            }
+
+            @if (_state.Waitlist)
+            {
+                <div class="st-form-wrap" id="zapis">
+                    @if (Zapis is "rezerwacja")
+                    {
+                        <p class="st-ok" role="status"><i class="bi bi-gift"></i>Zapisane, a miejsce w promocji jest Twoje! Napiszemy jeden e-mail, gdy otworzymy zapisy — rabat naliczy się sam przy zakładaniu konta na ten adres.</p>
+                    }
+                    else if (Zapis is "ok" or "juz")
+                    {
+                        <p class="st-ok" role="status"><i class="bi bi-envelope-check"></i>@(Zapis == "ok" ? "Zapisane! Napiszemy jeden e-mail, gdy otworzymy zapisy." : "Ten adres już jest na liście — damy znać o starcie.")</p>
+                    }
+                    else
+                    {
+                        <form class="st-form" method="post" action="/powiadom-o-starcie" data-enhance="false">
+                            <AntiforgeryToken />
+                            <input type="hidden" name="src" value="@Src" />
+                            <div class="st-hp" aria-hidden="true"><label>Strona <input name="strona" tabindex="-1" autocomplete="off" /></label></div>
+                            <label class="visually-hidden" for="st-email">Twój e-mail</label>
+                            <div class="st-row">
+                                <input id="st-email" type="email" name="email" required maxlength="160" autocomplete="email" inputmode="email" placeholder="Twój e-mail" />
+                                <button type="submit" class="lp-btn lp-btn-energy"><i class="bi bi-bell"></i>Powiadom mnie</button>
+                            </div>
+                            <label class="st-consent">
+                                <input type="checkbox" name="zgoda" value="tak" required />
+                                <span>Chcę dostać jeden e-mail o otwarciu zapisów. Adres usuniemy @RegistrationLockService.KeepDaysAfterNotify dni po wysyłce; szczegóły w <a href="/polityka-prywatnosci" target="_blank" rel="noopener">polityce prywatności</a>.</span>
+                            </label>
+                            @if (Zapis is "blad" or "zgoda")
+                            {
+                                <p class="st-err" role="alert">@(Zapis == "zgoda" ? "Zaznacz zgodę na wiadomość o starcie." : "Nie udało się zapisać — sprawdź adres e-mail i spróbuj ponownie.")</p>
+                            }
+                        </form>
+                    }
+                </div>
+            }
+
+            @if (_state.AllowInvites)
+            {
+                <details class="st-invite">
+                    <summary>Mam kod zaproszenia</summary>
+                    <form method="get" action="/register" data-enhance="false" class="st-row">
+                        <label class="visually-hidden" for="st-kod">Kod zaproszenia</label>
+                        <input id="st-kod" name="kod" required maxlength="40" autocomplete="off" placeholder="np. START-XYZ" />
+                        @if (!string.IsNullOrEmpty(Src)) { <input type="hidden" name="src" value="@Src" /> }
+                        <button type="submit" class="lp-btn lp-btn-white">Zbuduj aplikację</button>
+                    </form>
+                </details>
+            }
+        </div>
+    </section>
+
+    @if (_demo.Enabled)
+    {
+        <DemoBand ResetHour="_demo.ResetHour" Id="start" />
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "zapis")] public string? Zapis { get; set; }
+    [SupplyParameterFromQuery(Name = "src")] public string? SrcQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "podglad")] public string? Preview { get; set; }
+    [SupplyParameterFromQuery(Name = "promo")] public string? PromoQuery { get; set; }
+
+    private PromotionService.Info? _offer;
+
+    private RegistrationLockService.LockState _state = RegistrationLockService.Evaluate(new Dictionary<string, string>(), DateTime.UtcNow);
+    private PublicDemoService.Config _demo = new(false, null, PublicDemoService.DefaultScenario, null, null);
+
+    private string? Src => PTScheduler.Portal.Services.Social.LinkService.ValidCode(SrcQuery?.ToLowerInvariant()) ? SrcQuery!.ToLowerInvariant() : null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _state = await Lock.GetAsync();
+        if (!_state.Closed && Preview != "1")
+        {
+            var query = new List<string>();
+            if (Src is not null) query.Add("src=" + Src);
+            if (PromotionService.NormalizeCode(PromoQuery) is { } code) query.Add("promo=" + code);
+            Nav.NavigateTo("/register" + (query.Count > 0 ? "?" + string.Join('&', query) : ""));
+            return;
+        }
+        _demo = await Demo.GetConfigAsync();
+        _offer = await Promos.WaitlistOfferAsync();
+    }
+
+    /// <summary>Hantelek na okazję: grudzień — czapka Mikołaja, początek stycznia — Sylwester, luty do 14. — serduszka.</summary>
+    public static string SeasonAccessory(DateTime utc)
+    {
+        var d = RegistrationLockService.ToPoland(utc);
+        return d.Month switch
+        {
+            12 when d.Day >= 27 => "party",
+            12 => "santa",
+            1 when d.Day <= 6 => "party",
+            2 when d.Day is >= 7 and <= 14 => "hearts",
+            _ => "none",
+        };
+    }
+}

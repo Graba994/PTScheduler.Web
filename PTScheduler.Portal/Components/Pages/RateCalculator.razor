@@ -1,0 +1,107 @@
+@page "/kalkulator-stawki-trenera"
+@layout PublicLayout
+
+@* Darmowy kalkulator stawki trenera (narzędzie, do którego inni chętnie linkują). Liczy w przeglądarce — rate-calc.js,
+   bez wysyłania danych; wynik można udostępnić linkiem (pola w adresie). Bez JS widać wzór i domyślny przykład. *@
+
+<PageTitle>Kalkulator stawki trenera personalnego — ile brać za trening | Hantly</PageTitle>
+<SeoMeta Title="Kalkulator stawki trenera personalnego — ile brać za trening | Hantly" Path="/kalkulator-stawki-trenera"
+         OgTitle="Kalkulator stawki trenera personalnego"
+         Description="Darmowy kalkulator dla trenerów: policz minimalną cenę treningu, pakietów 8 i 12 wejść oraz treningu w parze z Twoich kosztów, celu zarobków i realnego grafiku.">
+    @((MarkupString)FaqJsonLd)
+</SeoMeta>
+
+<section class="seo-hero">
+    <div class="pts-container">
+        <div class="seo-eyebrow">Darmowe narzędzie dla trenerów</div>
+        <h1>Kalkulator stawki trenera personalnego</h1>
+        <p class="seo-lead">Wpisz, ile chcesz zarabiać, ile kosztuje Cię praca i ile treningów naprawdę prowadzisz. Kalkulator policzy minimalną cenę treningu i pakietów — liczy w przeglądarce, nic nie wysyłamy.</p>
+    </div>
+</section>
+
+<section class="seo-sec rc" id="kalkulator" data-rate-calc>
+    <div class="pts-container rc-grid">
+        <form class="rc-form" onsubmit="return false" aria-label="Dane do kalkulatora">
+            <fieldset>
+                <legend>Pieniądze</legend>
+                <label>Ile chcesz mieć „na rękę” miesięcznie <span class="rc-unit">zł</span>
+                    <input type="number" name="cel" min="0" step="100" value="8000" inputmode="numeric" /></label>
+                <label>Koszty miesięcznie <span class="rc-unit">zł</span>
+                    <input type="number" name="koszty" min="0" step="50" value="2500" inputmode="numeric" />
+                    <small>Sala lub wynajem, składki, dojazdy, sprzęt, aplikacje, kursy, telefon.</small></label>
+                <label>Podatek od przychodu <span class="rc-unit">%</span>
+                    <input type="number" name="podatek" min="0" max="50" step="0.5" value="12" inputmode="decimal" />
+                    <small>Przykład — wpisz stawkę ze swojej formy opodatkowania.</small></label>
+            </fieldset>
+            <fieldset>
+                <legend>Czas</legend>
+                <label>Treningi w tygodniu (pełny grafik)
+                    <input type="number" name="treningi" min="1" max="80" step="1" value="20" inputmode="numeric" /></label>
+                <label>Tygodnie pracy w roku
+                    <input type="number" name="tygodnie" min="20" max="52" step="1" value="46" inputmode="numeric" />
+                    <small>Bez urlopu, świąt i chorób.</small></label>
+                <label>Odwołania i puste okienka <span class="rc-unit">%</span>
+                    <input type="number" name="odwolania" min="0" max="60" step="1" value="10" inputmode="numeric" /></label>
+                <label>Godziny tygodniowo poza treningami
+                    <input type="number" name="poza" min="0" max="60" step="1" value="6" inputmode="numeric" />
+                    <small>Plany, wiadomości, dojazdy, social media.</small></label>
+            </fieldset>
+        </form>
+
+        <div class="rc-result" aria-live="polite">
+            <div class="rc-main">
+                <span>Minimalna cena treningu</span>
+                <strong data-out="cena">175 zł</strong>
+                <small data-out="opis">przy 69 treningach w miesiącu i 11 935 zł przychodu</small>
+            </div>
+            <ul class="rc-list">
+                <li><span>Pakiet 8 treningów <em>−5%</em></span><b data-out="p8">1330 zł</b></li>
+                <li><span>Pakiet 12 treningów <em>−10%</em></span><b data-out="p12">1890 zł</b></li>
+                <li><span>Trening w parze, za osobę</span><b data-out="para">115 zł</b></li>
+                <li><span>Realnie za godzinę pracy</span><b data-out="godzina">87 zł na rękę</b></li>
+            </ul>
+            <p class="rc-note" data-out="uwaga">Ceny zaokrąglone w górę do 5 zł. To minimum — poniżej dopłacasz do pracy.</p>
+            <div class="rc-actions">
+                <button type="button" class="pts-btn pts-btn-primary" data-rc-share><i class="bi bi-link-45deg"></i> Kopiuj link z wynikiem</button>
+                <a href="/register" class="seo-link">Ustaw takie pakiety w swojej aplikacji <i class="bi bi-arrow-right"></i></a>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="seo-sec">
+    <div class="pts-container">
+        <h2>Jak liczymy</h2>
+        <ol class="seo-steps">
+            <li><h3>Przychód, którego potrzebujesz</h3><p>(cel na rękę + koszty) ÷ (1 − podatek). Tyle musi wpłynąć od klientów w miesiącu.</p></li>
+            <li><h3>Treningi, które naprawdę się odbędą</h3><p>treningi w tygodniu × tygodnie pracy ÷ 12 × (1 − odwołania). Zwykle mniej, niż się wydaje.</p></li>
+            <li><h3>Cena minimalna</h3><p>Przychód ÷ realne treningi. Pakiety liczymy z rabatem 5% i 10%, trening w parze jako 65% ceny za osobę.</p></li>
+        </ol>
+    </div>
+</section>
+
+<section class="seo-sec">
+    <div class="pts-container">
+        <h2>Częste pytania</h2>
+        <div class="seo-faq">
+            @foreach (var (q, a) in Faq)
+            {
+                <details><summary>@q</summary><p>@a</p></details>
+            }
+        </div>
+        <p class="seo-note">Kalkulator daje szacunek do planowania, a nie poradę podatkową. Więcej o ustalaniu cen: <a href="/cennik-trenera-personalnego">jak ustalić cennik trenera</a>.</p>
+    </div>
+</section>
+
+@code {
+    private static readonly (string Q, string A)[] Faq =
+    [
+        ("Ile kosztuje trening personalny?", "To zależy od miasta, doświadczenia i specjalizacji. Zamiast kopiować cudze ceny, policz własne minimum: kalkulator pokazuje, poniżej jakiej ceny dopłacasz do pracy."),
+        ("Dlaczego realna liczba treningów jest mniejsza niż grafik?", "Bo są urlopy, święta, choroby, odwołania i puste okienka między klientami. Liczenie stawki z pełnego grafiku to najczęstszy błąd."),
+        ("Ile rabatu dać na pakiet?", "Zwykle 5–10%. Pakiet daje Ci stały przychód z góry i mniej nieobecności, więc niewielki rabat się opłaca."),
+        ("Ile brać za trening w parze?", "Często 60–70% ceny pojedynczego treningu za osobę — klient płaci mniej, a Ty zarabiasz więcej za godzinę."),
+        ("Czy kalkulator zapisuje moje dane?", "Nie. Liczy wszystko w przeglądarce. Dane trafiają do adresu strony tylko wtedy, gdy klikniesz „Kopiuj link z wynikiem”.")
+    ];
+
+    private static string FaqJsonLd => SeoFaq.JsonLd(Faq);
+}

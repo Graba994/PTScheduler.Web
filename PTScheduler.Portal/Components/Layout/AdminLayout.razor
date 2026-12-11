@@ -1,0 +1,175 @@
+@inherits LayoutComponentBase
+@inject PTScheduler.Portal.Services.UpdateNotifier UpdateNotifier
+@inject Microsoft.EntityFrameworkCore.IDbContextFactory<PTScheduler.Portal.Data.PortalDbContext> DbFactory
+
+<div class="portal-shell">
+    <!-- Pasek górny na telefonie -->
+    <header class="portal-topbar">
+        <button type="button" class="portal-icon-btn" onclick="ptNav.open()" aria-label="Otwórz menu">
+            <i class="bi bi-list"></i>
+        </button>
+        <a href="/panel" class="portal-topbar-brand"><img src="/brand/hantly-mark.svg" alt="" width="26" height="26" /><span>Hantly</span></a>
+        <button type="button" class="portal-icon-btn ms-auto" onclick="ptSearch.open()" aria-label="Szukaj ustawień"><i class="bi bi-search"></i></button>
+    </header>
+    <div class="portal-backdrop" onclick="ptNav.close()"></div>
+
+    <aside class="portal-sidebar" aria-label="Menu panelu">
+        <div class="portal-sidebar-head">
+            <a href="/panel" class="portal-brand" title="Hantly">
+                <img class="portal-brand-mark" src="/brand/hantly-mark.svg" alt="" width="30" height="30" />
+                <span class="portal-label">Hantly</span>
+            </a>
+            <button type="button" class="portal-icon-btn portal-collapse-btn" onclick="ptNav.toggleCollapse()" aria-label="Zwiń lub rozwiń menu" title="Zwiń / rozwiń menu">
+                <i class="bi bi-layout-sidebar-inset"></i>
+            </button>
+            <button type="button" class="portal-icon-btn portal-close-btn" onclick="ptNav.close()" aria-label="Zamknij menu">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
+
+        <button type="button" class="portal-search-btn" onclick="ptSearch.open()" title="Szukaj ustawień (/ albo Ctrl+K)" aria-label="Szukaj ustawień">
+            <i class="bi bi-search"></i><span class="portal-label">Szukaj ustawień…</span><kbd class="portal-label">/</kbd>
+        </button>
+
+        @* Menu z jednego katalogu (PanelNav) — ten sam zasila wyszukiwarkę. Grupy zwija klik w nagłówek (pamięta przeglądarka). *@
+        <nav class="portal-nav" onclick="if (event.target.closest('a')) ptNav.close()">
+            @foreach (var grp in PanelNav.Sections)
+            {
+                @if (grp.Title is not null)
+                {
+                    <button type="button" class="portal-nav-section" data-nav-group="@grp.Key" aria-expanded="true">
+                        <span class="portal-label">@grp.Title</span><i class="bi bi-chevron-down portal-label"></i>
+                    </button>
+                }
+                <div class="portal-nav-group" data-nav-items="@grp.Key">
+                    @foreach (var item in grp.Items)
+                    {
+                        <NavLink href="@item.Href" Match="@(item.Exact ? NavLinkMatch.All : NavLinkMatch.Prefix)" class="portal-nav-item" title="@item.Title">
+                            <i class="bi @item.Icon"></i><span class="portal-label">@item.Title</span>
+                            @if (Badge(item.Badge) is { } badge)
+                            {
+                                <span class="portal-dot" title="@badge"></span>
+                            }
+                        </NavLink>
+                    }
+                </div>
+            }
+        </nav>
+
+        <div class="portal-sidebar-footer">
+            @{ var setup = PanelNav.Footer[0]; }
+            <NavLink href="@setup.Href" class="portal-nav-item" title="@setup.Title">
+                <i class="bi @setup.Icon"></i><span class="portal-label">@setup.Title</span>
+            </NavLink>
+            @* Rzadziej używane — jeden rząd ikon, żeby grupy menu mieściły się bez przewijania. *@
+            <div class="portal-footer-row">
+                @foreach (var item in PanelNav.Footer.Skip(1))
+                {
+                    @if (item.External)
+                    {
+                        <a href="@item.Href" class="portal-icon-btn" target="_blank" rel="noopener" title="@item.Title" aria-label="@item.Title"><i class="bi @item.Icon"></i></a>
+                    }
+                    else
+                    {
+                        <NavLink href="@item.Href" class="portal-icon-btn" title="@item.Title" aria-label="@item.Title"><i class="bi @item.Icon"></i></NavLink>
+                    }
+                }
+                <a href="/api/account/logout" class="portal-icon-btn" title="Wyloguj" aria-label="Wyloguj"><i class="bi bi-box-arrow-left"></i></a>
+            </div>
+        </div>
+    </aside>
+
+    <main class="portal-main">
+        <StatusBar @rendermode="InteractiveServer" />
+        <div class="portal-content">
+            @Body
+        </div>
+    </main>
+    <LeoAssistant @rendermode="InteractiveServer" />
+</div>
+
+@* Wyszukiwarka ustawień (panel-search.js): jak w Androidzie — wyniki od pierwszej litery, ze ścieżką „Strona › Sekcja”. *@
+<div class="pps" id="pps" hidden>
+    <div class="pps-backdrop" data-pps-close></div>
+    <div class="pps-dialog" role="dialog" aria-modal="true" aria-label="Szukaj ustawień">
+        <div class="pps-field">
+            <i class="bi bi-search"></i>
+            <input id="pps-input" type="search" autocomplete="off" spellcheck="false" placeholder="Szukaj ustawień i stron, np. SMTP, zapisy, budżet AI…"
+                   role="combobox" aria-expanded="true" aria-controls="pps-list" aria-autocomplete="list" />
+            <kbd>Esc</kbd>
+        </div>
+        <div class="pps-list" id="pps-list" role="listbox"></div>
+        <div class="pps-foot"><span><kbd>↑</kbd><kbd>↓</kbd> wybór</span><span><kbd>Enter</kbd> otwórz</span><span><kbd>/</kbd> albo <kbd>Ctrl</kbd>+<kbd>K</kbd> szukaj z każdego miejsca</span></div>
+    </div>
+</div>
+@((MarkupString)$"<script type=\"application/json\" id=\"pps-data\">{PanelNav.SearchJson()}</script>")
+
+@code {
+    /// <summary>Opis kropki przy pozycji menu (null — brak kropki).</summary>
+    private string? Badge(string? key) => key switch
+    {
+        "mail" when _mail > 0 => $"Nieprzeczytane wątki: {_mail}",
+        "todo" when _todo > 0 => $"Do zrobienia: {_todo}",
+        "bugs" when _bugs > 0 => $"Nowe zgłoszenia: {_bugs}",
+        "books" when _books > 0 => $"Dokumenty do uwagi: {_books}",
+        "down" when _down > 0 => $"Nie działa: {_down}",
+        "ig" when _igWaiting > 0 => $"Do akceptacji albo z błędem: {_igWaiting}",
+        "update" when UpdateNotifier.UpgradeAvailable => "Dostępna aktualizacja",
+        _ => null,
+    };
+
+    private int _todo;
+    private int _mail;
+    private int _bugs;
+    private int _books;
+    private int _down, _igWaiting;
+
+    // Zgłoszenia ze sklepu czekające na zespół (nowe, zaakceptowane, w realizacji).
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await using var db = DbFactory.CreateDbContext();
+            _todo = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.CountAsync(db.ServiceOrders,
+                o => o.Status == PTScheduler.Portal.Entities.ServiceOrderStatus.Pending
+                  || o.Status == PTScheduler.Portal.Entities.ServiceOrderStatus.Accepted
+                  || o.Status == PTScheduler.Portal.Entities.ServiceOrderStatus.InProgress);
+        }
+        catch { _todo = 0; } // menu nie może się wywrócić przez bazę
+        try
+        {
+            await using var db = DbFactory.CreateDbContext();
+            _mail = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.CountAsync(db.InboxThreads,
+                t => t.Folder == PTScheduler.Portal.Entities.InboxFolder.Inbox && t.Unread > 0);
+        }
+        catch { _mail = 0; }
+        try
+        {
+            await using var db = DbFactory.CreateDbContext();
+            _bugs = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.CountAsync(db.BugReports,
+                r => r.Status == PTScheduler.Portal.Entities.BugReportStatus.New);
+        }
+        catch { _bugs = 0; }
+        try
+        {
+            await using var db = DbFactory.CreateDbContext();
+            _books = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.CountAsync(db.SalesDocuments,
+                d => d.Status == PTScheduler.Portal.Entities.SalesDocumentStatus.Pending);
+        }
+        catch { _books = 0; }
+        try
+        {
+            await using var db = DbFactory.CreateDbContext();
+            _down = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.CountAsync(db.UptimeMonitors,
+                m => m.State == PTScheduler.Portal.Entities.UptimeState.Down && !m.IsPaused);
+        }
+        catch { _down = 0; }
+        try
+        {
+            await using var db = DbFactory.CreateDbContext();
+            _igWaiting = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.CountAsync(db.InstagramPosts,
+                p => p.Status == PTScheduler.Portal.Entities.InstagramPostStatus.ToApprove || p.Status == PTScheduler.Portal.Entities.InstagramPostStatus.Failed);
+        }
+        catch { _igWaiting = 0; }
+    }
+}

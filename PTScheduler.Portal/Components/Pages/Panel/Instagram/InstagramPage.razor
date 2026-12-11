@@ -1,0 +1,226 @@
+@page "/panel/marketing"
+@page "/panel/instagram"
+@page "/panel/social"
+@layout AdminLayout
+@attribute [Authorize(Roles = "Admin")]
+@inject InstagramService Ig
+@inject NavigationManager Nav
+@inject PTScheduler.Portal.Services.Social.DmService Dm
+@rendermode InteractiveServer
+
+@* Marketing: jeden panel do postów, reklam, społeczności i wyników. Sześć obszarów u góry, a w nich zakładki
+   (stare adresy /panel/instagram?t=… i /panel/social?t=… działają dalej — każda zakładka należy do swojego obszaru).
+   Logika postów: InstagramService; kampanie: CampaignService; grupy: GroupService. *@
+
+<PageTitle>Marketing — Hantly Portal</PageTitle>
+
+<PanelHeader Title="Marketing" Icon="bi-megaphone" IconClass="pp-icon-pink"
+             Subtitle="Posty, reklamy, społeczność i wyniki w jednym miejscu. Reklamy powstają wstrzymane — pieniądze wychodzą dopiero po Twoim potwierdzeniu.">
+    <Actions>
+        @if (_account is not null)
+        {
+            <a class="btn btn-outline-secondary btn-sm" href="@($"https://www.instagram.com/{_account.Username}/")" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right me-1"></i>@@@_account.Username</a>
+        }
+        <button class="btn btn-outline-primary btn-sm" @onclick="NewPostAsync"><i class="bi bi-plus-lg me-1"></i>Nowy post</button>
+        <a class="btn btn-primary btn-sm" href="/panel/marketing/kampania"><i class="bi bi-megaphone me-1"></i>Nowa kampania</a>
+    </Actions>
+</PanelHeader>
+
+@if (_flash is not null)
+{
+    <div class="alert @(_flashOk ? "alert-success" : "alert-danger") py-2 small d-flex align-items-center gap-2" role="status">
+        <i class="bi @(_flashOk ? "bi-check-circle" : "bi-exclamation-triangle")"></i><span>@_flash</span>
+        <button type="button" class="btn-close ms-auto" aria-label="Zamknij" @onclick="() => _flash = null"></button>
+    </div>
+}
+
+<nav class="nav pp-tabs mkt-areas mb-2" aria-label="Obszary marketingu">
+    @foreach (var area in Areas)
+    {
+        var on = area.Key == AreaOf(_tab).Key;
+        var count = area.Subs.Sum(sub => CountOf(sub.Key));
+        <button type="button" class="nav-link @(on ? "active" : "")" aria-current="@(on ? "page" : null)" @onclick="() => GoAsync((area.Subs[0].Key, null))">
+            <i class="bi @area.Icon me-1"></i>@area.Label
+            @if (count > 0) { <span class="ig-count">@count</span> }
+        </button>
+    }
+</nav>
+@if (AreaOf(_tab).Subs.Length > 1 || AreaOf(_tab).Key == "tresci")
+{
+    <div class="mkt-subs mb-3" role="tablist" aria-label="@AreaOf(_tab).Label">
+        @foreach (var sub in AreaOf(_tab).Subs)
+        {
+            var on = sub.Key == _tab;
+            <button type="button" role="tab" class="mkt-sub @(on ? "active" : "")" aria-selected="@(on ? "true" : "false")" @onclick="() => GoAsync((sub.Key, null))">
+                <i class="bi @sub.Icon"></i>@sub.Label
+                @if (CountOf(sub.Key) > 0) { <span class="ig-count">@CountOf(sub.Key)</span> }
+            </button>
+        }
+        @if (AreaOf(_tab).Key == "tresci")
+        {
+            <a class="mkt-sub" href="/panel/studio"><i class="bi bi-film"></i>Filmy (Studio)<i class="bi bi-box-arrow-up-right ms-1 small"></i></a>
+        }
+    </div>
+}
+else
+{
+    <div class="mb-3"></div>
+}
+
+@if (_tab == "plan" && _postId is int pid)
+{
+    <IgEditor PostId="pid" Go="GoAsync" Flash="FlashAsync" @key="pid" />
+}
+else if (_tab == "plan")
+{
+    <IgPlan Go="GoAsync" Flash="FlashAsync" />
+}
+else if (_tab == "kalendarz")
+{
+    <IgCalendar Go="GoAsync" Flash="FlashAsync" />
+}
+else if (_tab == "marka")
+{
+    <IgBrand Go="GoAsync" Flash="FlashAsync" />
+}
+else if (_tab == "biblioteka")
+{
+    <IgLibrary Go="GoAsync" Flash="FlashAsync" />
+}
+else if (_tab == "pomysly")
+{
+    <IgIdeas Go="GoAsync" Flash="FlashAsync" />
+}
+else if (_tab == "komentarze")
+{
+    <IgComments Flash="FlashAsync" Changed="RefreshCountsAsync" />
+}
+else if (_tab == "wiadomosci")
+{
+    <IgMessages Flash="FlashAsync" Changed="RefreshCountsAsync" />
+}
+else if (_tab == "obserwacja")
+{
+    <IgWatch Flash="FlashAsync" />
+}
+else if (_tab == "statystyki")
+{
+    <IgStats Flash="FlashAsync" />
+}
+else if (_tab == "autopilot")
+{
+    <IgAutopilot Go="GoAsync" Flash="FlashAsync" />
+}
+else if (_tab == "promocje")
+{
+    <IgAds Flash="FlashAsync" />
+}
+else if (_tab == "kampanie")
+{
+    <MkCampaigns Flash="FlashAsync" />
+}
+else if (_tab == "grupy")
+{
+    <MkGroups Flash="FlashAsync" />
+}
+else if (_tab == "linki")
+{
+    <IgLinks Flash="FlashAsync" />
+}
+else if (_tab == "polaczenie")
+{
+    <MkReadiness />
+    <IgChannels Flash="FlashAsync" Changed="RefreshCountsAsync" />
+}
+else
+{
+    <MkOverview Go="GoAsync" />
+    <h2 class="mkt-h2 mt-4">Media społecznościowe dziś</h2>
+    <IgOverview Go="GoAsync" Flash="FlashAsync" />
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "t")] public string? TabQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "post")] public int? PostQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] public string? OkQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "err")] public string? ErrQuery { get; set; }
+
+    private sealed record Sub(string Key, string Label, string Icon);
+    private sealed record Area(string Key, string Label, string Icon, Sub[] Subs);
+
+    // Sześć obszarów; pierwsza zakładka obszaru otwiera się po kliknięciu w obszar.
+    private static readonly Area[] Areas =
+    [
+        new("przeglad", "Przegląd", "bi-speedometer2", [new("przeglad", "Przegląd", "bi-speedometer2")]),
+        new("kampanie", "Kampanie", "bi-megaphone", [new("kampanie", "Kampanie", "bi-megaphone"), new("promocje", "Promocje Meta", "bi-meta")]),
+        new("tresci", "Treści", "bi-calendar-week",
+        [
+            new("plan", "Plan i posty", "bi-calendar-week"), new("kalendarz", "Kalendarz", "bi-calendar3"), new("pomysly", "Pomysły", "bi-lightbulb"),
+            new("autopilot", "Autopilot", "bi-robot"), new("biblioteka", "Biblioteka", "bi-collection"), new("marka", "Galeria marki", "bi-palette")
+        ]),
+        new("spolecznosc", "Społeczność", "bi-people",
+        [
+            new("komentarze", "Komentarze", "bi-chat-dots"), new("wiadomosci", "Wiadomości", "bi-envelope"),
+            new("grupy", "Grupy", "bi-people"), new("obserwacja", "Obserwacja", "bi-binoculars")
+        ]),
+        new("wyniki", "Wyniki", "bi-graph-up", [new("linki", "Linki i wyniki", "bi-link-45deg"), new("statystyki", "Statystyki", "bi-graph-up")]),
+        new("polaczenia", "Połączenia", "bi-broadcast-pin", [new("polaczenie", "Kanały i konta", "bi-broadcast-pin")])
+    ];
+
+    private static Area AreaOf(string tab) => Areas.FirstOrDefault(a => a.Subs.Any(s => s.Key == tab)) ?? Areas[0];
+    private static bool Known(string? tab) => Areas.Any(a => a.Subs.Any(s => s.Key == tab));
+
+    private int CountOf(string tab) => tab switch
+    {
+        "plan" => _toApprove,
+        "komentarze" => _openComments,
+        "wiadomosci" => _openDms,
+        _ => 0
+    };
+
+    private string _tab = "przeglad";
+    private int? _postId;
+    private InstagramAccount? _account;
+    private int _toApprove, _openComments, _openDms;
+    private string? _flash;
+    private bool _flashOk;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _tab = Known(TabQuery) ? TabQuery! : "przeglad";
+        _postId = PostQuery;
+        if (!string.IsNullOrEmpty(OkQuery)) (_flash, _flashOk) = (OkQuery, true);
+        else if (!string.IsNullOrEmpty(ErrQuery)) (_flash, _flashOk) = (ErrQuery, false);
+        await RefreshCountsAsync();
+    }
+
+    private async Task RefreshCountsAsync()
+    {
+        _account = await Ig.AccountAsync();
+        var o = await Ig.OverviewAsync();
+        _toApprove = o.ToApprove;
+        _openComments = o.OpenComments;
+        _openDms = await Dm.OpenCountAsync();
+    }
+
+    private async Task GoAsync((string Tab, int? Post) to)
+    {
+        _tab = to.Tab;
+        _postId = to.Post;
+        var url = to.Post is int p ? $"/panel/marketing?t={to.Tab}&post={p}" : $"/panel/marketing?t={to.Tab}";
+        Nav.NavigateTo(url, replace: true);
+        await RefreshCountsAsync();
+    }
+
+    private async Task FlashAsync((bool Ok, string Message) m)
+    {
+        (_flash, _flashOk) = (m.Message, m.Ok);
+        await RefreshCountsAsync();
+    }
+
+    private async Task NewPostAsync()
+    {
+        var id = await Ig.CreatePostAsync(InstagramPostKind.Image);
+        await GoAsync(("plan", id));
+    }
+}

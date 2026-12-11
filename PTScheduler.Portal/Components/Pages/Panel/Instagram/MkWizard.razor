@@ -1,0 +1,467 @@
+@page "/panel/marketing/kampania"
+@page "/panel/marketing/kampania/{Id:int}"
+@layout AdminLayout
+@attribute [Authorize(Roles = "Admin")]
+@using PTScheduler.Portal.Services.Social
+@inject CampaignService Campaigns
+@inject PromotionService Promos
+@inject AdsService Ads
+@inject BrandKitService Kit
+@inject IDbContextFactory<PortalDbContext> DbFactory
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@rendermode InteractiveServer
+
+@* Kreator kampanii: cel → odbiorcy → kreacja → platformy i budżet → podgląd. Szkic zapisuje się przy każdym kroku.
+   „Utwórz wstrzymane” tworzy Meta przez API (wstrzymaną) i linki dla paczek; uruchomienie tylko po potwierdzeniu kwoty. *@
+
+<PageTitle>@(_c.Id == 0 ? "Nowa kampania" : _c.Name) — Hantly Portal</PageTitle>
+
+<div class="mkt-wiz">
+    <header class="mkt-wiz-head">
+        <a href="/panel/marketing?t=kampanie" class="fw-semibold text-decoration-none"><i class="bi bi-arrow-left me-1"></i>Marketing</a>
+        <h1>@(_c.Id == 0 ? "Nowa kampania" : _c.Name)</h1>
+        @if (CampaignService.TemplateOf(_c.Template) is { } tpl) { <span class="small text-muted">Szablon: <b>@tpl.Name</b></span> }
+    </header>
+
+    @if (_flash is not null)
+    {
+        <div class="alert @(_flashOk ? "alert-success" : "alert-danger") py-2 small" role="status">@_flash</div>
+    }
+
+    <div class="mkt-wiz-body">
+        <nav class="mkt-steps" aria-label="Kroki kreatora">
+            @for (var i = 1; i <= Steps.Length; i++)
+            {
+                var n = i;
+                var state = Created ? "ok" : _step == n ? "on" : _step > n ? "ok" : "";
+                <button type="button" class="mkt-step @state" disabled="@Created" aria-current="@(_step == n ? "step" : null)" @onclick="() => GoToAsync(n)">
+                    <b>@(state == "ok" ? "✓" : n.ToString())</b>@Steps[n - 1]
+                </button>
+            }
+        </nav>
+
+        <main class="mkt-wiz-main">
+            @if (Created)
+            {
+                @Done
+            }
+            else if (_step == 1)
+            {
+                <section class="pp-card">
+                    <h2 class="pp-card-title mb-1">Po co ta kampania?</h2>
+                    <p class="pp-card-sub mb-3">Od celu zależy, dokąd prowadzi link i co liczymy jako sukces.</p>
+                    <div class="mkt-options">
+                        @foreach (var g in CampaignService.Goals)
+                        {
+                            <button type="button" class="mkt-option @(_c.Goal == g.Key ? "on" : "")" aria-pressed="@(_c.Goal == g.Key ? "true" : "false")" @onclick="() => _c.Goal = g.Key">
+                                <strong>@g.Label</strong><span>@g.Text</span>
+                            </button>
+                        }
+                    </div>
+                    <label class="form-label mt-3 mb-1" for="mkt-promo">Promocja w linku</label>
+                    <select id="mkt-promo" class="form-select" @bind="_c.PromoCode">
+                        <option value="">Bez promocji</option>
+                        @foreach (var i in _promos)
+                        {
+                            <option value="@i.Promotion.Code">@i.Promotion.Name — @i.Promotion.Label@(PromotionService.SeatsText(i) is { } seats ? $" ({seats})" : "")</option>
+                        }
+                    </select>
+                    <div class="form-text">Z promocją link prowadzi przez hantly.pl/promo/KOD: strona pokaże ceny promocyjne, a rabat naliczy się sam. <a href="/panel/promocje">Promocje</a></div>
+                    <label class="form-label mt-3 mb-1" for="mkt-name">Nazwa kampanii (tylko dla Ciebie)</label>
+                    <input id="mkt-name" class="form-control" maxlength="120" @bind="_c.Name" />
+                </section>
+            }
+            else if (_step == 2)
+            {
+                <section class="pp-card">
+                    <h2 class="pp-card-title mb-3">Do kogo mówimy?</h2>
+                    <div class="pp-label">Gdzie</div>
+                    <div class="mkt-pills mb-3">
+                        <button type="button" class="mkt-pill @(_cities.Count == 0 ? "on" : "")" @onclick="() => _cities.Clear()">Cała Polska</button>
+                        @foreach (var city in CampaignService.Cities)
+                        {
+                            var on = _cities.Contains(city);
+                            <button type="button" class="mkt-pill @(on ? "on" : "")" aria-pressed="@(on ? "true" : "false")" @onclick="() => Toggle(_cities, city)">@city</button>
+                        }
+                    </div>
+                    <div class="pp-label">Zainteresowania (Meta)</div>
+                    <div class="mkt-pills mb-2">
+                        @foreach (var i in _interests)
+                        {
+                            <button type="button" class="mkt-pill on" title="Usuń" @onclick="() => _interests.Remove(i)">@i.Name <i class="bi bi-x"></i></button>
+                        }
+                    </div>
+                    <div class="d-flex gap-2 mb-1" style="max-width:520px">
+                        <label class="visually-hidden" for="mkt-int">Szukaj zainteresowania</label>
+                        <input id="mkt-int" class="form-control form-control-sm" placeholder="np. trening personalny, fitness" @bind="_interestQuery" @bind:event="oninput" />
+                        <button class="btn btn-outline-primary btn-sm" disabled="@(string.IsNullOrWhiteSpace(_interestQuery))" @onclick="SearchInterestsAsync">Szukaj</button>
+                    </div>
+                    @if (_interestError is not null) { <div class="small text-muted mb-2">@_interestError</div> }
+                    <div class="mkt-pills mb-3">
+                        @foreach (var r in _interestResults.Where(r => !_interests.Any(i => i.Id == r.Id)))
+                        {
+                            <button type="button" class="mkt-pill" @onclick="() => _interests.Add((r.Id, r.Name))">+ @r.Name</button>
+                        }
+                    </div>
+                    <div class="pp-label">Wiek</div>
+                    <div class="d-flex align-items-center gap-2 mb-3">
+                        <label class="visually-hidden" for="mkt-age-min">Wiek od</label>
+                        <input id="mkt-age-min" type="number" min="18" max="64" class="form-control form-control-sm" style="max-width:90px" @bind="_c.AgeMin" />
+                        <span>–</span>
+                        <label class="visually-hidden" for="mkt-age-max">Wiek do</label>
+                        <input id="mkt-age-max" type="number" min="19" max="65" class="form-control form-control-sm" style="max-width:90px" @bind="_c.AgeMax" />
+                        <span class="small text-muted">lat</span>
+                    </div>
+                    <p class="mkt-note mb-0">Bez remarketingu: nie używamy ciasteczek śledzących, więc nie pokazujemy reklam osobom „po wizycie na stronie”. Wyniki liczymy linkiem śledzącym.</p>
+                </section>
+            }
+            else if (_step == 3)
+            {
+                <section class="pp-card">
+                    <h2 class="pp-card-title mb-3">Co pokazujemy?</h2>
+                    <div class="mkt-options mb-3">
+                        <button type="button" class="mkt-option @(_c.Visual == "grafika" ? "on" : "")" @onclick='() => _c.Visual = "grafika"'><strong>Grafika</strong><span>Z Biblioteki albo Galerii marki — działa na każdej platformie, także przez API Meta.</span></button>
+                        <button type="button" class="mkt-option @(_c.Visual == "film" ? "on" : "")" @onclick='() => _c.Visual = "film"'><strong>Film ze Studia</strong><span>9:16 — do paczki (TikTok, Shorts). Na Meta: opublikuj rolkę i podbij ją w Promocjach.</span></button>
+                    </div>
+                    @if (_c.Visual == "grafika")
+                    {
+                        @if (_images.Count == 0)
+                        {
+                            <p class="pp-card-sub">W Bibliotece nie ma jeszcze grafik. Zrób ją w <a href="/panel/marketing?t=marka">Galerii marki</a> albo wgraj w <a href="/panel/marketing?t=biblioteka">Bibliotece</a>.</p>
+                        }
+                        <div class="mkt-images">
+                            @foreach (var img in _images)
+                            {
+                                <button type="button" class="mkt-image @(_c.ImageId == img.Id ? "on" : "")" aria-pressed="@(_c.ImageId == img.Id ? "true" : "false")" @onclick="() => _c.ImageId = img.Id">
+                                    <img src="/api/panel/library/@(img.Id).jpg?w=240" alt="@img.Title" loading="lazy" />
+                                </button>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        @if (_films.Count == 0) { <p class="pp-card-sub">Nie ma gotowych filmów — przygotuj je w <a href="/panel/studio">Studiu</a>.</p> }
+                        <div class="mkt-options">
+                            @foreach (var f in _films)
+                            {
+                                <button type="button" class="mkt-option @(_c.FilmId == f.Id ? "on" : "")" @onclick="() => _c.FilmId = f.Id"><strong>@(string.IsNullOrWhiteSpace(f.Title) ? $"Film #{f.Id}" : f.Title)</strong><span>9:16 · ze Studia</span></button>
+                            }
+                        </div>
+                    }
+
+                    <div class="d-flex flex-wrap align-items-center gap-2 mt-4 mb-2">
+                        <span class="pp-label mb-0">Tekst reklamy</span>
+                        <button class="btn btn-outline-primary btn-sm" @onclick="SuggestAsync" disabled="@_busy"><i class="bi bi-stars me-1"></i>Zaproponuj 3 wersje</button>
+                        @if (_variantNote is not null) { <span class="small text-muted">@_variantNote</span> }
+                    </div>
+                    @if (_variants.Count > 0)
+                    {
+                        <div class="mkt-options mb-3">
+                            @foreach (var v in _variants)
+                            {
+                                <button type="button" class="mkt-option @(_c.Headline == v.Headline ? "on" : "")" @onclick="() => { _c.Headline = v.Headline; _c.Body = v.Body; }"><strong>@v.Headline</strong><span>@v.Body</span></button>
+                            }
+                        </div>
+                    }
+                    <label class="form-label mb-1" for="mkt-head">Nagłówek <span class="text-muted small">(@_c.Headline.Length/40)</span></label>
+                    <input id="mkt-head" class="form-control mb-2" maxlength="120" @bind="_c.Headline" @bind:event="oninput" />
+                    <label class="form-label mb-1" for="mkt-body">Tekst <span class="text-muted small">(@_c.Body.Length/150 zalecane)</span></label>
+                    <textarea id="mkt-body" class="form-control" rows="3" maxlength="600" @bind="_c.Body" @bind:event="oninput"></textarea>
+                    <p class="small text-muted mt-2 mb-0">Formaty przygotują się same: 1:1, 4:5, 9:16 (Stories, Reels, TikTok), 1,91:1 i 16:9 (Google, YouTube, LinkedIn), 2:3 (Pinterest).</p>
+                </section>
+            }
+            else if (_step == 4)
+            {
+                <section class="pp-card">
+                    <h2 class="pp-card-title mb-3">Gdzie i za ile?</h2>
+                    <div class="mkt-options mb-3">
+                        @foreach (var p in CampaignService.Platforms)
+                        {
+                            var on = _platforms.Contains(p.Key);
+                            <button type="button" class="mkt-option mkt-option-row @(on ? "on" : "")" aria-pressed="@(on ? "true" : "false")" @onclick="() => Toggle(_platforms, p.Key)">
+                                <strong><i class="bi @p.Icon me-2"></i>@p.Label</strong><span>@(p.Api ? "przez API · powstaje wstrzymana" : "paczka do wgrania")</span>
+                            </button>
+                        }
+                    </div>
+                    <div class="d-flex flex-wrap gap-3 align-items-end">
+                        <div>
+                            <label class="form-label mb-1" for="mkt-daily">Budżet dzienny (razem)</label>
+                            <div class="input-group input-group-sm" style="max-width:160px"><input id="mkt-daily" type="number" min="5" max="500" step="5" class="form-control" @bind="_c.DailyBudget" @bind:event="oninput" /><span class="input-group-text">zł</span></div>
+                        </div>
+                        <div>
+                            <label class="form-label mb-1" for="mkt-days">Dni</label>
+                            <input id="mkt-days" type="number" min="1" max="30" class="form-control form-control-sm" style="max-width:100px" @bind="_c.Days" @bind:event="oninput" />
+                        </div>
+                    </div>
+                    <p class="mt-3 mb-0">@_c.Days dni × @Money(_c.DailyBudget) = <b>najwyżej @Money(CampaignService.Total(_c))</b>. W limicie miesięcznym zostało: <b>@Money(Math.Max(0, _room))</b>.</p>
+                </section>
+            }
+            else
+            {
+                <section class="pp-card">
+                    <h2 class="pp-card-title mb-3">Podgląd</h2>
+                    <div class="mkt-previews">
+                        <figure class="mkt-preview">
+                            <div class="mkt-preview-art mkt-art-45">@Art()<div class="mkt-preview-copy"><small>Hantly · sponsorowane</small><strong>@_c.Headline</strong></div></div>
+                            <figcaption>Facebook / Instagram · post 4:5</figcaption>
+                        </figure>
+                        <figure class="mkt-preview">
+                            <div class="mkt-preview-art mkt-art-916">@Art()<div class="mkt-preview-copy"><strong>@_c.Headline</strong><span class="mkt-preview-cta">@CtaLabel</span></div></div>
+                            <figcaption>Stories · Reels · TikTok · 9:16</figcaption>
+                        </figure>
+                        <figure class="mkt-preview mkt-preview-search">
+                            <small class="text-success">Sponsorowane · hantly.pl</small>
+                            <strong>@CampaignService.Clip(_c.Headline, 30)</strong>
+                            <span>@CampaignService.Clip(_c.Body, 90)</span>
+                            <figcaption>Google · wyszukiwarka</figcaption>
+                        </figure>
+                    </div>
+                    <ul class="mkt-checks mt-3">
+                        <li><i class="bi bi-check2-circle"></i>Każda reklama powstanie <b>wstrzymana</b> — nic nie kosztuje, dopóki nie potwierdzisz kwoty.</li>
+                        <li><i class="bi bi-check2-circle"></i>Link prowadzi do: <b>@CampaignService.TargetOf(_c)</b>, osobny dla każdej platformy.</li>
+                        @if (_platforms.Any(k => k != "meta")) { <li><i class="bi bi-check2-circle"></i>@string.Join(", ", _platforms.Where(k => k != "meta").Select(k => CampaignService.PlatformOf(k)!.Label)): paczka do wgrania (teksty, pliki, linki).</li> }
+                    </ul>
+                </section>
+            }
+
+            @if (!Created)
+            {
+                <div class="mkt-wiz-nav">
+                    <button class="btn btn-outline-secondary" @onclick="BackAsync" disabled="@(_step == 1 || _busy)">Wstecz</button>
+                    @if (_step < Steps.Length)
+                    {
+                        <button class="btn btn-primary" @onclick="NextAsync" disabled="@_busy">Dalej</button>
+                    }
+                    else
+                    {
+                        <button class="btn btn-primary" @onclick="CreateAsync" disabled="@_busy">@(_busy ? "Tworzę…" : "Utwórz wstrzymane")</button>
+                    }
+                </div>
+            }
+        </main>
+
+        <aside class="mkt-summary pp-card" aria-label="Podsumowanie">
+            <h2 class="pp-card-title mb-2">Podsumowanie</h2>
+            <dl class="pp-kv">
+                <div><dt>Cel</dt><dd>@CampaignService.GoalOf(_c.Goal).Label</dd></div>
+                @if (_promos.FirstOrDefault(i => i.Promotion.Code == _c.PromoCode) is { } promo)
+                {
+                    <div><dt>Promocja</dt><dd>@promo.Promotion.Name: @promo.Promotion.Label</dd></div>
+                }
+                <div><dt>Gdzie</dt><dd>@(_cities.Count == 0 ? "Cała Polska" : string.Join(", ", _cities))</dd></div>
+                <div><dt>Wiek</dt><dd>@_c.AgeMin–@_c.AgeMax</dd></div>
+                <div><dt>Platformy</dt><dd>@(_platforms.Count == 0 ? "—" : string.Join(", ", _platforms.Select(k => CampaignService.PlatformOf(k)!.Label.Split(':')[0])))</dd></div>
+                <div><dt>Budżet</dt><dd>@Money(_c.DailyBudget) / dzień</dd></div>
+                <div><dt>Najwięcej</dt><dd>@Money(CampaignService.Total(_c))</dd></div>
+            </dl>
+        </aside>
+    </div>
+</div>
+
+@code {
+    [Parameter] public int? Id { get; set; }
+    [SupplyParameterFromQuery(Name = "szablon")] public string? TemplateQuery { get; set; }
+
+    private static readonly string[] Steps = ["Cel", "Odbiorcy", "Kreacja", "Platformy i budżet", "Podgląd"];
+
+    private AdCampaign _c = new();
+    private AdPromotion? _promotion;
+    private int _step = 1;
+    private bool _busy, _confirm;
+    private string? _flash;
+    private bool _flashOk;
+    private decimal _room;
+    private List<string> _cities = [], _platforms = [];
+    private List<(string Id, string Name)> _interests = [];
+    private string _interestQuery = "";
+    private string? _interestError;
+    private List<AdsClient.Interest> _interestResults = [];
+    private List<LibraryItem> _images = [];
+    private List<StudioVideo> _films = [];
+    private List<CampaignService.Variant> _variants = [];
+    private string? _variantNote;
+    private static readonly System.Globalization.CultureInfo Pl = new("pl-PL");
+
+    private bool Created => _c.Status != AdCampaignStatus.Draft;
+    private string CtaLabel => _c.Goal switch { "demo" => "Zobacz demo", "rejestracje" => "Załóż konto", _ => "Zapisz się" };
+
+    /// <summary>Promocje, które trwają (do wyboru w linku kampanii).</summary>
+    private List<PromotionService.Info> _promos = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _c = Id is int id && await Campaigns.GetAsync(id) is { } existing ? existing : CampaignService.FromTemplate(TemplateQuery);
+        _cities = _c.Cities.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        _platforms = CampaignService.PlatformKeys(_c);
+        _interests = CampaignService.Interests(_c);
+        if (_interests.Count == 0 && _c.Id == 0) _interestQuery = "trening personalny";
+        _images = await Kit.UploadsAsync(48);
+        _promos = (await Promos.ListAsync()).Where(i => i.Open || i.Promotion.Code == _c.PromoCode).ToList();
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _films = await db.StudioVideos.AsNoTracking()
+            .Where(v => v.Status == StudioVideoStatus.ReadyToPublish || v.Status == StudioVideoStatus.Published)
+            .OrderByDescending(v => v.Id).Take(20).ToListAsync();
+        if (_c.PromotionId is int pid) _promotion = await db.AdPromotions.AsNoTracking().FirstOrDefaultAsync(p => p.Id == pid);
+        _room = await Campaigns.RoomAsync(_c.Id == 0 ? null : _c.Id);
+        if (Created) _step = Steps.Length;
+    }
+
+    private static void Toggle(List<string> list, string value)
+    {
+        if (!list.Remove(value)) list.Add(value);
+    }
+
+    private void Sync()
+    {
+        _c.Cities = string.Join(", ", _cities);
+        _c.Platforms = string.Join(",", _platforms);
+        _c.InterestsJson = CampaignService.InterestsJsonOf(_interests);
+    }
+
+    // Każdy krok zapisuje szkic, żeby nic nie przepadło po zamknięciu karty.
+    private async Task SaveDraftAsync()
+    {
+        Sync();
+        var wasNew = _c.Id == 0;
+        var id = await Campaigns.SaveAsync(_c);
+        _c.Id = id;
+        // Adres szkicu w pasku bez przeładowania (nawigacja Blazora utworzyłaby stronę od nowa — kreator wróciłby do kroku 1).
+        if (wasNew && id > 0)
+            try { await JS.InvokeVoidAsync("history.replaceState", null, "", $"/panel/marketing/kampania/{id}"); } catch (JSException) { }
+    }
+
+    private string? StepError() => _step switch
+    {
+        1 when string.IsNullOrWhiteSpace(_c.Name) => "Nazwij kampanię.",
+        2 when _c.AgeMin < 18 || _c.AgeMax > 65 || _c.AgeMin >= _c.AgeMax => "Wiek odbiorców: od 18 do 65 lat.",
+        3 when _c.Visual == "grafika" && _c.ImageId is null => "Wybierz grafikę.",
+        3 when _c.Visual == "film" && _c.FilmId is null => "Wybierz film.",
+        3 when string.IsNullOrWhiteSpace(_c.Headline) || string.IsNullOrWhiteSpace(_c.Body) => "Uzupełnij nagłówek i tekst.",
+        4 when _platforms.Count == 0 => "Wybierz co najmniej jedną platformę.",
+        _ => null
+    };
+
+    private async Task NextAsync()
+    {
+        if (StepError() is { } err) { (_flash, _flashOk) = (err, false); return; }
+        _flash = null;
+        await SaveDraftAsync();
+        _step++;
+        if (_step == 4) _room = await Campaigns.RoomAsync(_c.Id);
+    }
+
+    private async Task BackAsync()
+    {
+        _flash = null;
+        await SaveDraftAsync();
+        _step = Math.Max(1, _step - 1);
+    }
+
+    private async Task GoToAsync(int step)
+    {
+        if (Created || step == _step) return;
+        if (step > _step && StepError() is { } err) { (_flash, _flashOk) = (err, false); return; }
+        _flash = null;
+        await SaveDraftAsync();
+        _step = step;
+    }
+
+    private async Task SearchInterestsAsync()
+    {
+        var (items, error) = await Ads.InterestsAsync(_interestQuery);
+        _interestResults = items.Take(12).ToList();
+        _interestError = error is null ? (items.Count == 0 ? "Nic nie znaleziono." : null) : $"Wyszukiwanie zainteresowań działa po połączeniu konta reklamowego Meta ({error}). Możesz to pominąć.";
+    }
+
+    private async Task SuggestAsync()
+    {
+        _busy = true;
+        (_variants, _variantNote) = await Campaigns.VariantsAsync(_c);
+        _busy = false;
+    }
+
+    private async Task CreateAsync()
+    {
+        Sync();
+        if (CampaignService.Validate(_c, _room) is { } err) { (_flash, _flashOk) = (err, false); return; }
+        _busy = true;
+        await SaveDraftAsync();
+        var (ok, message) = await Campaigns.CreateAsync(_c.Id);
+        _busy = false;
+        (_flash, _flashOk) = (message, ok);
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        _c = await Campaigns.GetAsync(_c.Id) ?? _c;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _promotion = _c.PromotionId is int pid ? await db.AdPromotions.AsNoTracking().FirstOrDefaultAsync(p => p.Id == pid) : null;
+        _room = await Campaigns.RoomAsync(_c.Id);
+    }
+
+    private async Task ActivateAsync()
+    {
+        _busy = true;
+        var (ok, message) = await Campaigns.ActivateAsync(_c.Id, _confirm);
+        _busy = false;
+        (_flash, _flashOk) = (message, ok);
+        _confirm = false;
+        await ReloadAsync();
+    }
+
+    private async Task PauseAsync()
+    {
+        _busy = true;
+        var (ok, message) = await Campaigns.PauseAsync(_c.Id);
+        _busy = false;
+        (_flash, _flashOk) = (message, ok);
+        await ReloadAsync();
+    }
+
+    private RenderFragment Art() => __builder =>
+    {
+        if (_c.Visual == "grafika" && _c.ImageId is int img)
+        {
+            <img src="/api/panel/library/@(img).jpg?w=480" alt="" />
+        }
+    };
+
+    private RenderFragment Done => __builder =>
+    {
+        var (label, tone) = CampaignService.Display(_c, _promotion);
+        var others = CampaignService.PlatformKeys(_c).Where(k => k != "meta" || _promotion is null).ToList();
+        <section class="pp-card">
+            <span class="pp-chip pp-tone-@tone mb-2">@label</span>
+            <h2 class="pp-card-title mb-2">@(_c.Status == AdCampaignStatus.Active ? "Kampania działa" : _c.Status == AdCampaignStatus.Failed ? "Kampania nie powstała" : "Kampania utworzona")</h2>
+            @if (_c.Error is not null) { <p class="small text-danger">@_c.Error</p> }
+            @if (_promotion is not null && _c.Status == AdCampaignStatus.Paused)
+            {
+                <div class="mkt-confirm">
+                    <strong>Uruchomienie kosztuje najwięcej @Money(CampaignService.Total(_c)) w ciągu @_c.Days dni.</strong>
+                    <label class="d-flex gap-2 align-items-start mt-2 mb-3">
+                        <input type="checkbox" class="form-check-input mt-1" @bind="_confirm" />
+                        <span>Rozumiem — Meta może pobrać do @Money(CampaignService.Total(_c)) z karty konta reklamowego.</span>
+                    </label>
+                    <button class="btn btn-primary" disabled="@(!_confirm || _busy)" @onclick="ActivateAsync"><i class="bi bi-play-fill me-1"></i>Uruchom kampanię</button>
+                </div>
+            }
+            @if (_c.Status == AdCampaignStatus.Active)
+            {
+                <p class="mb-3">Meta sprawdza reklamę (zwykle do 24 godzin), potem zacznie się wyświetlać. Wyniki zobaczysz w zakładce Kampanie.</p>
+                <button class="btn btn-outline-secondary" @onclick="PauseAsync" disabled="@_busy"><i class="bi bi-pause-fill me-1"></i>Wstrzymaj</button>
+            }
+            @if (others.Count > 0 && _c.Status != AdCampaignStatus.Failed)
+            {
+                <div class="mt-3">
+                    <p class="mb-2">@string.Join(", ", others.Select(k => CampaignService.PlatformOf(k)!.Label)): pobierz paczkę i wgraj ją w panelu platformy. W środku są teksty w limitach znaków, grafiki w rozmiarach i linki śledzące.</p>
+                    <a class="btn btn-outline-primary" href="/api/panel/marketing/kampania/@_c.Id/paczka.zip" download><i class="bi bi-download me-1"></i>Pobierz paczkę</a>
+                </div>
+            }
+            <div class="mt-4"><a href="/panel/marketing?t=kampanie">Wróć do kampanii</a></div>
+        </section>
+    };
+
+    private static string Money(decimal v) => v.ToString(v % 1 == 0 ? "N0" : "N2", Pl) + " zł";
+}

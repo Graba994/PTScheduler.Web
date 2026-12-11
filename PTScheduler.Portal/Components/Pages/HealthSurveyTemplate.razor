@@ -1,0 +1,117 @@
+@page "/ankieta-zdrowotna-wzor"
+@layout PublicLayout
+
+@* Wzór ankiety zdrowotnej przed pierwszym treningiem (do wydruku). Pytania własne, w duchu typowych ankiet przesiewowych
+   przed wysiłkiem; ankieta nie zastępuje badania lekarskiego. Druk: przycisk albo Ctrl+P (styl wydruku w public.css). *@
+
+<PageTitle>Ankieta zdrowotna przed treningiem — wzór do druku | Hantly</PageTitle>
+<SeoMeta Title="Ankieta zdrowotna przed treningiem — wzór do druku | Hantly" Path="/ankieta-zdrowotna-wzor"
+         OgTitle="Ankieta zdrowotna przed treningiem personalnym — wzór"
+         Description="Darmowy wzór ankiety zdrowotnej dla trenera personalnego: pytania przesiewowe przed wysiłkiem, cele klienta i zgoda RODO na dane o zdrowiu. Wydrukuj albo zapisz jako PDF.">
+    @((MarkupString)FaqJsonLd)
+</SeoMeta>
+
+<section class="seo-hero td-noprint">
+    <div class="pts-container">
+        <div class="seo-eyebrow">Darmowy wzór dla trenerów</div>
+        <h1>Ankieta zdrowotna przed pierwszym treningiem</h1>
+        <p class="seo-lead">Gotowy wzór do wydruku: pytania o zdrowie przed wysiłkiem, cele i doświadczenie klienta oraz zgoda na przetwarzanie danych o zdrowiu.</p>
+        <div class="seo-ctas">
+            <button type="button" class="pts-btn pts-btn-primary" onclick="window.print()"><i class="bi bi-printer"></i> Drukuj / zapisz PDF</button>
+            <a href="/wzor-regulaminu-treningow" class="seo-link">Potrzebujesz też regulaminu?</a>
+        </div>
+    </div>
+</section>
+
+<section class="seo-sec">
+    <div class="pts-container">
+        <article class="td-doc td-survey">
+            <h2>Ankieta zdrowotna przed treningiem</h2>
+            <div class="td-fields">
+                <div><span>Imię i nazwisko</span><i></i></div>
+                <div><span>Data urodzenia</span><i></i></div>
+                <div><span>Telefon do osoby bliskiej (w nagłych wypadkach)</span><i></i></div>
+                <div><span>Data wypełnienia</span><i></i></div>
+            </div>
+
+            @foreach (var (title, questions) in Questions)
+            {
+                <h3>@title</h3>
+                <table class="td-q">
+                    <thead><tr><th scope="col">Pytanie</th><th scope="col">Tak</th><th scope="col">Nie</th></tr></thead>
+                    <tbody>
+                        @foreach (var q in questions)
+                        {
+                            <tr><td>@q</td><td><span class="td-box"></span></td><td><span class="td-box"></span></td></tr>
+                        }
+                    </tbody>
+                </table>
+            }
+            <p class="td-hint">Jeśli zaznaczono „Tak” przy którymkolwiek pytaniu, opisz to poniżej. Odpowiedź „Tak” nie wyklucza treningu — oznacza, że przed rozpoczęciem warto skonsultować się z lekarzem.</p>
+            <div class="td-lines"><i></i><i></i><i></i></div>
+
+            <h3>Cele i doświadczenie</h3>
+            <div class="td-fields td-fields-1">
+                <div><span>Główny cel treningów</span><i></i></div>
+                <div><span>Dotychczasowa aktywność (co, jak często)</span><i></i></div>
+                <div><span>Ile razy w tygodniu możesz trenować</span><i></i></div>
+            </div>
+
+            <h3>Zgoda</h3>
+            <p class="td-consent"><span class="td-box"></span> Wyrażam zgodę na przetwarzanie moich danych o stanie zdrowia podanych w tej ankiecie przez <span class="td-blank"></span> w celu bezpiecznego zaplanowania i prowadzenia treningów. Zgodę mogę wycofać w każdej chwili. Oświadczam, że podane informacje są zgodne z prawdą i poinformuję trenera o każdej zmianie stanu zdrowia.</p>
+            <div class="td-fields">
+                <div><span>Data</span><i></i></div>
+                <div><span>Podpis</span><i></i></div>
+            </div>
+            <p class="td-foot">Ankieta nie zastępuje badania lekarskiego. Wzór: hantly.pl/ankieta-zdrowotna-wzor</p>
+        </article>
+        <p class="td-disclaimer td-noprint"><i class="bi bi-info-circle"></i> Dane o zdrowiu to dane szczególnej kategorii (RODO): przechowuj wypełnione ankiety bezpiecznie i tylko tak długo, jak to potrzebne. W Hantly klient wypełnia ankietę w aplikacji, a Ty od razu widzisz odpowiedzi, które wymagają uwagi.</p>
+    </div>
+</section>
+
+<section class="seo-sec td-noprint">
+    <div class="pts-container">
+        <h2>Częste pytania</h2>
+        <div class="seo-faq">
+            @foreach (var (q, a) in Faq)
+            {
+                <details><summary>@q</summary><p>@a</p></details>
+            }
+        </div>
+    </div>
+</section>
+
+@code {
+    private static readonly (string Title, string[] Questions)[] Questions =
+    [
+        ("Zdrowie ogólne",
+        [
+            "Czy lekarz kiedykolwiek stwierdził u Ciebie chorobę serca, zaburzenia rytmu serca lub nadciśnienie?",
+            "Czy odczuwasz ból lub ucisk w klatce piersiowej — w spoczynku, przy codziennych czynnościach albo podczas wysiłku?",
+            "Czy w ostatnich 12 miesiącach zdarzyły Ci się zawroty głowy z utratą równowagi albo utrata przytomności?",
+            "Czy masz zdiagnozowaną inną chorobę przewlekłą (np. cukrzycę, astmę, chorobę tarczycy lub nerek)?",
+            "Czy przyjmujesz na stałe leki (np. na ciśnienie, serce, cukrzycę)?"
+        ]),
+        ("Układ ruchu",
+        [
+            "Czy masz problem z kośćmi, stawami, mięśniami lub kręgosłupem, który może nasilić się przy wysiłku?",
+            "Czy w ostatnich 12 miesiącach był uraz, zabieg lub operacja?"
+        ]),
+        ("Inne",
+        [
+            "Czy jesteś w ciąży lub w okresie do 6 miesięcy po porodzie?",
+            "Czy lekarz zalecił Ci ograniczenie aktywności fizycznej?",
+            "Czy jest coś jeszcze, o czym trener powinien wiedzieć przed treningiem?"
+        ])
+    ];
+
+    private static readonly (string Q, string A)[] Faq =
+    [
+        ("Po co ankieta zdrowotna przed treningiem personalnym?", "Żeby dopasować trening do zdrowia klienta i wychwycić sytuacje, w których przed wysiłkiem potrzebna jest konsultacja lekarska. Chroni też trenera — masz informację, o co pytano i co odpowiedział klient."),
+        ("Czy odpowiedź „Tak” oznacza, że nie mogę trenować z klientem?", "Nie. Oznacza, że warto poprosić o konsultację z lekarzem albo fizjoterapeutą i dopasować plan. Ankieta nie stawia diagnozy."),
+        ("Jak długo przechowywać wypełnione ankiety?", "Tylko tak długo, jak to potrzebne do prowadzenia treningów i ewentualnych roszczeń — ustal to w polityce prywatności. To dane szczególnej kategorii, więc przechowuj je bezpiecznie."),
+        ("Jak często odnawiać ankietę?", "Przy rozpoczęciu współpracy, po każdej zmianie stanu zdrowia (uraz, ciąża, nowa diagnoza) i najlepiej raz w roku.")
+    ];
+
+    private static string FaqJsonLd => SeoFaq.JsonLd(Faq);
+}

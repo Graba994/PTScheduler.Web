@@ -1,0 +1,162 @@
+@page "/aplikacja-dla-trenera-personalnego"
+@page "/porownanie/excel-i-whatsapp"
+@page "/porownanie/systemy-rezerwacji"
+@page "/program-do-zapisow-na-treningi"
+@page "/grafik-trenera-personalnego"
+@page "/platnosci-online-dla-trenera"
+@page "/karnety-na-treningi-personalne"
+@page "/aplikacja-do-planow-treningowych"
+@page "/treningi-online"
+@page "/cennik-trenera-personalnego"
+@page "/nieobecnosci-klientow"
+@page "/aplikacja-dla-studia-treningowego"
+@page "/strona-internetowa-dla-trenera"
+@page "/jak-zdobyc-klientow-trener-personalny"
+@page "/rozliczenia-trenera-personalnego"
+@page "/porownanie/kalendarz-google"
+@layout PublicLayout
+@using PTScheduler.Portal.Services.Seo
+@using static PTScheduler.Portal.Services.Seo.SeoPages
+@inject NavigationManager Nav
+
+@* Strony pod wyszukiwarkę: frazy, których szukają trenerzy, i uczciwe porównania. Treść w Services/Seo/SeoPages.cs —
+   jedna strona = jeden wpis + dyrektywa @@page tutaj (pilnuje tego test), ten sam układ. *@
+
+<PageTitle>@P.Title</PageTitle>
+<SeoMeta Title="@P.Title" Path="@Path" Description="@P.Description">
+    @((MarkupString)FaqJsonLd)
+</SeoMeta>
+
+<section class="seo-hero">
+    <div class="pts-container">
+        <div class="seo-eyebrow">@P.Eyebrow</div>
+        <h1>@P.H1</h1>
+        <p class="seo-lead">@P.Lead</p>
+        <div class="seo-ctas">
+            <a href="/register" class="pts-btn pts-btn-primary">Zbuduj swoją aplikację w 60 sekund <i class="bi bi-arrow-right"></i></a>
+            <a href="/#cennik" class="seo-link">Zobacz cennik</a>
+        </div>
+        @if (Path == "/cennik-trenera-personalnego")
+        {
+            <a class="seo-tool" href="/kalkulator-stawki-trenera">
+                <i class="bi bi-calculator" aria-hidden="true"></i>
+                <span><b>Policz swoją stawkę w kalkulatorze</b><small>Cel, koszty, realny grafik — wynik w kilka sekund, za darmo.</small></span>
+                <i class="bi bi-arrow-right" aria-hidden="true"></i>
+            </a>
+        }
+    </div>
+</section>
+
+@if (P.Features.Length > 0)
+{
+    <section class="seo-sec">
+        <div class="pts-container">
+            <h2>@P.FeaturesTitle</h2>
+            <div class="seo-features">
+                @foreach (var f in P.Features)
+                {
+                    <div class="seo-feature"><i class="bi @f.Icon"></i><h3>@f.Title</h3><p>@f.Text</p></div>
+                }
+            </div>
+        </div>
+    </section>
+}
+
+@if (P.Rows.Length > 0)
+{
+    <section class="seo-sec">
+        <div class="pts-container">
+            <h2>@P.TableTitle</h2>
+            <div class="seo-table-wrap">
+                <table class="seo-table">
+                    <thead><tr><th scope="col"></th><th scope="col" class="us">Hantly</th><th scope="col">@P.Other</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in P.Rows)
+                        {
+                            <tr>
+                                <th scope="row">@r.Topic</th>
+                                <td class="us"><i class="bi @Icon(r.UsMark)" aria-hidden="true"></i>@r.Us</td>
+                                <td><i class="bi @Icon(r.Them)" aria-hidden="true"></i>@r.ThemText</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+}
+
+@if (P.Steps.Length > 0)
+{
+    <section class="seo-sec">
+        <div class="pts-container">
+            <h2>@P.StepsTitle</h2>
+            <ol class="seo-steps">
+                @foreach (var s in P.Steps)
+                {
+                    <li><h3>@s.Title</h3><p>@s.Text</p></li>
+                }
+            </ol>
+        </div>
+    </section>
+}
+
+@if (P.Honest is { } honest)
+{
+    <section class="seo-sec">
+        <div class="pts-container">
+            <div class="seo-honest">
+                <h2>@honest.Title</h2>
+                <p>@honest.Text</p>
+            </div>
+        </div>
+    </section>
+}
+
+<section class="seo-sec">
+    <div class="pts-container">
+        <h2>Częste pytania</h2>
+        <div class="seo-faq">
+            @foreach (var q in P.Faq)
+            {
+                <details><summary>@q.Q</summary><p>@q.A</p></details>
+            }
+        </div>
+    </div>
+</section>
+
+<section class="seo-cta">
+    <div class="pts-container">
+        <h2>Zobacz swoją aplikację, zanim cokolwiek zapłacisz</h2>
+        <p>Wpisz nazwę i specjalizację — podgląd składa się na żywo. Aplikacja powstaje dopiero po „Opublikuj”.</p>
+        <a href="/register" class="pts-btn pts-btn-primary">Zacznij budować <i class="bi bi-arrow-right"></i></a>
+        @if (P.Note is not null) { <p class="seo-note">@P.Note</p> }
+    </div>
+</section>
+
+@code {
+    private static string Icon(Mark m) => m switch { Mark.Yes => "bi-check-circle-fill ok", Mark.Partly => "bi-dash-circle-fill mid", _ => "bi-x-circle-fill no" };
+
+    private string Path => "/" + Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].TrimEnd('/');
+    private Page P => All.GetValueOrDefault(Path) ?? All.First().Value;
+
+    private string FaqJsonLd
+    {
+        get
+        {
+            var data = new Dictionary<string, object>
+            {
+                ["@context"] = "https://schema.org",
+                ["@type"] = "FAQPage",
+                ["mainEntity"] = P.Faq.Select(q => new Dictionary<string, object>
+                {
+                    ["@type"] = "Question",
+                    ["name"] = q.Q,
+                    ["acceptedAnswer"] = new Dictionary<string, object> { ["@type"] = "Answer", ["text"] = q.A }
+                }).ToArray()
+            };
+            // </script> w treści nie przerwie bloku: JsonSerializer koduje < i > jako < / >.
+            return $"<script type=\"application/ld+json\">{System.Text.Json.JsonSerializer.Serialize(data)}</script>";
+        }
+    }
+}
