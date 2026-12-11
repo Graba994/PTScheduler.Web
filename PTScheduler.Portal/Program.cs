@@ -433,7 +433,7 @@ app.MapGet("/sitemap.xml", (HttpContext ctx) =>
 {
     var root = PublicBase(ctx);
     var pages = new[] { "/", "/register", "/pricing" }.Concat(PTScheduler.Portal.Services.Seo.SeoPages.All.Keys)
-        .Concat(["/linki", "/regulamin", "/polityka-prywatnosci", "/umowa-powierzenia"]);
+        .Concat(["/kalkulator-stawki-trenera", "/linki", "/regulamin", "/polityka-prywatnosci", "/umowa-powierzenia"]);
     var urls = string.Concat(pages.Select(p => $"<url><loc>{System.Security.SecurityElement.Escape(root + p)}</loc></url>"));
     return Results.Content($"<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">{urls}</urlset>", "application/xml; charset=utf-8");
 });
