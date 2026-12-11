@@ -60,15 +60,20 @@
             <a href="/#funkcje">Funkcje</a>
             <a href="/#szablony">Szablony</a>
             <a href="/#cennik">Cennik</a>
-            <a href="/aplikacja-dla-trenera-personalnego">Dla trenera personalnego</a>
-            <a href="/porownanie/excel-i-whatsapp">Excel i WhatsApp czy aplikacja</a>
-            <a href="/porownanie/systemy-rezerwacji">Aplikacja czy system rezerwacji</a>
             <a href="/regulamin">Regulamin</a>
             <a href="/polityka-prywatnosci">Polityka prywatności</a>
             <a href="/umowa-powierzenia">Umowa powierzenia danych</a>
             <a href="mailto:kontakt@@hantly.pl">kontakt@@hantly.pl</a>
         </div>
     </div>
+    @* Poradniki i porównania dla trenerów (strony pod wyszukiwarkę) — linki z każdej strony pomagają Google je znaleźć. *@
+    <nav class="pts-container pts-footer-guides" aria-label="Dla trenerów">
+        <span>Dla trenerów</span>
+        @foreach (var (path, guide) in PTScheduler.Portal.Services.Seo.SeoPages.All)
+        {
+            <a href="@path">@guide.Eyebrow</a>
+        }
+    </nav>
     <p class="pts-footer-copy">&copy; @DateTime.Now.Year Hantly</p>
 </footer>
 
