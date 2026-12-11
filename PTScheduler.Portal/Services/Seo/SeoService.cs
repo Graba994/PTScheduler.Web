@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Caching.Memory;
@@ -10,8 +11,71 @@ namespace PTScheduler.Portal.Services.Seo;
 /// profile marki w serwisach (dane strukturalne „Organization” dla Google) i adres publiczny do adresów kanonicznych.
 /// Bez skryptów śledzących — tylko znaczniki, które czytają roboty.
 /// </summary>
-public partial class SeoService(SiteSettingsService settings, IMemoryCache cache, IConfiguration config)
+public partial class SeoService(SiteSettingsService settings, IMemoryCache cache, IConfiguration config,
+    IHttpClientFactory http, ILogger<SeoService> log)
 {
+    /// <summary>Darmowe narzędzia dla trenerów (strony, do których inni chętnie linkują) — stopka i mapa strony.</summary>
+    public static readonly (string Path, string Label, string Icon)[] Tools =
+    [
+        ("/kalkulator-stawki-trenera", "Kalkulator stawki trenera", "bi-calculator"),
+        ("/wzor-regulaminu-treningow", "Wzór regulaminu treningów", "bi-file-earmark-text"),
+        ("/ankieta-zdrowotna-wzor", "Ankieta zdrowotna — wzór", "bi-clipboard2-pulse")
+    ];
+
+    /// <summary>Publiczne strony do mapy strony i IndexNow.</summary>
+    public static IEnumerable<string> PublicPaths =>
+        new[] { "/", "/register", "/pricing" }.Concat(SeoPages.All.Keys).Concat(Tools.Select(t => t.Path))
+            .Concat(["/linki", "/regulamin", "/polityka-prywatnosci", "/umowa-powierzenia"]);
+
+    private const string IndexNowEndpoint = "https://api.indexnow.org/indexnow";
+
+    /// <summary>Klucz IndexNow (32 znaki hex), tworzony przy pierwszym zgłoszeniu.</summary>
+    public async Task<string?> IndexNowKeyAsync(bool create)
+    {
+        var key = await settings.GetAsync(K.IndexNowKey);
+        if (key.Length == 32 || !create) return key.Length == 32 ? key : null;
+        key = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+        await settings.SetAsync(K.IndexNowKey, key);
+        return key;
+    }
+
+    /// <summary>
+    /// Zgłasza wszystkie publiczne strony do IndexNow (Bing i inne wyszukiwarki dowiadują się od razu, bez czekania na robota).
+    /// Klika administrator w Panelu. Google IndexNow nie obsługuje — tam mapa strony w Search Console.
+    /// </summary>
+    public async Task<(bool Ok, string Message)> SubmitIndexNowAsync(string requestBase, CancellationToken ct = default)
+    {
+        var root = PublicBase(requestBase);
+        if (!Uri.TryCreate(root, UriKind.Absolute, out var site) || site.Scheme != Uri.UriSchemeHttps || site.IsLoopback)
+            return (false, "IndexNow działa tylko dla publicznego adresu https (np. https://hantly.pl).");
+        var key = (await IndexNowKeyAsync(create: true))!;
+        var body = new
+        {
+            host = site.Host,
+            key,
+            keyLocation = root + "/indexnow-key.txt",
+            urlList = PublicPaths.Select(p => root + p).ToArray()
+        };
+        try
+        {
+            using var res = await http.CreateClient().PostAsJsonAsync(IndexNowEndpoint, body, ct);
+            var code = (int)res.StatusCode;
+            return code switch
+            {
+                200 or 202 => (true, $"Zgłoszono {body.urlList.Length} stron. Bing i inne wyszukiwarki odwiedzą je w najbliższych dniach."),
+                403 => (false, "Wyszukiwarka nie potwierdziła klucza — sprawdź, czy strona jest już zaktualizowana na serwerze, i spróbuj za kilka minut."),
+                422 => (false, "Adresy nie pasują do domeny — sprawdź Portal:PublicUrl."),
+                429 => (false, "Za dużo zgłoszeń naraz — spróbuj jutro."),
+                _ => (false, $"IndexNow odpowiedział kodem {code}.")
+            };
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            log.LogInformation("IndexNow: {Error}", ex.Message);
+            return (false, "Nie udało się połączyć z IndexNow. Spróbuj później.");
+        }
+    }
+
     private const string CacheKey = "seo-head";
     public const string OgImagePath = "/brand/social/hantly-og.png";
     public const string Name = "Hantly";

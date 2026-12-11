@@ -235,6 +235,7 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
         public const string GoogleSiteVerification = "google_site_verification";
         public const string BingSiteVerification = "bing_site_verification";
         public const string BrandProfiles = "brand_profiles";
+        public const string IndexNowKey = "indexnow_key";
         public const string SocialWeeklyOn = "social_weekly_on";
         public const string SocialWeeklySent = "social_weekly_sent";
         public const string DmLastError = "dm_last_error";

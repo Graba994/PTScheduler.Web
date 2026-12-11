@@ -41,6 +41,8 @@ public class SeoServiceTests
         var services = new ServiceCollection();
         services.AddDbContextFactory<PortalDbContext>(o => o.UseInMemoryDatabase(Guid.NewGuid().ToString()));
         services.AddMemoryCache();
+        services.AddLogging();
+        services.AddHttpClient();
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         services.AddScoped<SiteSettingsService>();
         services.AddScoped<SeoService>();
@@ -57,5 +59,35 @@ public class SeoServiceTests
         ok.Should().BeTrue();
         (await seo.HeadAsync()).Should().BeEquivalentTo(new SeoService.Head("AbC_123-xyzXYZabc", null,
             ["https://www.instagram.com/hantly.pl", "https://www.facebook.com/hantly"]));
+    }
+
+    [Fact]
+    public void PublicPaths_IncludeToolsAndGuides_Once()
+    {
+        var paths = SeoService.PublicPaths.ToList();
+        paths.Should().OnlyHaveUniqueItems();
+        paths.Should().Contain(SeoService.Tools.Select(t => t.Path)).And.Contain(SeoPages.All.Keys).And.Contain("/");
+    }
+
+    [Fact]
+    public async Task IndexNow_KeyCreatedOnce_AndLocalAddressRefused()
+    {
+        var services = new ServiceCollection();
+        services.AddDbContextFactory<PortalDbContext>(o => o.UseInMemoryDatabase(Guid.NewGuid().ToString()));
+        services.AddMemoryCache();
+        services.AddLogging();
+        services.AddHttpClient();
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        services.AddScoped<SiteSettingsService>();
+        services.AddScoped<SeoService>();
+        using var sp = services.BuildServiceProvider();
+        using var scope = sp.CreateScope();
+        var seo = scope.ServiceProvider.GetRequiredService<SeoService>();
+
+        (await seo.IndexNowKeyAsync(create: false)).Should().BeNull();
+        var key = await seo.IndexNowKeyAsync(create: true);
+        key.Should().MatchRegex("^[0-9a-f]{32}$");
+        (await seo.IndexNowKeyAsync(create: true)).Should().Be(key);
+        (await seo.SubmitIndexNowAsync("http://127.0.0.1:5090/")).Ok.Should().BeFalse(); // bez wysyłania w świat
     }
 }
