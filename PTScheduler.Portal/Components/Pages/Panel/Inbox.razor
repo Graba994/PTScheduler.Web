@@ -9,7 +9,9 @@
 @rendermode InteractiveServer
 
 @* Poczta w Panelu: wiadomości wysłane na adres kontaktowy (Brevo → webhook), wątki, odpowiedzi ze szkicem od Leo.
-   HTML z e-maili pokazujemy tylko w odizolowanej ramce (bez skryptów, obrazki z sieci dopiero po kliknięciu). *@
+   Porządki: ważność, kategoria i podsumowanie (InboxTriage — reguły + AI), Odebrane od najważniejszych, mało ważne zwinięte;
+   archiwizację klika administrator. HTML z e-maili pokazujemy od razu, ale w odizolowanej ramce (bez skryptów, obrazki
+   z sieci po kliknięciu albo z ustawieniem „zawsze”); wysokość ramki dopasowuje inbox-frame.js. *@
 
 <PageTitle>Poczta — Hantly Portal</PageTitle>
 
@@ -118,6 +120,19 @@ else
                 </div>
                 <input class="form-control form-control-sm" type="search" placeholder="Szukaj" @bind="_search" @bind:after="LoadListAsync" aria-label="Szukaj w poczcie" />
             </div>
+            @if (_folder == InboxFolder.Inbox && string.IsNullOrWhiteSpace(_search) && _threads.Count > 0)
+            {
+                <div class="ibx-triage">
+                    <div class="pp-seg pp-seg-sm" role="tablist" aria-label="Widok">
+                        <button class="@(_onlyImportant ? "active" : "")" @onclick="() => _onlyImportant = true">Ważne <span class="ibx-badge">@Important.Count</span></button>
+                        <button class="@(!_onlyImportant ? "active" : "")" @onclick="() => _onlyImportant = false">Wszystkie</button>
+                    </div>
+                    <button class="btn btn-sm btn-link" disabled="@_triaging" @onclick="TriageNowAsync" title="Oceń nowe wątki: ważność, kategoria i podsumowanie">
+                        @if (_triaging) { <span class="spinner-border spinner-border-sm me-1"></span> } else { <i class="bi bi-stars me-1"></i> }Uporządkuj
+                    </button>
+                </div>
+                @if (_triageMsg is not null) { <div class="small text-muted px-1 pb-2">@_triageMsg</div> }
+            }
             @if (_threads.Count == 0)
             {
                 <div class="pp-empty">
@@ -129,25 +144,45 @@ else
             }
             else
             {
-                <ul class="ibx-threads">
-                    @foreach (var t in _threads)
+                @if (Triaged)
+                {
+                    <ul class="ibx-threads">
+                        @foreach (var t in _onlyImportant ? Important : _threads)
+                        {
+                            @ThreadItem(t)
+                        }
+                    </ul>
+                    @if (_onlyImportant && Rest.Count > 0)
                     {
-                        <li>
-                            <button class="ibx-thread @(t.Unread > 0 ? "is-unread" : "") @(_open?.Id == t.Id ? "is-active" : "")" @onclick="() => OpenAsync(t.Id)">
-                                <span class="ibx-who">
-                                    @if (t.Unread > 0) { <span class="ibx-dot" aria-label="nieprzeczytane"></span> }
-                                    <b>@(t.CounterpartName ?? t.Counterpart)</b>
-                                    <time>@Short(t.LastAt)</time>
-                                </span>
-                                <span class="ibx-subj">@t.Subject</span>
-                                <span class="ibx-snip">
-                                    @if (t.Tenant is { } tn) { <span class="pp-chip pp-tone-ok">@tn.CompanyName</span> }
-                                    @t.Snippet
-                                </span>
-                            </button>
-                        </li>
+                        <details class="ibx-rest">
+                            <summary>Pozostałe <span class="ibx-badge is-muted">@Rest.Count</span> <small>do przeczytania i mało ważne</small></summary>
+                            <ul class="ibx-threads">
+                                @foreach (var t in Rest) { @ThreadItem(t) }
+                            </ul>
+                        </details>
                     }
-                </ul>
+                    @if (NoiseCount > 0)
+                    {
+                        <div class="ibx-noise">
+                            @if (_confirmNoise)
+                            {
+                                <span>Przenieść @NoiseCount @(NoiseCount == 1 ? "mało ważny wątek" : "mało ważnych wątków") do Archiwum?</span>
+                                <button class="btn btn-sm btn-primary" @onclick="ArchiveNoiseAsync">Tak, archiwizuj</button>
+                                <button class="btn btn-sm btn-light" @onclick="() => _confirmNoise = false">Nie</button>
+                            }
+                            else
+                            {
+                                <button class="btn btn-sm btn-outline-secondary" @onclick="() => _confirmNoise = true"><i class="bi bi-archive me-1"></i>Zarchiwizuj mało ważne (@NoiseCount)</button>
+                            }
+                        </div>
+                    }
+                }
+                else
+                {
+                    <ul class="ibx-threads">
+                        @foreach (var t in _threads) { @ThreadItem(t) }
+                    </ul>
+                }
             }
         </section>
 
@@ -193,10 +228,29 @@ else
                     </div>
                 </div>
 
+                @if (_open.Summary is { Length: > 0 } sum)
+                {
+                    <div class="ibx-summary">
+                        <i class="bi @InboxTriage.CategoryOf(_open.Category).Icon" aria-hidden="true"></i>
+                        <div class="min-w-0 flex-grow-1">
+                            <span class="ibx-summary-label">@InboxTriage.CategoryOf(_open.Category).Label · @(_open.TriageSource == "ai" ? "podsumowanie AI" : _open.TriageSource == "recznie" ? "ważność ustawiona ręcznie" : "ocena automatyczna")</span>
+                            <p>@sum</p>
+                        </div>
+                        <label class="ibx-prio-pick">
+                            <span class="visually-hidden">Ważność</span>
+                            <select class="form-select form-select-sm" value="@_open.Priority" @onchange="SetPriorityAsync" aria-label="Ważność wątku">
+                                @foreach (var p in new[] { InboxTriage.Urgent, InboxTriage.Important, InboxTriage.Normal, InboxTriage.Noise })
+                                {
+                                    <option value="@p" selected="@(_open.Priority == p)">@InboxTriage.PriorityLabel(p)</option>
+                                }
+                            </select>
+                        </label>
+                    </div>
+                }
                 <div class="ibx-msgs">
                     @foreach (var m in _open.Messages)
                     {
-                        var showHtml = _htmlFor.Contains(m.Id);
+                        var showHtml = !string.IsNullOrEmpty(m.Html) && !_textFor.Contains(m.Id);
                         <article class="ibx-msg @(m.Incoming ? "" : "is-out")">
                             <header>
                                 <b>@(m.Incoming ? (m.FromName ?? m.FromAddress) : "Ty")</b>
@@ -205,22 +259,28 @@ else
                             </header>
                             @if (showHtml && !string.IsNullOrEmpty(m.Html))
                             {
-                                <iframe class="ibx-frame" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" title="Oryginał wiadomości"
-                                        srcdoc="@InboxParsing.SafeSrcDoc(m.Html, _imagesFor.Contains(m.Id))"></iframe>
+                                @* allow-same-origin bez allow-scripts: skrypty maila i tak nie ruszą (sandbox + CSP), a Panel może odczytać wysokość treści. *@
+                                <iframe class="ibx-frame" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" title="Oryginał wiadomości"
+                                        srcdoc="@InboxParsing.SafeSrcDoc(m.Html!, _alwaysImages || _imagesFor.Contains(m.Id))" @key="@($"{m.Id}-{_alwaysImages || _imagesFor.Contains(m.Id)}")"></iframe>
                                 <div class="ibx-msg-tools">
-                                    <button class="btn btn-sm btn-link px-0" @onclick="() => _htmlFor.Remove(m.Id)">Pokaż sam tekst</button>
-                                    @if (!_imagesFor.Contains(m.Id))
+                                    <button class="btn btn-sm btn-link px-0" @onclick="() => _textFor.Add(m.Id)">Pokaż sam tekst</button>
+                                    @if (!_alwaysImages && !_imagesFor.Contains(m.Id))
                                     {
-                                        <button class="btn btn-sm btn-link" @onclick="() => _imagesFor.Add(m.Id)">Pokaż obrazki z sieci</button>
+                                        <button class="btn btn-sm btn-link" @onclick="() => _imagesFor.Add(m.Id)">Pokaż obrazki</button>
+                                        <button class="btn btn-sm btn-link" @onclick="() => SetAlwaysImagesAsync(true)">Zawsze pokazuj obrazki</button>
+                                    }
+                                    else if (_alwaysImages)
+                                    {
+                                        <button class="btn btn-sm btn-link text-muted" @onclick="() => SetAlwaysImagesAsync(false)" title="Obrazki z sieci mogą zdradzać nadawcy, że otwarto wiadomość">Nie pokazuj obrazków od razu</button>
                                     }
                                 </div>
                             }
                             else
                             {
-                                <div class="ibx-text">@(string.IsNullOrWhiteSpace(m.Text) ? "(pusta wiadomość)" : m.Text)</div>
+                                <div class="ibx-text">@(InboxParsing.Readable(m.Text, m.Html) is { Length: > 0 } readable ? readable : "(pusta wiadomość)")</div>
                                 @if (!string.IsNullOrEmpty(m.Html))
                                 {
-                                    <div class="ibx-msg-tools"><button class="btn btn-sm btn-link px-0" @onclick="() => _htmlFor.Add(m.Id)">Pokaż oryginał</button></div>
+                                    <div class="ibx-msg-tools"><button class="btn btn-sm btn-link px-0" @onclick="() => _textFor.Remove(m.Id)">Pokaż oryginał</button></div>
                                 }
                             }
                             @if (Attachments(m) is { Count: > 0 } atts)
@@ -280,7 +340,9 @@ else
     private string? _search;
     private List<InboxThread> _threads = [];
     private InboxThread? _open;
-    private readonly HashSet<int> _htmlFor = [];
+    private readonly HashSet<int> _textFor = [];
+    private bool _alwaysImages, _onlyImportant = true, _triaging, _confirmNoise;
+    private string? _triageMsg;
     private readonly HashSet<int> _imagesFor = [];
     private bool _busy, _drafting, _confirmDelete, _showSettings, _compose, _replyOk, _settingsOk;
     private string _reply = "";
@@ -293,6 +355,76 @@ else
     private string _adminEmail = "";
     private Timer? _timer;
 
+    /// <summary>Lista z oceną ważności (Odebrane, bez wyszukiwania) — wtedy ważne na górze, reszta zwinięta.</summary>
+    private bool Triaged => _folder == InboxFolder.Inbox && string.IsNullOrWhiteSpace(_search);
+    private static bool IsImportant(InboxThread t) => t.Priority is 0 or >= InboxTriage.Important;
+    private List<InboxThread> Important => _threads.Where(IsImportant).ToList();
+    private List<InboxThread> Rest => _threads.Where(t => !IsImportant(t)).ToList();
+    private int NoiseCount => _threads.Count(t => t.Priority == InboxTriage.Noise);
+
+    private static string PrioClass(int p) => p switch
+    {
+        InboxTriage.Urgent => "is-urgent", InboxTriage.Important => "is-important", InboxTriage.Normal => "is-normal", InboxTriage.Noise => "is-noise", _ => "is-new"
+    };
+
+    private RenderFragment ThreadItem(InboxThread t) => __builder =>
+    {
+        <li @key="t.Id">
+            <button class="ibx-thread @(t.Unread > 0 ? "is-unread" : "") @(_open?.Id == t.Id ? "is-active" : "") @PrioClass(t.Priority)" @onclick="() => OpenAsync(t.Id)">
+                <span class="ibx-who">
+                    @if (t.Unread > 0) { <span class="ibx-dot" aria-label="nieprzeczytane"></span> }
+                    <b>@(t.CounterpartName ?? t.Counterpart)</b>
+                    <time>@Short(t.LastAt)</time>
+                </span>
+                <span class="ibx-subj">@t.Subject</span>
+                <span class="ibx-tags">
+                    @if (t.Priority > 0) { <span class="ibx-prio @PrioClass(t.Priority)">@InboxTriage.PriorityLabel(t.Priority)</span> }
+                    @if (t.Category is { } cat) { <span class="ibx-cat"><i class="bi @InboxTriage.CategoryOf(cat).Icon" aria-hidden="true"></i>@InboxTriage.CategoryOf(cat).Label</span> }
+                    @if (t.Tenant is { } tn) { <span class="pp-chip pp-tone-ok">@tn.CompanyName</span> }
+                </span>
+                <span class="ibx-snip">@(t.Summary ?? InboxParsing.Snippet(InboxParsing.CleanMarkdown(t.Snippet)))</span>
+            </button>
+        </li>
+    };
+
+    private async Task TriageNowAsync()
+    {
+        _triaging = true;
+        _triageMsg = null;
+        try
+        {
+            var ai = await InboxSvc.AiReadyAsync();
+            var n = await InboxSvc.TriagePendingAsync(30);
+            _triageMsg = n == 0 ? "Wszystko już uporządkowane." : $"Uporządkowano: {n}." + (ai ? "" : " AI jest wyłączone — ocena z prostych reguł.");
+            await LoadListAsync();
+            if (_open is not null) _open = await InboxSvc.OpenAsync(_open.Id, markRead: false);
+        }
+        finally { _triaging = false; }
+    }
+
+    private async Task ArchiveNoiseAsync()
+    {
+        var n = await InboxSvc.ArchiveNoiseAsync();
+        _confirmNoise = false;
+        _triageMsg = $"Przeniesiono do Archiwum: {n}.";
+        if (_open is { Priority: InboxTriage.Noise }) _open = null;
+        await LoadListAsync();
+    }
+
+    private async Task SetPriorityAsync(ChangeEventArgs e)
+    {
+        if (_open is null || !int.TryParse(e.Value?.ToString(), out var p)) return;
+        await InboxSvc.SetPriorityAsync(_open.Id, p);
+        _open = await InboxSvc.OpenAsync(_open.Id, markRead: false);
+        await LoadListAsync();
+    }
+
+    private async Task SetAlwaysImagesAsync(bool on)
+    {
+        await InboxSvc.SetRemoteImagesAsync(on);
+        _alwaysImages = on;
+    }
+
     private bool NeverReceived => _cfg?.LastReceivedAt is null && _counts.Values.Sum() == 0 && _threads.Count == 0;
     private int Count(InboxFolder f) => _counts.GetValueOrDefault(f);
 
@@ -300,6 +432,7 @@ else
     {
         _adminEmail = (await AuthState.GetAuthenticationStateAsync()).User.Identity?.Name ?? "admin";
         await LoadConfigAsync();
+        _alwaysImages = await InboxSvc.RemoteImagesAsync();
         await LoadListAsync();
         if (ThreadQuery is int id) await OpenAsync(id);
         // Co minutę odświeżamy listę (nowe wiadomości), bez ruszania otwartego wątku i pisanej odpowiedzi.
@@ -344,7 +477,7 @@ else
         _replyMsg = null;
         _draftInfo = null;
         _confirmDelete = false;
-        _htmlFor.Clear();
+        _textFor.Clear();
         _imagesFor.Clear();
         if (_open is not null && _open.Folder != _folder) _folder = _open.Folder;
         await LoadListAsync();

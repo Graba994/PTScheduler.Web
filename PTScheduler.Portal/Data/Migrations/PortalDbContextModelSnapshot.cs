@@ -1421,6 +1421,10 @@ namespace PTScheduler.Portal.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("Category")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
                     b.Property<string>("Counterpart")
                         .IsRequired()
                         .HasMaxLength(320)
@@ -1438,6 +1442,9 @@ namespace PTScheduler.Portal.Data.Migrations
                     b.Property<DateTime>("LastAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("Priority")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Snippet")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
@@ -1452,8 +1459,19 @@ namespace PTScheduler.Portal.Data.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
 
+                    b.Property<string>("Summary")
+                        .HasMaxLength(220)
+                        .HasColumnType("character varying(220)");
+
                     b.Property<int?>("TenantId")
                         .HasColumnType("integer");
+
+                    b.Property<string>("TriageSource")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
+
+                    b.Property<DateTime?>("TriagedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("Unread")
                         .HasColumnType("integer");

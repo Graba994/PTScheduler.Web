@@ -78,6 +78,7 @@ builder.Services.AddScoped<TenantService>();
 builder.Services.AddScoped<ContainerLogService>();
 builder.Services.AddScoped<OfferService>();
 builder.Services.AddHostedService<RegistrationOpenNotifier>();
+builder.Services.AddHostedService<InboxTriageWorker>();
 builder.Services.AddHostedService<OfferSyncService>();
 builder.Services.AddScoped<SiteSettingsService>();
 builder.Services.AddScoped<NpmService>();

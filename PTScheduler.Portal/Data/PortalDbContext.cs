@@ -256,6 +256,9 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options)
             e.Property(x => x.Counterpart).HasMaxLength(320);
             e.Property(x => x.CounterpartName).HasMaxLength(200);
             e.Property(x => x.Snippet).HasMaxLength(200);
+            e.Property(x => x.Category).HasMaxLength(30);
+            e.Property(x => x.Summary).HasMaxLength(220);
+            e.Property(x => x.TriageSource).HasMaxLength(12);
             e.Property(x => x.Folder).HasConversion<string>().HasMaxLength(16);
             e.HasOne(x => x.Tenant).WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.SetNull);
         });
