@@ -84,8 +84,7 @@ public partial class SeoService(SiteSettingsService settings, IMemoryCache cache
     public sealed record Head(string? Google, string? Bing, IReadOnlyList<string> Profiles);
 
     /// <summary>Adres strony publicznej bez ukośnika na końcu (Portal:PublicUrl albo adres zapytania).</summary>
-    public string PublicBase(string requestBase) =>
-        config.GetValue<string>("Portal:PublicUrl")?.TrimEnd('/') is { Length: > 0 } pub ? pub : requestBase.TrimEnd('/');
+    public string PublicBase(string requestBase) => PortalUrls.ForRequest(config, requestBase);
 
     public async Task<Head> HeadAsync() => await cache.GetOrCreateAsync(CacheKey, async e =>
     {
