@@ -1684,3 +1684,19 @@ button.pp-chip:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .mkt-promo { padding: 10px 0; border-top: 1px solid var(--card-bd); }
 .mkt-promo:first-of-type { border-top: 0; padding-top: 0; }
 .mkt-promo-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 6px; }
+
+/* ── Marketing → Agent startu ── */
+.la-phase { padding: .9rem 1rem; border-radius: .85rem; background: #f5f3ff; border: 1px solid #ede9fe; }
+.la-phase > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem; }
+.la-phase-label { font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: #6d28d9; }
+.la-phase b { font-size: 1.1rem; }
+.la-days { font-size: .85rem; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.la-phase p { margin: .3rem 0 .6rem; font-size: .9rem; }
+.la-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .3rem; counter-reset: la; }
+.la-steps li { counter-increment: la; font-size: .75rem; font-weight: 600; text-align: center; padding: .3rem .2rem; border-radius: .5rem; background: #fff; color: var(--ink-3); border: 1px solid #ede9fe; }
+.la-steps li::before { content: counter(la) ". "; }
+.la-steps li.is-done { color: #6d28d9; }
+.la-steps li.is-now { background: #6d28d9; color: #fff; border-color: #6d28d9; }
+.la-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .35rem; font-size: .85rem; }
+.la-log li { display: flex; gap: .6rem; }
+.la-log time { flex: none; color: var(--ink-3); font-variant-numeric: tabular-nums; width: 5.5rem; }

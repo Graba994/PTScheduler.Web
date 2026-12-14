@@ -236,6 +236,16 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
         public const string BingSiteVerification = "bing_site_verification";
         public const string BrandProfiles = "brand_profiles";
         public const string IndexNowKey = "indexnow_key";
+        // Agent startu (Marketing → Agent): tryb off | drafts | auto, data startu, ile filmów tygodniowo, relacje, posty, dziennik.
+        public const string AgentMode = "agent_mode";
+        public const string AgentLaunchAt = "agent_launch_at";
+        public const string AgentAdsPerWeek = "agent_ads_per_week";
+        public const string AgentTipsPerWeek = "agent_tips_per_week";
+        public const string AgentStories = "agent_stories";
+        public const string AgentPosts = "agent_posts";
+        public const string AgentLog = "agent_log";
+        public const string AgentPostsRunDay = "agent_posts_run_day";
+        public const string AgentNotified = "agent_notified";
         public const string SocialWeeklyOn = "social_weekly_on";
         public const string SocialWeeklySent = "social_weekly_sent";
         public const string DmLastError = "dm_last_error";
