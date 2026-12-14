@@ -924,6 +924,10 @@ app.MapGet("/api/panel/studio/film/{id:int}/video.mp4", async (int id, bool? dow
         ? await videos.VideoResultAsync(v, ctx, download == true ? $"{v.Slug}.mp4" : null)
         : Results.NotFound()).RequireAuthorization(p => p.RequireRole("Admin"));
 // Studio reklam: zrzut kroku poradnika (konto demo) do podglądu przy scenie.
+// Odsłuch dźwięków biblioteki Studia (muzyka, efekty) w Panelu.
+app.MapGet("/api/panel/studio/library/{file}", (string file, PTScheduler.Portal.Services.Studio.StudioMedia media) =>
+    media.LibraryFile(file) is { } path ? Results.File(path, "audio/mpeg", enableRangeProcessing: true) : Results.NotFound())
+    .RequireAuthorization(p => p.RequireRole("Admin"));
 app.MapGet("/api/panel/studio/film/{id:int}/tip/{file}", async (int id, string file, PTScheduler.Portal.Services.Studio.StudioVideos videos) =>
     await videos.GetAsync(id) is { } v && videos.TipShotPath(v, file) is { } path ? Results.File(path, "image/png") : Results.NotFound())
     .RequireAuthorization(p => p.RequireRole("Admin"));

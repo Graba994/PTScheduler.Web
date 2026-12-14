@@ -143,6 +143,19 @@ public class StudioVideos(
         return null;
     }
 
+    /// <summary>Muzyka i głośność tego filmu (null — ustawienia ogólne Studia). Nowy dźwięk wymaga ponownego renderu.</summary>
+    public async Task<string?> SaveSoundAsync(int id, string? music, double? volume)
+    {
+        if (music is not null && !StudioMedia.IsMusicChoice(music)) return "Nie ma takiej muzyki.";
+        await using var db = await dbFactory.CreateDbContextAsync();
+        var v = await db.StudioVideos.FirstOrDefaultAsync(x => x.Id == id);
+        if (v is null) return "Nie ma takiego filmu.";
+        v.Music = music;
+        v.MusicVolume = volume is double d ? Math.Clamp(d, 0, 0.5) : null;
+        await db.SaveChangesAsync();
+        return null;
+    }
+
     public Task<string?> ApproveVideoAsync(int id) =>
         SetStatusAsync(id, StudioVideoStatus.ReadyToPublish, [StudioVideoStatus.VideoReview]);
 
@@ -271,7 +284,7 @@ public class StudioVideos(
         // RODO / Garmin: zrzut spoza dozwolonych nie trafi do filmu (telefon pokaże planszę)
         var allowed = StudioScreens.Usable(state, v.Garmin).Select(s => s.File).ToHashSet();
         foreach (var key in sizes.Keys.Where(k => !allowed.Contains(k)).ToList()) sizes.Remove(key);
-        var sound = StudioMedia.SoundSection(await media.SoundOptionsAsync(), media.AvailableSounds(), v.Id);
+        var sound = StudioMedia.SoundSection(await media.SoundOptionsAsync(), media.AvailableSounds(), v.Id, v.Music, StudioMedia.MoodFor(v), v.MusicVolume);
         var json = AdRules.EpisodeJson(v, v.Scenes.OrderBy(s => s.Order).ToList(), website, StudioScreens.Dir, sizes, sound, TipShots(v));
         Directory.CreateDirectory(Dir(v));
         await File.WriteAllTextAsync(Path.Combine(Dir(v), "episode.json"), json, ct);

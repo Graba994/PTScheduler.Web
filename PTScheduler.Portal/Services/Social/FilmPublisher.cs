@@ -24,6 +24,8 @@ public class FilmPublisher(
     IConfiguration config)
 {
     public static string SourceOf(int videoId) => $"film:{videoId}";
+    /// <summary>Ten sam film jako relacja (Stories) — osobny post, żeby rolka i relacja miały własne terminy.</summary>
+    public static string StorySourceOf(int videoId) => $"film-story:{videoId}";
 
     private async Task<byte[]> KeyAsync()
     {
@@ -57,6 +59,36 @@ public class FilmPublisher(
         await using var db = await dbFactory.CreateDbContextAsync();
         var source = SourceOf(videoId);
         return await db.InstagramPosts.AsNoTracking().Where(p => p.Source == source).OrderByDescending(p => p.Id).FirstOrDefaultAsync();
+    }
+
+    /// <summary>Relacja utworzona już z tego filmu (jeśli jest).</summary>
+    public async Task<InstagramPost?> StoryPostAsync(int videoId)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        var source = StorySourceOf(videoId);
+        return await db.InstagramPosts.AsNoTracking().Where(p => p.Source == source).OrderByDescending(p => p.Id).FirstOrDefaultAsync();
+    }
+
+    /// <summary>
+    /// Film jako relacja na Instagramie: szkic w planie (bez opisu — relacje go nie mają). Relacja trwa 24 h i nie ma limitu długości
+    /// poza 60 s; nasze filmy mają ok. 30 s. Napisy i przyciski filmu są w strefie bezpiecznej, więc pasek relacji ich nie zasłania.
+    /// </summary>
+    public async Task<(bool Ok, string Message, int? PostId)> ToStoryAsync(int videoId)
+    {
+        var v = await videos.GetAsync(videoId);
+        if (v is null) return (false, "Nie ma takiego filmu.", null);
+        if (v.Status is not (StudioVideoStatus.ReadyToPublish or StudioVideoStatus.Published) || !videos.HasVideo(v))
+            return (false, "Najpierw zaakceptuj gotowe wideo.", null);
+        if (await StoryPostAsync(videoId) is { } existing) return (true, "Relacja z tego filmu jest już w planie.", existing.Id);
+        if (await ig.AccountAsync() is null) return (false, "Najpierw połącz Instagram (Marketing → Połączenia).", null);
+        if (v.VideoSeconds is > 60) return (false, "Relacja może mieć najwyżej 60 sekund.", null);
+
+        var postId = await ig.CreatePostAsync(InstagramPostKind.Story, v.Title, "funkcja", StorySourceOf(videoId));
+        await ig.SavePostAsync(postId, v.Title, "", InstagramPostKind.Story, "funkcja", false);
+        var added = await ig.AddVideoAsync(postId, await PublicUrlAsync(v));
+        if (!added.Ok) return (false, added.Message, postId);
+        await social.SetTargetsAsync(postId, true, []);
+        return (true, "Relacja jest w planie jako szkic. Ustaw termin i opublikuj.", postId);
     }
 
     /// <summary>Opis posta z opisu filmu: tekst, hasztagi, informacja o Garminie i „{link}” (Instagram: „link w bio”).</summary>

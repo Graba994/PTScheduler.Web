@@ -199,12 +199,43 @@ public class StudioVideoQueueTests
         var all = StudioMedia.Library.Select(s => s.Key).ToHashSet();
         var opts = new StudioMedia.SoundOptions("losowo", 0.1, true, true);
 
-        Json(StudioMedia.SoundSection(opts, all, 0)).Should().Contain("\"music\":\"music-groove.mp3\"");
-        Json(StudioMedia.SoundSection(opts, all, 1)).Should().Contain("\"music\":\"music-upbeat.mp3\"");
+        // „losowo” = dopasowana: reklama — energiczna (hype, tech, upbeat), poradnik — spokojna (bright, groove, lofi)
+        Json(StudioMedia.SoundSection(opts, all, 0)).Should().Contain("\"music\":\"music-hype.mp3\"");
+        Json(StudioMedia.SoundSection(opts, all, 1)).Should().Contain("\"music\":\"music-tech.mp3\"");
+        Json(StudioMedia.SoundSection(opts, all, 2, mood: StudioMedia.MoodTip)).Should().Contain("\"music\":\"music-lofi.mp3\"");
+        // brak utworów w nastroju — dowolny dostępny
+        Json(StudioMedia.SoundSection(opts, new HashSet<string> { "music-cinematic" }, 5, mood: StudioMedia.MoodTip)).Should().Contain("music-cinematic.mp3");
         Json(StudioMedia.SoundSection(opts with { Music = "brak" }, all, 1)).Should().Contain("\"music\":null");
         Json(StudioMedia.SoundSection(opts with { Music = "music-upbeat" }, new HashSet<string> { "pop" }, 1))
             .Should().Contain("\"music\":null", "brakującego utworu nie wpisujemy").And.Contain("\"sfx\":[\"pop\"]");
         Json(StudioMedia.SoundSection(opts with { Sfx = false }, all, 1)).Should().Contain("\"sfx\":[]");
+    }
+
+    [Fact]
+    public void SoundSection_FilmChoiceWinsOverGlobal()
+    {
+        var all = StudioMedia.Library.Select(s => s.Key).ToHashSet();
+        var opts = new StudioMedia.SoundOptions("brak", 0.1, true, true);
+        Json(StudioMedia.SoundSection(opts, all, 1, filmChoice: "music-cinematic")).Should().Contain("music-cinematic.mp3");
+        Json(StudioMedia.SoundSection(opts, all, 1, filmChoice: null)).Should().Contain("\"music\":null");
+        Json(StudioMedia.SoundSection(opts, all, 1, filmChoice: "nie-ma-takiej")).Should().Contain("\"music\":null", "zły wybór filmu = ustawienie ogólne");
+        Json(StudioMedia.SoundSection(opts with { Music = "music-lofi" }, all, 1, filmChoice: "brak")).Should().Contain("\"music\":null");
+        Json(StudioMedia.SoundSection(opts, all, 1, filmVolume: 0.9)).Should().Contain("\"musicVolume\":0.5");
+        StudioMedia.IsMusicChoice("music-hype").Should().BeTrue();
+        StudioMedia.IsMusicChoice("sfx-tap").Should().BeFalse();
+    }
+
+    [Fact]
+    public void RendererCues_UseOnlyLibraryEffects()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "studio"))) dir = dir.Parent;
+        var tsx = File.ReadAllText(Path.Combine(dir!.FullName, "studio", "src", "ad", "AdShort.tsx"));
+        var cues = tsx[tsx.IndexOf("const adCues", StringComparison.Ordinal)..tsx.IndexOf("export const resolveCue", StringComparison.Ordinal)];
+        var used = System.Text.RegularExpressions.Regex.Matches(cues, @"(?:key|alt): ""([a-z]+)""").Select(m => m.Groups[1].Value).Distinct().ToList();
+        var effects = StudioMedia.Library.Where(s => s.Kind == StudioMedia.SoundKind.Effect).Select(s => s.Key).ToList();
+        used.Should().NotBeEmpty().And.OnlyContain(k => effects.Contains(k), "kompozycja gra tylko efekty z biblioteki");
+        used.Should().Contain(["tap", "impact", "typing", "success"]);
     }
 
     // ── Wersja renderera ──────────────────────────────────────────────
