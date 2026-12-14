@@ -213,7 +213,11 @@ public partial class StudioMedia(
     public enum SoundKind { Effect, Music }
 
     /// <summary>Dźwięk biblioteki. <paramref name="Mood"/> — dla muzyki: do czego pasuje (dobór automatyczny wg rodzaju filmu).</summary>
-    public sealed record Sound(string Key, SoundKind Kind, string Name, string Prompt, double Seconds, string Mood = "");
+    public sealed record Sound(string Key, SoundKind Kind, string Name, string Prompt, double Seconds, string Mood = "")
+    {
+        /// <summary>Tagi: kiedy użyć (dla scenarzysty AI i do wyszukania w Panelu).</summary>
+        public string[] Tags { get; init; } = [];
+    }
 
     /// <summary>Nastroje muzyki: reklama (energia), poradnik (spokojnie, czytelnie), historia/emocje.</summary>
     public const string MoodAd = "reklama", MoodTip = "poradnik", MoodStory = "historia";
@@ -224,29 +228,42 @@ public partial class StudioMedia(
     /// </summary>
     public static readonly Sound[] Library =
     [
-        new("whoosh", SoundKind.Effect, "Przejście (świst)", "quick soft airy whoosh transition, modern app commercial, clean, no reverb tail", 0.8),
-        new("pop", SoundKind.Effect, "Pyk (dymek)", "cute soft bubble pop, friendly UI click, clean", 0.5),
-        new("ding", SoundKind.Effect, "Powiadomienie (wiadomość)", "bright friendly phone notification ding, single chime, clean", 1.0),
-        new("stamp", SoundKind.Effect, "Stempel (hasło)", "punchy rubber stamp thud, short impact, slightly playful", 0.7),
-        new("sparkle", SoundKind.Effect, "Iskierki (przed/po)", "magical sparkle shimmer, short, light, positive", 1.2),
-        new("confetti", SoundKind.Effect, "Konfetti (finał)", "party popper burst with short light cheer, celebratory, clean", 2.0),
-        new("tap", SoundKind.Effect, "Kliknięcie w ekran", "crisp short smartphone screen tap click, modern UI touch sound, dry, clean, no echo", 0.5),
-        new("swipe", SoundKind.Effect, "Przesunięcie ekranu", "very short smooth phone screen swipe, soft swish, modern UI, clean", 0.5),
-        new("typing", SoundKind.Effect, "Pisanie na telefonie", "soft smartphone keyboard typing, about eight quick light taps, clean, no music", 1.2),
-        new("cash", SoundKind.Effect, "Płatność (kasa)", "satisfying modern payment success sound, short cha-ching with soft coins, clean, positive", 1.0),
-        new("success", SoundKind.Effect, "Sukces (gotowe)", "bright two-note rising success chime, app task completed, clean, positive", 1.0),
-        new("riser", SoundKind.Effect, "Narastanie (przed odsłoną)", "short tension riser, rising airy whoosh with subtle synth, building up for a reveal, ends abruptly", 1.5),
-        new("impact", SoundKind.Effect, "Uderzenie (hak na start)", "deep punchy modern bass hit, short boom with tight sub, commercial trailer impact, no long tail", 1.0),
-        new("tick", SoundKind.Effect, "Tyknięcie (licznik, lista)", "single crisp short clock tick, clean, dry", 0.4),
-        new("vibrate", SoundKind.Effect, "Wibracja telefonu", "short smartphone vibration buzz on a table, two quick pulses, clean", 0.8),
-        new("music-upbeat", SoundKind.Music, "Muzyka: energiczna", "upbeat modern background music for a fitness app commercial, punchy drums, bright synth plucks, around 120 bpm, positive, motivating, no vocals, loopable", 60, MoodAd),
-        new("music-groove", SoundKind.Music, "Muzyka: luźny groove", "light funky groove background music for a short app advert, clean electric guitar, bass and claps, around 105 bpm, friendly, no vocals, loopable", 60, MoodTip),
-        new("music-hype", SoundKind.Music, "Muzyka: trening (hype)", "energetic gym workout background beat, modern trap with heavy 808 and crisp hi-hats, half-time feel around 140 bpm, motivational, confident, no vocals, loopable", 60, MoodAd),
-        new("music-tech", SoundKind.Music, "Muzyka: nowoczesna technologia", "sleek minimal tech house background music for a modern app product demo, clean kick, soft bass, glassy synths, around 122 bpm, premium, no vocals, loopable", 60, MoodAd),
-        new("music-lofi", SoundKind.Music, "Muzyka: spokojny lo-fi", "chill lo-fi hip hop background music, warm electric piano, soft drums, light vinyl texture, around 85 bpm, calm and focused, no vocals, loopable", 60, MoodTip),
-        new("music-bright", SoundKind.Music, "Muzyka: radosny pop", "bright happy feel-good pop background music, ukulele, claps, light percussion and whistle-like synth, around 115 bpm, friendly and optimistic, no vocals, loopable", 60, MoodTip),
-        new("music-cinematic", SoundKind.Music, "Muzyka: inspirująca (historia)", "inspiring cinematic background music, soft piano building into strings and gentle drums, uplifting, emotional transformation story, no vocals", 60, MoodStory),
+        new("whoosh", SoundKind.Effect, "Przejście (świst)", "quick soft airy whoosh transition, modern app commercial, clean, no reverb tail", 0.8) { Tags = ["przejście", "zmiana sceny", "ruch"] },
+        new("pop", SoundKind.Effect, "Pyk (dymek)", "cute soft bubble pop, friendly UI click, clean", 0.5) { Tags = ["dymek", "wiadomość", "pojawienie się", "lekki akcent"] },
+        new("ding", SoundKind.Effect, "Powiadomienie (wiadomość)", "bright friendly phone notification ding, single chime, clean", 1.0) { Tags = ["powiadomienie", "nowa wiadomość", "przypomnienie"] },
+        new("stamp", SoundKind.Effect, "Stempel (hasło)", "punchy rubber stamp thud, short impact, slightly playful", 0.7) { Tags = ["hasło", "mocne stwierdzenie", "pieczątka", "„gotowe”"] },
+        new("sparkle", SoundKind.Effect, "Iskierki (przed/po)", "magical sparkle shimmer, short, light, positive", 1.2) { Tags = ["magia", "przemiana", "przed i po", "nowość"] },
+        new("confetti", SoundKind.Effect, "Konfetti (finał)", "party popper burst with short light cheer, celebratory, clean", 2.0) { Tags = ["finał", "świętowanie", "sukces", "nagroda"] },
+        new("tap", SoundKind.Effect, "Kliknięcie w ekran", "crisp short smartphone screen tap click, modern UI touch sound, dry, clean, no echo", 0.5) { Tags = ["kliknięcie", "dotyk ekranu", "przycisk", "aplikacja"] },
+        new("swipe", SoundKind.Effect, "Przesunięcie ekranu", "very short smooth phone screen swipe, soft swish, modern UI, clean", 0.5) { Tags = ["przesunięcie", "przewijanie", "zmiana ekranu"] },
+        new("typing", SoundKind.Effect, "Pisanie na telefonie", "soft smartphone keyboard typing, about eight quick light taps, clean, no music", 1.2) { Tags = ["pisanie", "czat", "wiadomość", "asystent"] },
+        new("cash", SoundKind.Effect, "Płatność (kasa)", "satisfying modern payment success sound, short cha-ching with soft coins, clean, positive", 1.0) { Tags = ["płatność", "BLIK", "przelew", "pieniądze", "pakiet"] },
+        new("success", SoundKind.Effect, "Sukces (gotowe)", "bright two-note rising success chime, app task completed, clean, positive", 1.0) { Tags = ["gotowe", "potwierdzenie", "zapisano", "rezerwacja"] },
+        new("riser", SoundKind.Effect, "Narastanie (przed odsłoną)", "short tension riser, rising airy whoosh with subtle synth, building up for a reveal, ends abruptly", 1.5) { Tags = ["napięcie", "zapowiedź", "przed odsłoną", "przed liczbą"] },
+        new("impact", SoundKind.Effect, "Uderzenie (hak na start)", "deep punchy modern bass hit, short boom with tight sub, commercial trailer impact, no long tail", 1.0) { Tags = ["hak", "mocny start", "uderzenie", "ważna liczba"] },
+        new("tick", SoundKind.Effect, "Tyknięcie (licznik, lista)", "single crisp short clock tick, clean, dry", 0.4) { Tags = ["lista", "odliczanie", "punkty", "czas", "liczby"] },
+        new("vibrate", SoundKind.Effect, "Wibracja telefonu", "short smartphone vibration buzz on a table, two quick pulses, clean", 0.8) { Tags = ["telefon", "powiadomienie", "stres", "wiadomości od klientów"] },
+        new("music-upbeat", SoundKind.Music, "Muzyka: energiczna", "upbeat modern background music for a fitness app commercial, punchy drums, bright synth plucks, around 120 bpm, positive, motivating, no vocals, loopable", 60, MoodAd) { Tags = ["energia", "reklama", "motywacja"] },
+        new("music-groove", SoundKind.Music, "Muzyka: luźny groove", "light funky groove background music for a short app advert, clean electric guitar, bass and claps, around 105 bpm, friendly, no vocals, loopable", 60, MoodTip) { Tags = ["luz", "przyjaźnie", "poradnik"] },
+        new("music-hype", SoundKind.Music, "Muzyka: trening (hype)", "energetic gym workout background beat, modern trap with heavy 808 and crisp hi-hats, half-time feel around 140 bpm, motivational, confident, no vocals, loopable", 60, MoodAd) { Tags = ["trening", "siłownia", "mocna reklama"] },
+        new("music-tech", SoundKind.Music, "Muzyka: nowoczesna technologia", "sleek minimal tech house background music for a modern app product demo, clean kick, soft bass, glassy synths, around 122 bpm, premium, no vocals, loopable", 60, MoodAd) { Tags = ["technologia", "aplikacja", "nowoczesność"] },
+        new("music-lofi", SoundKind.Music, "Muzyka: spokojny lo-fi", "chill lo-fi hip hop background music, warm electric piano, soft drums, light vinyl texture, around 85 bpm, calm and focused, no vocals, loopable", 60, MoodTip) { Tags = ["spokój", "poradnik", "skupienie"] },
+        new("music-bright", SoundKind.Music, "Muzyka: radosny pop", "bright happy feel-good pop background music, ukulele, claps, light percussion and whistle-like synth, around 115 bpm, friendly and optimistic, no vocals, loopable", 60, MoodTip) { Tags = ["radość", "pozytywnie", "poradnik"] },
+        new("music-cinematic", SoundKind.Music, "Muzyka: inspirująca (historia)", "inspiring cinematic background music, soft piano building into strings and gentle drums, uplifting, emotional transformation story, no vocals", 60, MoodStory) { Tags = ["historia", "emocje", "przemiana trenera"] },
     ];
+
+    /// <summary>
+    /// Dźwięki dostępne w bibliotece — dla scenarzysty AI (wybiera z nich, niczego nie generuje).
+    /// Krótko: klucz, nazwa i tagi; muzyka z nastrojem.
+    /// </summary>
+    public static string ForPrompt(IReadOnlySet<string> available)
+    {
+        var have = Library.Where(s => available.Contains(s.Key)).ToList();
+        if (have.Count == 0) return "Biblioteka dźwięków jest pusta — pomiń pola music i sfx.";
+        var music = have.Where(s => s.Kind == SoundKind.Music).Select(s => $"- {s.Key}: {s.Name.Replace("Muzyka: ", "")} [{string.Join(", ", s.Tags)}]");
+        var sfx = have.Where(s => s.Kind == SoundKind.Effect).Select(s => $"- {s.Key}: {string.Join(", ", s.Tags)}");
+        return "Muzyka (pole \"music\" filmu):\n" + string.Join("\n", music) + "\nEfekty (pole \"sfx\" w ujęciu):\n" + string.Join("\n", sfx);
+    }
 
     public static string FileFor(string key) => key.StartsWith("music", StringComparison.Ordinal) ? $"{key}.mp3" : $"sfx-{key}.mp3";
 

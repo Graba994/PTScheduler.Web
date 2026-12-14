@@ -68,6 +68,11 @@ else
         </div>
     }
 
+    @if (_v.Similar is { Length: > 0 } similar)
+    {
+        <div class="alert alert-warning small mb-3"><i class="bi bi-files me-1"></i>Ten scenariusz jest podobny do filmu @similar. Poproś o poprawkę z uwagą (np. inna bolączka) albo odrzuć — AI raz już próbowało go zmienić.</div>
+    }
+
     @* ── Wideo ── *@
     @if (_hasVideo && _v.Status is StudioVideoStatus.VideoReview or StudioVideoStatus.ReadyToPublish or StudioVideoStatus.Published or StudioVideoStatus.Failed or StudioVideoStatus.ScriptReview)
     {
