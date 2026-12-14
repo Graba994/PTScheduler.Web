@@ -427,13 +427,14 @@ app.MapGet("/promo/{code}", async (string code, string? dalej, string? src, Http
 });
 
 // Wyszukiwarki: mapa publicznych stron i robots.txt (Panel, API i linki prywatne poza indeksem).
-string PublicBase(HttpContext ctx) =>
-    app.Configuration.GetValue<string>("Portal:PublicUrl")?.TrimEnd('/') is { Length: > 0 } pub ? pub : $"{ctx.Request.Scheme}://{ctx.Request.Host}";
+string PublicBase(HttpContext ctx) => PortalUrls.ForRequest(app.Configuration, $"{ctx.Request.Scheme}://{ctx.Request.Host}");
 
-app.MapGet("/sitemap.xml", (HttpContext ctx) =>
+app.MapGet("/sitemap.xml", async (HttpContext ctx, RegistrationLockService registration) =>
 {
     var root = PublicBase(ctx);
-    var pages = PTScheduler.Portal.Services.Seo.SeoService.PublicPaths;
+    // Przy zamkniętych zapisach /register przekierowuje na /start — w mapie strony tylko adres, który się otwiera.
+    var closed = (await registration.GetAsync()).Closed;
+    var pages = PTScheduler.Portal.Services.Seo.SeoService.PublicPaths.Select(p => closed && p == "/register" ? "/start" : p).Distinct();
     var urls = string.Concat(pages.Select(p => $"<url><loc>{System.Security.SecurityElement.Escape(root + p)}</loc></url>"));
     return Results.Content($"<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">{urls}</urlset>", "application/xml; charset=utf-8");
 });
@@ -443,7 +444,7 @@ app.MapGet("/indexnow-key.txt", async (PTScheduler.Portal.Services.Seo.SeoServic
     await seo.IndexNowKeyAsync(create: false) is { } key ? Results.Text(key, "text/plain; charset=utf-8") : Results.NotFound());
 
 app.MapGet("/robots.txt", (HttpContext ctx) => Results.Text(
-    $"User-agent: *\nDisallow: /panel\nDisallow: /api/\nDisallow: /subskrypcja/\nDisallow: /rachunek/\nDisallow: /login\nDisallow: /go/\nAllow: /\n\nSitemap: {PublicBase(ctx)}/sitemap.xml\n",
+    $"User-agent: *\nDisallow: /panel\nDisallow: /api/\nDisallow: /subskrypcja/\nDisallow: /rachunek/\nDisallow: /login\nDisallow: /go/\nDisallow: /demo\nDisallow: /moje-konto\nAllow: /\n\nSitemap: {PublicBase(ctx)}/sitemap.xml\n",
     "text/plain; charset=utf-8"));
 
 // Linki śledzące z postów, bio i reklam: liczymy kliknięcie (bez cookie i danych osób) i przekierowujemy z ?src=kod.

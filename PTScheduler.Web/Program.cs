@@ -312,6 +312,22 @@ app.Use(async (ctx, next) =>
     await next();
 });
 
+// Wyszukiwarki: do Google trafia tylko publiczna strona trenera i dokumenty prawne (SearchIndexRules) — logowanie,
+// rejestracja i wnętrze aplikacji dostają „noindex”, a instancja publicznego demo w całości.
+app.Use(async (ctx, next) =>
+{
+    ctx.Response.OnStarting(() =>
+    {
+        var type = ctx.Response.ContentType ?? "";
+        if (type.StartsWith("text/html", StringComparison.OrdinalIgnoreCase)
+            && PTScheduler.Web.Services.SearchIndexRules.RobotsHeader(ctx.Request.Path.Value,
+                ctx.RequestServices.GetRequiredService<PTScheduler.Web.Services.PublicDemoService>().IsOn) is { } tag)
+            ctx.Response.Headers["X-Robots-Tag"] = tag;
+        return Task.CompletedTask;
+    });
+    await next();
+});
+
 // Run migrations + seed. On failure: log and flag the app as DB-degraded — DO NOT crash.
 var startupHealth = app.Services.GetRequiredService<StartupHealth>();
 var startupLogger = app.Services.GetRequiredService<ILogger<Program>>();
@@ -420,6 +436,12 @@ app.Use(async (ctx, next) =>
 
 // DB-error landing page — pure HTML, no Blazor / Identity / DB dependencies, so it
 // works even when half the stack is broken.
+app.MapGet("/robots.txt", (HttpContext ctx, PTScheduler.Web.Services.PublicDemoService demo) =>
+    Results.Text(PTScheduler.Web.Services.SearchIndexRules.RobotsTxt($"{ctx.Request.Scheme}://{ctx.Request.Host}", demo.IsOn), "text/plain; charset=utf-8"));
+app.MapGet("/sitemap.xml", (HttpContext ctx, PTScheduler.Web.Services.PublicDemoService demo) =>
+    demo.IsOn ? Results.NotFound()
+        : Results.Content(PTScheduler.Web.Services.SearchIndexRules.SitemapXml($"{ctx.Request.Scheme}://{ctx.Request.Host}"), "application/xml; charset=utf-8"));
+
 app.MapGet("/db-error", (StartupHealth h, IHostEnvironment env) =>
     Results.Content(RenderDbErrorPage(h, env.IsDevelopment()), "text/html; charset=utf-8"));
 
