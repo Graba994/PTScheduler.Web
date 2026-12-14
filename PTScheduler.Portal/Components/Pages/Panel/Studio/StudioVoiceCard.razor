@@ -113,7 +113,7 @@
 
     <div class="small fw-semibold mb-1">Muzyka w tle</div>
     <select class="form-select form-select-sm mb-2" aria-label="Muzyka w tle" @bind="_music">
-        <option value="losowo">Losowo z biblioteki</option>
+        <option value="losowo">Dopasowana do filmu (poradnik — spokojna, reklama — energiczna)</option>
         <option value="brak">Bez muzyki</option>
         @foreach (var s in StudioMedia.Library.Where(x => x.Kind == StudioMedia.SoundKind.Music))
         {
@@ -133,13 +133,28 @@
     <button class="btn btn-outline-primary btn-sm mb-3" @onclick="SaveSoundAsync"><i class="bi bi-save me-1"></i>Zapisz dźwięk</button>
 
     <div class="small fw-semibold mb-1">Biblioteka dźwięków <span class="text-muted fw-normal">(@_available.Count z @StudioMedia.Library.Length)</span></div>
-    <ul class="list-unstyled small mb-2 sv-lib">
-        @foreach (var s in StudioMedia.Library)
-        {
-            var have = _available.Contains(s.Key);
-            <li><i class="bi @(have ? "bi-check-circle-fill text-success" : "bi-circle text-muted") me-1"></i>@s.Name</li>
-        }
-    </ul>
+    @foreach (var (kind, label) in new[] { (StudioMedia.SoundKind.Music, "Muzyka"), (StudioMedia.SoundKind.Effect, "Efekty") })
+    {
+        <div class="small text-muted mt-1">@label</div>
+        <ul class="list-unstyled small mb-2 sv-lib">
+            @foreach (var s in StudioMedia.Library.Where(x => x.Kind == kind))
+            {
+                var have = _available.Contains(s.Key);
+                var key = s.Key;
+                <li class="d-flex align-items-center gap-1">
+                    <i class="bi @(have ? "bi-check-circle-fill text-success" : "bi-circle text-muted") me-1"></i><span class="flex-grow-1">@s.Name</span>
+                    @if (have)
+                    {
+                        <button class="btn btn-link btn-sm p-0" title="Odsłuchaj" aria-label="Odsłuchaj: @s.Name" @onclick="() => _listen = key"><i class="bi bi-play-circle"></i></button>
+                    }
+                </li>
+            }
+        </ul>
+    }
+    @if (_listen is { } listen && _available.Contains(listen))
+    {
+        <audio controls autoplay class="w-100 mb-2" src="/api/panel/studio/library/@StudioMedia.FileFor(listen)" @key="listen"></audio>
+    }
     @if (_soundsJob is { Status: StudioJobStatus.Failed, Error: { } err })
     {
         <div class="small text-danger mb-2"><i class="bi bi-exclamation-triangle me-1"></i>@err</div>
@@ -164,7 +179,7 @@
     private StudioMedia.KeysState _keys = new(false, "", false);
     private StudioMedia.Voice _voice = new();
     private RendererClient.Health? _health;
-    private string? _voiceOff, _audio, _azureKey, _elevenKey;
+    private string? _voiceOff, _audio, _azureKey, _elevenKey, _listen;
     private string _region = "", _voiceId = "", _rate = "", _pitch = "", _model = "", _music = "losowo";
     private string _sample = "Cześć! Jestem Hantelek, Twój asystent w Hantly. Grafik, płatności i plany treningowe? Spokojnie, mam to.";
     private double _stability, _similarity, _style, _volume;

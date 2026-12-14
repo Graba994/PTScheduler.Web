@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.DataProtection;
+using PTScheduler.Portal.Entities;
 using K = PTScheduler.Portal.Services.SiteSettingsService.Keys;
 
 namespace PTScheduler.Portal.Services.Studio;
@@ -211,9 +212,16 @@ public partial class StudioMedia(
 
     public enum SoundKind { Effect, Music }
 
-    public sealed record Sound(string Key, SoundKind Kind, string Name, string Prompt, double Seconds);
+    /// <summary>Dźwięk biblioteki. <paramref name="Mood"/> — dla muzyki: do czego pasuje (dobór automatyczny wg rodzaju filmu).</summary>
+    public sealed record Sound(string Key, SoundKind Kind, string Name, string Prompt, double Seconds, string Mood = "");
 
-    /// <summary>Zestaw reklamy — klucze efektów używa kompozycja (adCues w studio/src/ad/AdShort.tsx).</summary>
+    /// <summary>Nastroje muzyki: reklama (energia), poradnik (spokojnie, czytelnie), historia/emocje.</summary>
+    public const string MoodAd = "reklama", MoodTip = "poradnik", MoodStory = "historia";
+
+    /// <summary>
+    /// Zestaw reklamy — klucze efektów używa kompozycja (adCues w studio/src/ad/AdShort.tsx; brakujący efekt zastępuje starszy,
+    /// np. „tap” → „pop”, więc filmy działają też przed wygenerowaniem nowych). Generowane RAZ przez ElevenLabs.
+    /// </summary>
     public static readonly Sound[] Library =
     [
         new("whoosh", SoundKind.Effect, "Przejście (świst)", "quick soft airy whoosh transition, modern app commercial, clean, no reverb tail", 0.8),
@@ -222,8 +230,22 @@ public partial class StudioMedia(
         new("stamp", SoundKind.Effect, "Stempel (hasło)", "punchy rubber stamp thud, short impact, slightly playful", 0.7),
         new("sparkle", SoundKind.Effect, "Iskierki (przed/po)", "magical sparkle shimmer, short, light, positive", 1.2),
         new("confetti", SoundKind.Effect, "Konfetti (finał)", "party popper burst with short light cheer, celebratory, clean", 2.0),
-        new("music-upbeat", SoundKind.Music, "Muzyka: energiczna", "upbeat modern background music for a fitness app commercial, punchy drums, bright synth plucks, around 120 bpm, positive, motivating, no vocals, loopable", 60),
-        new("music-groove", SoundKind.Music, "Muzyka: luźny groove", "light funky groove background music for a short app advert, clean electric guitar, bass and claps, around 105 bpm, friendly, no vocals, loopable", 60),
+        new("tap", SoundKind.Effect, "Kliknięcie w ekran", "crisp short smartphone screen tap click, modern UI touch sound, dry, clean, no echo", 0.5),
+        new("swipe", SoundKind.Effect, "Przesunięcie ekranu", "very short smooth phone screen swipe, soft swish, modern UI, clean", 0.5),
+        new("typing", SoundKind.Effect, "Pisanie na telefonie", "soft smartphone keyboard typing, about eight quick light taps, clean, no music", 1.2),
+        new("cash", SoundKind.Effect, "Płatność (kasa)", "satisfying modern payment success sound, short cha-ching with soft coins, clean, positive", 1.0),
+        new("success", SoundKind.Effect, "Sukces (gotowe)", "bright two-note rising success chime, app task completed, clean, positive", 1.0),
+        new("riser", SoundKind.Effect, "Narastanie (przed odsłoną)", "short tension riser, rising airy whoosh with subtle synth, building up for a reveal, ends abruptly", 1.5),
+        new("impact", SoundKind.Effect, "Uderzenie (hak na start)", "deep punchy modern bass hit, short boom with tight sub, commercial trailer impact, no long tail", 1.0),
+        new("tick", SoundKind.Effect, "Tyknięcie (licznik, lista)", "single crisp short clock tick, clean, dry", 0.4),
+        new("vibrate", SoundKind.Effect, "Wibracja telefonu", "short smartphone vibration buzz on a table, two quick pulses, clean", 0.8),
+        new("music-upbeat", SoundKind.Music, "Muzyka: energiczna", "upbeat modern background music for a fitness app commercial, punchy drums, bright synth plucks, around 120 bpm, positive, motivating, no vocals, loopable", 60, MoodAd),
+        new("music-groove", SoundKind.Music, "Muzyka: luźny groove", "light funky groove background music for a short app advert, clean electric guitar, bass and claps, around 105 bpm, friendly, no vocals, loopable", 60, MoodTip),
+        new("music-hype", SoundKind.Music, "Muzyka: trening (hype)", "energetic gym workout background beat, modern trap with heavy 808 and crisp hi-hats, half-time feel around 140 bpm, motivational, confident, no vocals, loopable", 60, MoodAd),
+        new("music-tech", SoundKind.Music, "Muzyka: nowoczesna technologia", "sleek minimal tech house background music for a modern app product demo, clean kick, soft bass, glassy synths, around 122 bpm, premium, no vocals, loopable", 60, MoodAd),
+        new("music-lofi", SoundKind.Music, "Muzyka: spokojny lo-fi", "chill lo-fi hip hop background music, warm electric piano, soft drums, light vinyl texture, around 85 bpm, calm and focused, no vocals, loopable", 60, MoodTip),
+        new("music-bright", SoundKind.Music, "Muzyka: radosny pop", "bright happy feel-good pop background music, ukulele, claps, light percussion and whistle-like synth, around 115 bpm, friendly and optimistic, no vocals, loopable", 60, MoodTip),
+        new("music-cinematic", SoundKind.Music, "Muzyka: inspirująca (historia)", "inspiring cinematic background music, soft piano building into strings and gentle drums, uplifting, emotional transformation story, no vocals", 60, MoodStory),
     ];
 
     public static string FileFor(string key) => key.StartsWith("music", StringComparison.Ordinal) ? $"{key}.mp3" : $"sfx-{key}.mp3";
@@ -282,34 +304,57 @@ public partial class StudioMedia(
 
     public sealed record SoundOptions(string Music, double MusicVolume, bool Sfx, bool Qa);
 
+    /// <summary>Wartości wyboru muzyki: „losowo” = dopasowana do rodzaju filmu (nazwa zostaje dla zgodności ustawień), „brak”, klucz utworu.</summary>
+    public const string MusicAuto = "losowo", MusicNone = "brak";
+
     public async Task<SoundOptions> SoundOptionsAsync()
     {
         var s = await settings.GetAllAsync(K.StudioMusic, K.StudioMusicVolume, K.StudioSfx, K.StudioQa);
         var volume = double.TryParse(s[K.StudioMusicVolume], NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? Math.Clamp(v, 0, 0.5) : 0.09;
-        return new(s[K.StudioMusic].Trim() is { Length: > 0 } m ? m : "losowo", volume, s[K.StudioSfx] != "false", s[K.StudioQa] != "false");
+        return new(s[K.StudioMusic].Trim() is { Length: > 0 } m ? m : MusicAuto, volume, s[K.StudioSfx] != "false", s[K.StudioQa] != "false");
     }
+
+    public static bool IsMusicChoice(string? value) =>
+        value is MusicAuto or MusicNone || Library.Any(s => s.Kind == SoundKind.Music && s.Key == value);
 
     public Task SaveSoundOptionsAsync(SoundOptions o) => settings.SetManyAsync(new Dictionary<string, string>
     {
-        [K.StudioMusic] = o.Music is "brak" or "losowo" || Library.Any(s => s.Kind == SoundKind.Music && s.Key == o.Music) ? o.Music : "losowo",
+        [K.StudioMusic] = IsMusicChoice(o.Music) ? o.Music : MusicAuto,
         [K.StudioMusicVolume] = Math.Clamp(o.MusicVolume, 0, 0.5).ToString("0.###", CultureInfo.InvariantCulture),
         [K.StudioSfx] = o.Sfx ? "true" : "false",
         [K.StudioQa] = o.Qa ? "true" : "false",
     });
 
-    /// <summary>Sekcja „sound” w episode.json: muzyka w tle (wybrana albo losowa wg filmu) i dostępne efekty.</summary>
-    public static object SoundSection(SoundOptions o, IReadOnlySet<string> available, int videoId)
+    /// <summary>Nastrój muzyki dla filmu: poradnik — spokojnie, reklama — energia.</summary>
+    public static string MoodFor(StudioVideo v) => v.TipKey is not null ? MoodTip : MoodAd;
+
+    /// <summary>
+    /// Utwór dla filmu: wybór w filmie (<paramref name="filmChoice"/>) ma pierwszeństwo przed ustawieniem ogólnym; „losowo” = utwór
+    /// w nastroju filmu (stały dla danego filmu, różny między filmami), a gdy takiego nie ma — dowolny z biblioteki.
+    /// </summary>
+    public static string? PickMusic(string globalChoice, string? filmChoice, IReadOnlySet<string> available, int videoId, string mood)
     {
-        var music = Library.Where(s => s.Kind == SoundKind.Music && available.Contains(s.Key)).Select(s => s.Key).Order().ToList();
-        string? track = o.Music switch
-        {
-            "brak" => null,
-            "losowo" => music.Count > 0 ? music[Math.Abs(videoId) % music.Count] : null,
-            var key => music.Contains(key) ? key : null,
-        };
-        var sfx = o.Sfx ? Library.Where(s => s.Kind == SoundKind.Effect && available.Contains(s.Key)).Select(s => s.Key).ToArray() : [];
-        return new { music = track is null ? null : FileFor(track), musicVolume = o.MusicVolume, sfx };
+        var choice = IsMusicChoice(filmChoice) ? filmChoice! : globalChoice;
+        var all = Library.Where(s => s.Kind == SoundKind.Music && available.Contains(s.Key)).ToList();
+        if (choice == MusicNone) return null;
+        if (choice != MusicAuto) return all.Any(s => s.Key == choice) ? choice : null;
+        var pool = all.Where(s => s.Mood == mood).ToList();
+        if (pool.Count == 0) pool = all;
+        return pool.Count == 0 ? null : pool.OrderBy(s => s.Key, StringComparer.Ordinal).ElementAt(Math.Abs(videoId) % pool.Count).Key;
     }
+
+    /// <summary>Sekcja „sound” w episode.json: muzyka w tle (wybrana w filmie albo ogólnie, inaczej dopasowana) i dostępne efekty.</summary>
+    public static object SoundSection(SoundOptions o, IReadOnlySet<string> available, int videoId, string? filmChoice = null, string mood = MoodAd, double? filmVolume = null)
+    {
+        var track = PickMusic(o.Music, filmChoice, available, videoId, mood);
+        var sfx = o.Sfx ? Library.Where(s => s.Kind == SoundKind.Effect && available.Contains(s.Key)).Select(s => s.Key).ToArray() : [];
+        return new { music = track is null ? null : FileFor(track), musicVolume = filmVolume is double fv ? Math.Clamp(fv, 0, 0.5) : o.MusicVolume, sfx };
+    }
+
+    /// <summary>Plik z biblioteki do odsłuchu w Panelu (tylko znane nazwy).</summary>
+    public string? LibraryFile(string file) =>
+        Library.Select(s => FileFor(s.Key)).FirstOrDefault(f => f == file) is { } known && File.Exists(Path.Combine(LibraryDir, known))
+            ? Path.Combine(LibraryDir, known) : null;
 
     [GeneratedRegex(@"^[a-z]{2,3}-[A-Z]{2}-[A-Za-z0-9]+Neural$")]
     private static partial Regex AzureVoice();

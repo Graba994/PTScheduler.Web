@@ -45,6 +45,10 @@ public class StudioVideo
     /// to prawdziwe zrzuty z konta demo (zadanie „tipshots”) — bez AI w scenariuszu.
     /// </summary>
     public string? TipKey { get; set; }
+    /// <summary>Muzyka tego filmu: null — ustawienie ogólne Studia; „losowo” (dopasowana), „brak” albo klucz utworu z biblioteki.</summary>
+    public string? Music { get; set; }
+    /// <summary>Głośność muzyki tego filmu (0–0,5); null — ustawienie ogólne.</summary>
+    public double? MusicVolume { get; set; }
 
     public string Title { get; set; } = "";
     public string Description { get; set; } = "";

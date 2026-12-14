@@ -3853,6 +3853,13 @@ namespace PTScheduler.Portal.Data.Migrations
                     b.Property<bool>("Manual")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("Music")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<double?>("MusicVolume")
+                        .HasColumnType("double precision");
+
                     b.Property<string>("PinnedComment")
                         .IsRequired()
                         .HasMaxLength(1000)

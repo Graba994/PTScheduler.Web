@@ -790,6 +790,7 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options)
             e.Property(x => x.Slug).HasMaxLength(64);
             e.Property(x => x.VideoHost).HasMaxLength(16).HasDefaultValue("");
             e.Property(x => x.TipKey).HasMaxLength(60);
+            e.Property(x => x.Music).HasMaxLength(40);
             e.Property(x => x.Brief).HasMaxLength(2000);
             e.Property(x => x.Title).HasMaxLength(200);
             e.Property(x => x.Description).HasMaxLength(2000);

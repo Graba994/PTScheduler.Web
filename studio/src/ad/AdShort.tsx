@@ -755,7 +755,9 @@ const Camera: React.FC<{ f: number; frames: number; index: number; children: Rea
   const exit = interpolate(f, [frames - 6, frames], [0, 1], { ...clamp, easing: Easing.in(Easing.quad) });
   const push = interpolate(f, [0, frames], [0, 0.035]);
   const dir = index % 2 ? 1 : -1;
-  const scale = 1 + (1 - enter) * 0.12 + push + exit * 0.1;
+  // „uderzenie” na starcie filmu (pod efekt impact): krótki najazd z odbiciem; klatka 0 bez zmian — to miniatura
+  const punch = index === 0 && f > 0 ? Math.max(0, 1 - Math.abs(f - 3) / 7) * 0.05 : 0;
+  const scale = 1 + (1 - enter) * 0.12 + push + exit * 0.1 + punch;
   const x = Math.sin(f / 37 + index) * 4 + (1 - enter) * 60 * dir;
   const y = Math.cos(f / 43 + index) * 5;
   const blur = (1 - enter) * 14 + exit * 10;
@@ -790,25 +792,54 @@ const Wipes: React.FC<{ layout: ReturnType<typeof sceneLayout>; accent: string }
   );
 };
 
-const adCues = (tpl: string, p: P, index: number, frames: number) => {
+/**
+ * Efekty dźwiękowe ujęć (biblioteka: StudioMedia.Library w Portalu, generowana raz przez ElevenLabs).
+ * `alt` — starszy efekt, gdy nowego jeszcze nie ma w bibliotece (np. „tap” → „pop”), więc filmy brzmią dobrze od razu.
+ * Zasady: dźwięk tylko pod ruch na ekranie (kliknięcie = dotyk, dymek = wiadomość), cicho pod lektorem, mocniej na starcie (hak).
+ */
+type Cue = { key: string; alt?: string; at: number; volume: number };
+const adCues = (tpl: string, p: P, index: number, frames: number): Cue[] => {
   const at = (r: number) => Math.round(frames * r);
-  const c: { key: string; at: number; volume: number }[] = [];
-  if (index > 0) c.push({ key: "whoosh", at: 0, volume: 0.4 });
-  if (tpl === "ad-hook") arr(p.messages).slice(0, 4).forEach((_, i) => c.push({ key: "ding", at: i * 8, volume: 0.24 }));
-  if (tpl === "ad-hook") c.push({ key: "stamp", at: arr(p.messages).length ? Math.min(at(0.52), arr(p.messages).slice(0, 4).length * 8 + 12) : 8, volume: 0.5 });
+  const c: Cue[] = [];
+  // przejścia: na zmianę świst i przesunięcie ekranu, żeby nie brzmiało jak w kółko to samo
+  if (index > 0) c.push(index % 2 ? { key: "whoosh", at: 0, volume: 0.4 } : { key: "swipe", alt: "whoosh", at: 0, volume: 0.42 });
+  // hak: uderzenie w pierwszej klatce filmu przyciąga uwagę przy przewijaniu
+  if (index === 0 && (tpl === "ad-hook" || tpl === "tip-intro")) c.push({ key: "impact", at: 0, volume: tpl === "ad-hook" ? 0.5 : 0.3 });
+  if (tpl === "ad-hook") {
+    const msgs = arr(p.messages).slice(0, 4);
+    msgs.forEach((_, i) => c.push(i === 0 ? { key: "vibrate", alt: "ding", at: 0, volume: 0.3 } : { key: "ding", at: i * 8, volume: 0.24 }));
+    const stamp = msgs.length ? Math.min(at(0.52), msgs.length * 8 + 12) : 8;
+    if (stamp >= 30) c.push({ key: "riser", at: stamp - 30, volume: 0.22 }); // narastanie przed hasłem
+    c.push({ key: "stamp", at: stamp, volume: 0.5 });
+  }
   if (tpl === "ad-screen") {
     const n = arr(p.callouts).slice(0, 3).length;
     const first = at(0.2), span = n ? (frames * 0.72 - first) / n : 0;
-    for (let i = 0; i < n; i++) c.push({ key: "pop", at: Math.round(first + i * span), volume: 0.3 });
+    for (let i = 0; i < n; i++) c.push({ key: "tap", alt: "pop", at: Math.round(first + i * span), volume: 0.34 });
   }
-  if (tpl === "ad-assistant") arr(p.messages).slice(0, 4).forEach((_, i) => c.push({ key: "pop", at: Math.round(10 + i * (frames * 0.78) / Math.max(1, arr(p.messages).slice(0, 4).length) + 21), volume: 0.25 }));
-  if (tpl === "ad-compare") c.push({ key: "sparkle", at: at(0.45), volume: 0.35 });
-  if (tpl === "ad-benefits") arr(p.items).slice(0, 4).forEach((_, i) => c.push({ key: "pop", at: 14 + i * Math.max(6, at(0.14)), volume: 0.26 }));
-  if (tpl === "ad-cta" || tpl === "tip-done") c.push({ key: "confetti", at: 2, volume: 0.45 }, { key: "ding", at: 18, volume: 0.35 });
+  if (tpl === "ad-assistant") {
+    const msgs = arr(p.messages).slice(0, 4);
+    const step = (frames * 0.78) / Math.max(1, msgs.length);
+    msgs.forEach((m, i) => {
+      const t0 = Math.round(10 + i * step);
+      if (m?.from === "me") c.push({ key: "swipe", alt: "pop", at: t0, volume: 0.22 });
+      else c.push({ key: "typing", at: t0, volume: 0.14 }, { key: "pop", at: t0 + 21, volume: 0.25 });
+    });
+  }
+  if (tpl === "ad-compare") c.push({ key: "riser", at: Math.max(0, at(0.45) - 30), volume: 0.18 }, { key: "sparkle", at: at(0.45), volume: 0.35 });
+  if (tpl === "ad-benefits") arr(p.items).slice(0, 4).forEach((_, i) => c.push({ key: "tick", alt: "pop", at: 14 + i * Math.max(6, at(0.14)), volume: 0.3 }));
+  if (tpl === "ad-cta" || tpl === "tip-done") c.push({ key: "confetti", at: 2, volume: 0.45 }, { key: "success", alt: "ding", at: 18, volume: 0.35 });
   if (tpl === "tip-intro") c.push({ key: "sparkle", at: 4, volume: 0.3 });
-  if (tpl === "tip-step" && p.box) c.push({ key: "pop", at: at(0.5), volume: 0.35 });
+  if (tpl === "tip-step" && p.box) c.push({ key: "tap", alt: "pop", at: at(0.5), volume: 0.42 });
+  // płatność w scenie (np. „zapłacone”, „BLIK”) — dźwięk kasy pod koniec ujęcia
+  if (/płat|zapłac|blik|przelew|pakiet/i.test(`${str(p.title)} ${str(p.caption)} ${str(p.headline)}`) && tpl !== "ad-hook")
+    c.push({ key: "cash", at: at(0.6), volume: 0.28 });
   return c.filter((x) => x.at >= 0 && x.at < frames);
 };
+
+/** Efekt do zagrania: wybrany, a gdy go nie ma w bibliotece — zastępczy; null = cisza. */
+export const resolveCue = (cue: { key: string; alt?: string }, sfx: string[]) =>
+  sfx.includes(cue.key) ? cue.key : cue.alt && sfx.includes(cue.alt) ? cue.alt : null;
 
 /** Kiedy mówi lektor (klatki od początku filmu) — muzyka ścisza się pod głos i wraca w przerwach. */
 export const speechMask = (layout: ReturnType<typeof sceneLayout>, audio: Timeline["audio"]) => {
@@ -875,9 +906,9 @@ export const AdShort: React.FC<{ episodeId: string; timeline?: Timeline; assetBa
         return (
           <Sequence key={i} from={from} durationInFrames={frames} name={`${i} ${p.template}`}>
             <Audio src={file} />
-            {adCues(String(p.template), p, i, frames).filter((c) => sfx.includes(c.key)).map((c, k) => (
+            {adCues(String(p.template), p, i, frames).map((c) => ({ ...c, file: resolveCue(c, sfx) })).filter((c) => c.file).map((c, k) => (
               <Sequence key={k} from={c.at} durationInFrames={Math.max(1, Math.min(90, frames - c.at))} layout="none">
-                <Audio src={`${libraryBase}sfx-${c.key}.mp3`} volume={c.volume} />
+                <Audio src={`${libraryBase}sfx-${c.file}.mp3`} volume={c.volume} />
               </Sequence>
             ))}
             <SceneShot tpl={String(p.template)} p={p} frames={frames} index={i} audioFile={file} words={audio.words} base={base} />
