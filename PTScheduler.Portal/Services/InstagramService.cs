@@ -379,6 +379,33 @@ public class InstagramService(
         return result;
     }
 
+    /// <summary>
+    /// Wstawia gotowy szkic do planu: na podany termin albo najbliższy wolny dzień (każdy dzień tygodnia, godzina z autopilota;
+    /// relacje nie zajmują dnia). <paramref name="schedule"/> — od razu zaplanowany, inaczej czeka na akceptację.
+    /// </summary>
+    public async Task<(bool Ok, string Message, DateTime? At)> PlanAsync(int id, bool schedule, DateTime? atUtc = null)
+    {
+        if (atUtc is null)
+        {
+            var ap = await AutopilotAsync();
+            var taken = (await PostsAsync(q => q.Where(x => x.Id != id && x.Kind != InstagramPostKind.Story && x.ScheduledAt != null
+                    && (x.Status == InstagramPostStatus.Scheduled || x.Status == InstagramPostStatus.ToApprove))))
+                .Select(x => x.ScheduledAt!.Value);
+            atUtc = InstagramRules.FreeSlots(DateTime.UtcNow, Enumerable.Range(1, 7).ToHashSet(), ap.Time, taken, 1, 30).FirstOrDefault();
+            if (atUtc == default) return (false, "Brak wolnego dnia w najbliższym miesiącu.", null);
+        }
+        if (schedule)
+        {
+            var (ok, message) = await ScheduleAsync(id, atUtc);
+            return (ok, message, ok ? atUtc : null);
+        }
+        await using var db = await dbFactory.CreateDbContextAsync();
+        await db.InstagramPosts.Where(x => x.Id == id).ExecuteUpdateAsync(u => u
+            .SetProperty(x => x.Status, InstagramPostStatus.ToApprove).SetProperty(x => x.ScheduledAt, atUtc)
+            .SetProperty(x => x.UpdatedAt, DateTime.UtcNow));
+        return (true, $"Czeka na akceptację — proponowany termin {InstagramRules.ToWarsaw(atUtc.Value):dd.MM HH:mm}.", atUtc);
+    }
+
     /// <summary>Akceptacja posta od autopilota — trafia do planu na swój termin (albo najbliższy wolny).</summary>
     public async Task<(bool Ok, string Message)> ApproveAsync(int id)
     {
@@ -992,9 +1019,12 @@ public class InstagramService(
     /// Uzupełnia plan na 7 dni: na każdy wolny termin z ustawień przygotowuje post (AI albo bank pomysłów).
     /// „drafts” — czeka na akceptację, „auto” — od razu zaplanowany. Zwraca liczbę nowych postów.
     /// </summary>
-    public async Task<(int Created, string? Note)> RunAutopilotAsync(bool force = false, CancellationToken ct = default)
+    /// <param name="brief">Kierunek pomysłów (np. faza kampanii startu od agenta); null — dowolne z filarów.</param>
+    /// <param name="modeOverride">„drafts” albo „auto” zamiast trybu autopilota (agent startu prowadzi własny tryb).</param>
+    public async Task<(int Created, string? Note)> RunAutopilotAsync(bool force = false, CancellationToken ct = default, string? brief = null, string? modeOverride = null)
     {
         var ap = await AutopilotAsync();
+        if (modeOverride is "drafts" or "auto") ap = ap with { Mode = modeOverride };
         if (ap.Mode == "off" && !force) return (0, "Autopilot jest wyłączony.");
         var (fromSeries, seriesNote) = await FillSeriesAsync(ap, ct);
         var planned = await PostsAsync(q => q.Where(p => p.ScheduledAt != null && p.ScheduledAt > DateTime.UtcNow
@@ -1021,7 +1051,7 @@ public class InstagramService(
             InstagramAi.Idea? idea = null;
             if (await ai.UnavailableAsync() is null)
             {
-                var (aiIdea, err) = await ai.IdeaAsync(pillar, i % 2 == 0 ? "carousel" : "image", titles, null, ct);
+                var (aiIdea, err) = await ai.IdeaAsync(pillar, i % 2 == 0 ? "carousel" : "image", titles, brief, ct);
                 idea = aiIdea;
                 if (err is not null) note = err;
             }

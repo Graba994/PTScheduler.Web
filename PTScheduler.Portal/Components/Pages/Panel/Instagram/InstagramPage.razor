@@ -123,6 +123,10 @@ else if (_tab == "grupy")
 {
     <MkGroups Flash="FlashAsync" />
 }
+else if (_tab == "agent")
+{
+    <MkLaunchAgent Go="GoAsync" Flash="FlashAsync" />
+}
 else if (_tab == "linki")
 {
     <IgLinks Flash="FlashAsync" />
@@ -155,6 +159,7 @@ else
         new("kampanie", "Kampanie", "bi-megaphone", [new("kampanie", "Kampanie", "bi-megaphone"), new("promocje", "Promocje Meta", "bi-meta")]),
         new("tresci", "Treści", "bi-calendar-week",
         [
+            new("agent", "Agent startu", "bi-stars"),
             new("plan", "Plan i posty", "bi-calendar-week"), new("kalendarz", "Kalendarz", "bi-calendar3"), new("pomysly", "Pomysły", "bi-lightbulb"),
             new("autopilot", "Autopilot", "bi-robot"), new("biblioteka", "Biblioteka", "bi-collection"), new("marka", "Galeria marki", "bi-palette")
         ]),

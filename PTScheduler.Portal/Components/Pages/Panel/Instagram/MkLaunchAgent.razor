@@ -1,0 +1,164 @@
+@using PTScheduler.Portal.Services.Marketing
+@inject LaunchAgent Agent
+@inject InstagramService Ig
+
+@* Marketing → Treści → Agent startu: kampania wg faz (LaunchPlan) z gotowych narzędzi — reklamy i poradniki ze Studia,
+   rolka + relacja w planie, posty autopilota z tematem fazy. Logika: LaunchAgent (przebieg co 30 min). *@
+
+<PanelCard Title="Agent startu" Icon="bi-stars" IconClass="@(_o.Mode == LaunchAgent.Off ? "pp-tone-muted" : "pp-tone-ok")"
+           Subtitle="sam przygotowuje treści na start i prowadzi je do planu publikacji">
+    @if (_loaded)
+    {
+        <div class="la-phase">
+            <div>
+                <span class="la-phase-label">Faza teraz</span>
+                <b>@LaunchPlan.Label(_phase)</b>
+                <span class="la-days">@DaysText</span>
+            </div>
+            <p>@LaunchPlan.Description(_phase)</p>
+            <ol class="la-steps" aria-label="Fazy kampanii">
+                @foreach (var ph in Enum.GetValues<LaunchPlan.Phase>())
+                {
+                    <li class="@(ph == _phase ? "is-now" : ph < _phase ? "is-done" : "")">@LaunchPlan.Label(ph)</li>
+                }
+            </ol>
+        </div>
+
+        <div class="row g-3 mt-1">
+            <div class="col-md-6">
+                <label class="form-label small fw-semibold" for="la-mode">Tryb</label>
+                <select id="la-mode" class="form-select form-select-sm" @bind="_mode">
+                    <option value="@LaunchAgent.Off">Wyłączony</option>
+                    <option value="@LaunchAgent.Drafts">Przygotowuje — ja akceptuję (polecane na start)</option>
+                    <option value="@LaunchAgent.Auto">Publikuje sam, gdy kontrole przejdą</option>
+                </select>
+                <div class="form-text small">
+                    @(_mode == LaunchAgent.Auto
+                        ? "Agent sam akceptuje scenariusz (sprawdzone fakty, bez powtórek) i wideo (kontrola klatek bez poważnych usterek), a posty planuje na wolne dni."
+                        : "Scenariusze, filmy i posty czekają na Ciebie — dostaniesz e-mail, gdy coś jest do sprawdzenia.")
+                </div>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small fw-semibold" for="la-date">Start (otwarcie zapisów)</label>
+                <input id="la-date" type="date" class="form-control form-control-sm" @bind="_date" />
+                <div class="form-text small">Puste — data otwarcia zapisów ze Strony publicznej, a bez niej 1 stycznia.</div>
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small fw-semibold" for="la-ads">Reklamy na tydzień</label>
+                <input id="la-ads" type="number" min="0" max="7" class="form-control form-control-sm" @bind="_ads" />
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small fw-semibold" for="la-tips">Poradniki na tydzień</label>
+                <input id="la-tips" type="number" min="0" max="7" class="form-control form-control-sm" @bind="_tips" />
+            </div>
+            <div class="col-md-6 d-flex flex-column justify-content-end gap-1">
+                <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" id="la-stories" @bind="_stories" />
+                    <label class="form-check-label small" for="la-stories">Każdy film także jako relacja (3 h po rolce)</label>
+                </div>
+                <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" id="la-posts" @bind="_posts" />
+                    <label class="form-check-label small" for="la-posts">Posty graficzne z autopilota na temat fazy (@_postsPerWeek na tydzień)</label>
+                </div>
+            </div>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2 align-items-center mt-3">
+            <button class="btn btn-primary btn-sm" disabled="@_busy" @onclick="SaveAsync"><i class="bi bi-floppy me-1"></i>Zapisz</button>
+            <button class="btn btn-outline-primary btn-sm" disabled="@_busy" @onclick="RunAsync">
+                @if (_busy) { <span class="spinner-border spinner-border-sm me-1"></span> } else { <i class="bi bi-play-fill me-1"></i> }Uruchom teraz
+            </button>
+            <a class="btn btn-link btn-sm" href="/panel/social?t=plan">Plan publikacji <i class="bi bi-arrow-right"></i></a>
+        </div>
+
+        <details class="mt-3 small">
+            <summary class="fw-semibold">Co agent robi, a czego nie</summary>
+            <ul class="mt-2 mb-0">
+                <li>Co 30 minut: zleca reklamy na kolejny temat fazy (każdy temat raz) i kolejne poradniki z katalogu — w limicie tygodnia, najwyżej @LaunchAgent.MaxInProgress filmy w produkcji naraz.</li>
+                <li>Gotowy film wstawia do planu na najbliższy wolny dzień (godzina z autopilota), a relację 3 godziny później.</li>
+                <li>Raz dziennie podaje autopilotowi temat fazy — posty graficzne i karuzele z odliczaniem i ceną założycielską.</li>
+                <li>Koszty: AI (scenariusz ok. 2 wywołań, kontrola klatek opcjonalna) i głos ElevenLabs/Azure tylko dla nowych filmów; dźwięki z gotowej biblioteki.</li>
+                <li><b>Nie robi:</b> płatnych reklam, wpisów w grupach na Facebooku ani odpowiedzi ludziom w wiadomościach. Fakty tylko z wiedzy o Hantly.</li>
+            </ul>
+        </details>
+
+        <h3 class="h6 mt-4 mb-2">Ostatnie działania</h3>
+        @if (_log.Count == 0)
+        {
+            <p class="small text-muted mb-0">Jeszcze nic — zapisz tryb i kliknij „Uruchom teraz”.</p>
+        }
+        else
+        {
+            <ul class="la-log">
+                @foreach (var e in _log.Take(15))
+                {
+                    <li><time>@InstagramRules.ToWarsaw(e.At).ToString("dd.MM HH:mm")</time><span>@e.Text</span></li>
+                }
+            </ul>
+        }
+    }
+    else
+    {
+        <div class="text-center py-3"><div class="spinner-border spinner-border-sm text-primary"></div></div>
+    }
+</PanelCard>
+
+@code {
+    [Parameter] public EventCallback<(string, int?)> Go { get; set; }
+    [Parameter] public EventCallback<(bool, string)> Flash { get; set; }
+
+    private LaunchAgent.Options _o = new(LaunchAgent.Off, null, 2, 2, true, true);
+    private List<LaunchAgent.LogEntry> _log = [];
+    private LaunchPlan.Phase _phase;
+    private int _days, _ads, _tips, _postsPerWeek;
+    private string _mode = LaunchAgent.Off;
+    private DateTime? _date;
+    private bool _stories, _posts, _busy, _loaded;
+
+    private string DaysText => _days switch
+    {
+        > 0 => $"{_days} {LaunchPlan.Days(_days)} do startu",
+        0 => "start dziś",
+        _ => $"{-_days} {LaunchPlan.Days(-_days)} po starcie",
+    };
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _o = await Agent.OptionsAsync();
+        var launch = await Agent.LaunchAtAsync(_o);
+        _phase = LaunchPlan.PhaseOf(launch, DateTime.UtcNow);
+        _days = LaunchPlan.DaysTo(launch, DateTime.UtcNow);
+        (_mode, _ads, _tips, _stories, _posts) = (_o.Mode, _o.AdsPerWeek, _o.TipsPerWeek, _o.Stories, _o.Posts);
+        _date = _o.LaunchAt is { } d ? InstagramRules.ToWarsaw(d).Date : null;
+        _postsPerWeek = (await Ig.AutopilotAsync()).PostsPerWeek;
+        _log = await Agent.LogAsync();
+        _loaded = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        try
+        {
+            DateTime? launch = _date is { } d ? TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(d.Date, DateTimeKind.Unspecified), InstagramRules.Warsaw) : null;
+            await Agent.SaveOptionsAsync(new LaunchAgent.Options(_mode, launch, _ads, _tips, _stories, _posts));
+            await LoadAsync();
+            await Flash.InvokeAsync((true, _mode == LaunchAgent.Off ? "Zapisano — agent jest wyłączony." : "Zapisano — agent działa co 30 minut."));
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task RunAsync()
+    {
+        _busy = true;
+        try
+        {
+            var lines = await Agent.RunAsync(force: true);
+            _log = await Agent.LogAsync();
+            await Flash.InvokeAsync((true, lines.Count > 0 ? lines[0] : "Gotowe."));
+        }
+        finally { _busy = false; }
+    }
+}

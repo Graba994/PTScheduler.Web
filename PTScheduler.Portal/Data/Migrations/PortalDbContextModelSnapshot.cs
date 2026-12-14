@@ -3860,6 +3860,10 @@ namespace PTScheduler.Portal.Data.Migrations
                     b.Property<double?>("MusicVolume")
                         .HasColumnType("double precision");
 
+                    b.Property<string>("Origin")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
                     b.Property<string>("PinnedComment")
                         .IsRequired()
                         .HasMaxLength(1000)

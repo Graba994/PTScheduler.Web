@@ -51,6 +51,8 @@ public class StudioVideo
     public double? MusicVolume { get; set; }
     /// <summary>Ostrzeżenie: scenariusz podobny do innego filmu (np. „#12 „Tytuł” — 62%”); null — oryginalny.</summary>
     public string? Similar { get; set; }
+    /// <summary>Kto zlecił film: null — ręcznie w Panelu; „agent:&lt;temat&gt;” albo „agent:tip” — agent startu.</summary>
+    public string? Origin { get; set; }
 
     public string Title { get; set; } = "";
     public string Description { get; set; } = "";
