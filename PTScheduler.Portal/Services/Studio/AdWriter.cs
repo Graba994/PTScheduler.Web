@@ -11,7 +11,7 @@ namespace PTScheduler.Portal.Services.Studio;
 /// wiedzy o produkcie, redaguje polszczyznę, przygotowuje tekst dla lektora i ogląda klatki gotowego filmu.
 /// Schemat odpowiedzi jest w promptcie, a pilnuje go kod (AdRules) — bez structured outputs.
 /// </summary>
-public class AdWriter(AiService ai, StudioService studio, StudioScreens screens, SiteSettingsService settings, ILogger<AdWriter> logger)
+public class AdWriter(AiService ai, StudioService studio, StudioScreens screens, StudioMedia media, SiteSettingsService settings, ILogger<AdWriter> logger)
 {
     private const int Timeout = 240;
 
@@ -29,7 +29,8 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
     // ── Scenariusz ───────────────────────────────────────────────────
 
     /// <summary>Pisze (albo poprawia z uwagą) reklamę. Zwraca szkic po walidacji, sprawdzeniu faktów i redakcji.</summary>
-    public async Task<AdRules.Draft> WriteAsync(string brief, bool garmin, AdRules.Draft? previous, string? comment, CancellationToken ct)
+    public async Task<AdRules.Draft> WriteAsync(string brief, bool garmin, AdRules.Draft? previous, string? comment, CancellationToken ct,
+        IReadOnlyList<AdRules.FilmSummary>? existing = null)
     {
         var knowledge = await studio.KnowledgeAsync()
             ?? throw new StudioJobFatalException("Najpierw zbuduj wiedzę o Hantly (Studio reklam → Wiedza o Hantly).");
@@ -38,7 +39,8 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
         var usable = StudioScreens.Usable(state, garmin);
         var website = await WebsiteAsync();
         var shortUrl = website.Replace("https://", "");
-        var system = SystemPrompt(k, garmin, usable, shortUrl, (await settings.GetAsync(K.InstagramVoice)).Trim());
+        var sounds = media.AvailableSounds();
+        var system = SystemPrompt(k, garmin, usable, shortUrl, (await settings.GetAsync(K.InstagramVoice)).Trim(), sounds);
 
         var user = previous is null
             ? $"Zrób reklamę.\nBrief: {(string.IsNullOrWhiteSpace(brief) ? "wybierz najmocniejszą bolączkę trenera i funkcję, która ją rozwiązuje" : brief)}"
@@ -50,29 +52,30 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
               Obecna wersja:
               {DraftJson(previous)}
               """;
+        // Nowy film: lista zrobionych, żeby nie powtarzać tematu, haka i układu (przy poprawce — niepotrzebna).
+        if (previous is null && existing is { Count: > 0 }) user += "\n\n" + AdRules.ExistingForPrompt(existing);
         user += $"\n\nOdpowiedz JSON-em wg schematu:\n{Schema}";
 
         var text = await AskAsync(system, user, 7000, ct);
         var draft = AdRules.ParseDraft(text) ?? throw new InvalidOperationException("AI zwróciło scenariusz w złym formacie.");
         var cta = k.Cta.Length is > 0 and <= 50 ? k.Cta : shortUrl;
-        draft = AdRules.Sanitize(draft, usable.Select(s => s.File).ToList(), cta);
+        draft = AdRules.Sanitize(draft, usable.Select(s => s.File).ToList(), cta, sounds);
 
-        // Fakty i polszczyzna — błąd którejkolwiek poprawki nie przekreśla scenariusza.
-        try { draft = await FactCheckAsync(draft, k, garmin, ct); }
-        catch (Exception ex) when (ex is InvalidOperationException or JsonException) { logger.LogWarning(ex, "Studio: sprawdzanie faktów pominięte."); }
-        try { draft = await EditPolishAsync(draft, ct); }
-        catch (Exception ex) when (ex is InvalidOperationException or JsonException) { logger.LogWarning(ex, "Studio: redakcja językowa pominięta."); }
-        return AdRules.Sanitize(draft, usable.Select(s => s.File).ToList(), cta);
+        // Fakty i polszczyzna w JEDNYM wywołaniu (wcześniej dwa — z wiedzą o produkcie wysyłaną dwukrotnie). Błąd nie przekreśla scenariusza.
+        try { draft = await CheckAndEditAsync(draft, k, garmin, ct); }
+        catch (Exception ex) when (ex is InvalidOperationException or JsonException) { logger.LogWarning(ex, "Studio: sprawdzanie faktów i redakcja pominięte."); }
+        return AdRules.Sanitize(draft, usable.Select(s => s.File).ToList(), cta, sounds);
     }
 
     private const string Schema = """
         {"title":"≤ 60 znaków, 1 emoji","description":"2 zdania korzyści, adres strony, potem 4–6 hashtagów w jednej linii (pierwszy #shorts)",
          "tags":["5–10 tagów bez #"],"hooks":["3 alternatywne otwarcia (inne pomysły na scenę 0)"],
          "pinnedComment":"pytanie do trenerów o ich największą bolączkę + jak zacząć",
-         "scenes":[{"kind":"hook|fact|outro","headline":"etykieta ≤ 22 znaki","icon":"1 emoji","text":"lektor: 1–2 zdania, ≤ ok. 14 słów","story":{"template":"…","…":"parametry ujęcia"}}]}
+         "music":"klucz muzyki z biblioteki dźwięków (pasujący do nastroju filmu) albo pomiń",
+         "scenes":[{"kind":"hook|fact|outro","headline":"etykieta ≤ 22 znaki","icon":"1 emoji","text":"lektor: 1–2 zdania, ≤ ok. 14 słów","story":{"template":"…","…":"parametry ujęcia","sfx":[{"key":"efekt z biblioteki","at":0.5}]}}]}
         """;
 
-    private static string SystemPrompt(R.Knowledge k, bool garmin, List<StudioScreens.Screen> usable, string shortUrl, string brandVoice) => $"""
+    private static string SystemPrompt(R.Knowledge k, bool garmin, List<StudioScreens.Screen> usable, string shortUrl, string brandVoice, IReadOnlySet<string> sounds) => $"""
         Jesteś reżyserem i copywriterem krótkich reklam aplikacji (Reels/TikTok/Shorts 9:16) dla Hantly — polskiej aplikacji dla trenerów personalnych, strona: {shortUrl}.
         To ma być PROFESJONALNA REKLAMA, a nie film edukacyjny: szybki montaż, emocja, konkretne ekrany produktu, mocne wezwanie do działania.
 
@@ -96,6 +99,13 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
 
         ## Zrzuty aplikacji (plik: co widać [funkcja; widok; wysokość] dymki)
         {(usable.Count == 0 ? "Brak zrzutów — nie używaj ujęcia ad-screen." : StudioScreens.ForPrompt(usable))}
+
+        ## Dźwięk (tylko z gotowej biblioteki — nic nie generujemy)
+        Kompozycja sama dodaje dźwięki pod animacje (przejścia, kliknięcia w ekranach, dymki, konfetti). Ty możesz:
+        - wybrać muzykę całego filmu (pole "music") pasującą do nastroju,
+        - w ujęciu dodać najwyżej 2 akcenty "sfx" (key i at: „at” = moment ujęcia 0–1) tam, gdzie lektor mówi o czymś, co ma swój dźwięk
+          (płatność → cash, „gotowe” → success, mocna liczba → impact), oszczędnie: lepiej cisza niż hałas.
+        {StudioMedia.ForPrompt(sounds)}
 
         ## Twarde zasady
         - Tylko prawdziwe funkcje, liczby i ceny z WIEDZY poniżej. Nie wymyślaj opinii, statystyk, liczby klientów ani funkcji.
@@ -123,59 +133,32 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
         })]),
     }.ToJsonString(R.Json);
 
-    // ── Fakty ─────────────────────────────────────────────────────────
+    // ── Fakty i polszczyzna (jedno wywołanie) ─────────────────────────
 
-    private async Task<AdRules.Draft> FactCheckAsync(AdRules.Draft d, R.Knowledge k, bool garmin, CancellationToken ct)
+    private async Task<AdRules.Draft> CheckAndEditAsync(AdRules.Draft d, R.Knowledge k, bool garmin, CancellationToken ct)
     {
         var system = $"""
-            Sprawdzasz reklamę Hantly wyłącznie względem WIEDZY O PRODUKCIE (bez internetu).
-            Każda wspomniana funkcja, liczba, cena i obietnica — w tekście lektora i w napisach na ekranie — musi wynikać z wiedzy.
-            Zmyślone albo przesadzone popraw: podobna długość, ten sam styl mówiony, polszczyzna jak u rodowitego Polaka.
+            Jesteś jednocześnie weryfikatorem faktów i doświadczonym polskim redaktorem tekstów reklamowych (radio, social media).
+            1. FAKTY — tylko względem WIEDZY O PRODUKCIE (bez internetu): każda funkcja, liczba, cena i obietnica w lektorze i napisach
+               musi z niej wynikać; zmyślone albo przesadzone popraw.
+            2. POLSZCZYZNA — tekst ma brzmieć jak napisany od razu po polsku przez świetnego copywritera, nie jak tłumaczenie.
+            Nie zmieniaj kolejności scen ani sensu; długość każdej sceny podobna (±15%).
+            Zmieniaj wyłącznie polskie teksty: lektor, etykiety, napisy i dymki w ujęciach. Nigdy szablonu, nazw plików, liczb sterujących
+            (y, scroll), nastroju, strony ani dźwięków (sfx).
             {(garmin ? StudioService.GarminOn : StudioService.GarminOff)}
+            {StudioService.PolishRules}
             Odpowiadasz wyłącznie poprawnym JSON-em, bez komentarzy i bez ```.
 
             WIEDZA O PRODUKCIE (JSON):
             {JsonSerializer.Serialize(k, R.Json)}
             """;
         var user = $$$"""
-            Sprawdź reklamę. Zwróć tylko sceny, które trzeba poprawić (index od 0). W "story" podaj całe ujęcie z poprawionymi tekstami
-            (bez zmiany szablonu i liczb) albo pomiń pole, gdy napisy są w porządku.
-            {"ok":true,"summary":"krótko po polsku, co sprawdzono i poprawiono","fixes":[{"index":0,"text":"poprawiony lektor","story":{…}}]}
-
-            Reklama:
-            {{{DraftJson(d)}}}
-            """;
-        var json = InstagramRules.JsonPart(await AskAsync(system, user, 4000, ct)) ?? throw new InvalidOperationException("Sprawdzanie faktów: zły format.");
-        var root = JsonNode.Parse(json) as JsonObject;
-        foreach (var fix in root?["fixes"] as JsonArray ?? [])
-        {
-            if (fix?["index"] is not JsonValue iv || !iv.TryGetValue<int>(out var i) || i < 0 || i >= d.Scenes.Count) continue;
-            if (AdRules.Str(fix["text"]) is { Length: > 0 } t) d.Scenes[i].Text = t.Trim();
-            if (fix["story"] is JsonObject st) d.Scenes[i].Story = AdRules.MergeTexts(d.Scenes[i].Story, st);
-        }
-        logger.LogInformation("Studio: fakty — {Summary}", AdRules.Str(root?["summary"]));
-        return d;
-    }
-
-    // ── Polszczyzna ──────────────────────────────────────────────────
-
-    private async Task<AdRules.Draft> EditPolishAsync(AdRules.Draft d, CancellationToken ct)
-    {
-        var system = $"""
-            Jesteś doświadczonym polskim redaktorem tekstów reklamowych do radia i social mediów.
-            Sprawiasz, że scenariusz brzmi jak napisany od razu po polsku przez świetnego copywritera — nie jak tłumaczenie.
-            Nie zmieniaj faktów, liczb, cen, kolejności scen ani sensu. Długość każdej sceny ma zostać podobna (±15%).
-            Zmieniaj wyłącznie polskie teksty: lektor, etykiety, napisy i dymki w ujęciach. Nigdy szablonu, nazw plików, liczb sterujących (y, scroll), nastroju ani strony.
-            {StudioService.PolishRules}
-            Odpowiadasz wyłącznie poprawnym JSON-em, bez komentarzy i bez ```.
-            """;
-        var user = $$$"""
-            Zredaguj tę reklamę. Zwróć WSZYSTKIE sceny (także bez zmian) z tymi samymi indeksami oraz tytuł i opis:
-            {"title":"…","description":"…","scenes":[{"index":0,"headline":"…","text":"…","story":{…}}]}
+            Sprawdź fakty i zredaguj tę reklamę. Zwróć WSZYSTKIE sceny (także bez zmian) z tymi samymi indeksami oraz tytuł i opis:
+            {"summary":"krótko, co poprawiono","title":"…","description":"…","scenes":[{"index":0,"headline":"…","text":"…","story":{…}}]}
 
             {{{DraftJson(d)}}}
             """;
-        var json = InstagramRules.JsonPart(await AskAsync(system, user, 7000, ct)) ?? throw new InvalidOperationException("Redakcja: zły format.");
+        var json = InstagramRules.JsonPart(await AskAsync(system, user, 7000, ct)) ?? throw new InvalidOperationException("Fakty i redakcja: zły format.");
         var root = JsonNode.Parse(json) as JsonObject;
         if (AdRules.Str(root?["title"]) is { Length: > 0 } title) d.Title = title;
         if (AdRules.Str(root?["description"]) is { Length: > 0 } desc) d.Description = desc;
@@ -183,9 +166,10 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
         {
             if (s?["index"] is not JsonValue iv || !iv.TryGetValue<int>(out var i) || i < 0 || i >= d.Scenes.Count) continue;
             if (AdRules.Str(s["headline"]) is { Length: > 0 } h) d.Scenes[i].Headline = h;
-            if (AdRules.Str(s["text"]) is { Length: > 0 } t) d.Scenes[i].Text = t;
+            if (AdRules.Str(s["text"]) is { Length: > 0 } t) d.Scenes[i].Text = t.Trim();
             if (s["story"] is JsonObject st) d.Scenes[i].Story = AdRules.MergeTexts(d.Scenes[i].Story, st);
         }
+        logger.LogInformation("Studio: fakty i redakcja — {Summary}", AdRules.Str(root?["summary"]));
         return d;
     }
 

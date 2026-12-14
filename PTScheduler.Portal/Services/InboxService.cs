@@ -386,7 +386,8 @@ public class InboxService(
 
         var verdict = InboxTriage.Rules(input);
         var source = "reguly";
-        if (useAi && !input.LastFromUs)
+        // Oszczędnie: newsletter (link do wypisania) i nasza ostatnia odpowiedź — wystarczą reguły, bez wywołania AI.
+        if (useAi && !input.LastFromUs && !input.HasUnsubscribe)
         {
             var r = await ai.CompleteAsync("poczta-porzadki", null, InboxTriage.System, InboxTriage.UserPrompt(input), maxTokens: 200, ct: ct);
             if (InboxTriage.Parse(r.Text) is { } fromAi) { verdict = fromAi; source = "ai"; }

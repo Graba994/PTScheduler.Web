@@ -305,7 +305,18 @@ public class WriteVideoJobHandler(IDbContextFactory<PortalDbContext> dbFactory, 
         var v = await db.StudioVideos.Include(x => x.Scenes).FirstOrDefaultAsync(x => x.Id == job.VideoId, ct)
             ?? throw new StudioJobFatalException("Film został usunięty.");
         var previous = v.Scenes.Count > 0 && v.ReviewComment is not null ? ToDraft(v) : null;
-        var draft = await writer.WriteAsync(v.Brief, v.Garmin, previous, v.ReviewComment, ct);
+        var existing = previous is null ? await ExistingAsync(db, v.Id, ct) : [];
+        var draft = await writer.WriteAsync(v.Brief, v.Garmin, previous, v.ReviewComment, ct, existing);
+
+        // Bez powtórek: za podobny do zrobionego → jedno ponowienie z konkretną uwagą (koszt tylko przy powtórce), potem ostrzeżenie.
+        string? similar = null;
+        if (previous is null && AdRules.MostSimilar(AdRules.Summary(draft), existing) is { Score: >= AdRules.SimilarThreshold } hit)
+        {
+            draft = await writer.WriteAsync(v.Brief, v.Garmin, null,
+                $"Za podobny do filmu „{hit.Film.Title}” (hak: {hit.Film.Hook}). Zrób wyraźnie inny temat, hak i układ ujęć.", ct, existing);
+            if (AdRules.MostSimilar(AdRules.Summary(draft), existing) is { Score: >= AdRules.SimilarThreshold } again)
+                similar = $"#{again.Film.Id} „{again.Film.Title}” — {again.Score:P0}";
+        }
 
         var old = v.Scenes.OrderBy(s => s.Order).ToList();
         db.StudioScenes.RemoveRange(v.Scenes);
@@ -325,12 +336,23 @@ public class WriteVideoJobHandler(IDbContextFactory<PortalDbContext> dbFactory, 
         v.HooksJson = JsonSerializer.Serialize(draft.Hooks);
         v.SourcesJson = JsonSerializer.Serialize(new[] { await writer.WebsiteAsync() });
         v.PinnedComment = draft.PinnedComment;
+        v.Music ??= draft.Music; // własny wybór w filmie ma pierwszeństwo przed propozycją scenarzysty
+        v.Similar = previous is null ? similar : v.Similar;
         v.ReviewComment = null;
         v.LastError = null;
         v.Status = StudioVideoStatus.ScriptReview;
         v.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
         await notifier.NotifyAsync("Studio reklam: scenariusz czeka na akceptację", $"„{v.Title}” — przeczytaj i zaakceptuj albo poproś o poprawkę.", v.Id);
+    }
+
+    /// <summary>Ostatnie 30 reklam (bez poradników i odrzuconych) — do promptu i kontroli powtórek.</summary>
+    public static async Task<List<AdRules.FilmSummary>> ExistingAsync(PortalDbContext db, int exceptId, CancellationToken ct)
+    {
+        var films = await db.StudioVideos.AsNoTracking().Include(x => x.Scenes)
+            .Where(x => x.Id != exceptId && x.TipKey == null && x.Status != StudioVideoStatus.Rejected && x.Scenes.Any())
+            .OrderByDescending(x => x.CreatedAt).Take(30).ToListAsync(ct);
+        return films.Select(f => AdRules.Summary(f.Id, f.Title, f.Brief, f.Scenes.OrderBy(s => s.Order).Select(s => (s.Text, s.StoryJson)))).ToList();
     }
 
     public static AdRules.Draft ToDraft(StudioVideo v) => new()

@@ -52,6 +52,8 @@ public static class AdRules
         public List<string> Tags { get; set; } = [];
         public List<string> Hooks { get; set; } = [];
         public string PinnedComment { get; set; } = "";
+        /// <summary>Muzyka wybrana przez scenarzystę (klucz z biblioteki) — gdy film nie ma własnego wyboru.</summary>
+        public string? Music { get; set; }
         public List<DraftScene> Scenes { get; set; } = [];
     }
 
@@ -76,7 +78,7 @@ public static class AdRules
         return new Draft
         {
             Title = Str(root["title"]), Description = Str(root["description"]), PinnedComment = Str(root["pinnedComment"]),
-            Tags = Strings(root["tags"]), Hooks = Strings(root["hooks"]),
+            Tags = Strings(root["tags"]), Hooks = Strings(root["hooks"]), Music = Str(root["music"]) is { Length: > 0 } m ? m : null,
             Scenes = scenes.OfType<JsonObject>().Select(s => new DraftScene
             {
                 Kind = Str(s["kind"]), Number = s["number"] is JsonValue nv && nv.TryGetValue<int>(out var n) ? n : null,
@@ -103,8 +105,9 @@ public static class AdRules
     /// Pilnuje, żeby reklama dała się wyrenderować i była uczciwa: znane ujęcia, tylko istniejące (i dozwolone) zrzuty,
     /// ostatnia scena = CTA, rodzaje scen hook/fact/outro, rozsądne długości. Brak zrzutów → telefon zamienia się w listę korzyści.
     /// </summary>
-    public static Draft Sanitize(Draft d, IReadOnlyList<string> usableScreens, string ctaNote)
+    public static Draft Sanitize(Draft d, IReadOnlyList<string> usableScreens, string ctaNote, IReadOnlySet<string>? sounds = null)
     {
+        SanitizeSound(d, sounds ?? new HashSet<string>());
         d.Scenes = d.Scenes.Where(s => !string.IsNullOrWhiteSpace(s.Text) || s.Story.Count > 0).Take(10).ToList();
         var used = new HashSet<string>();
         foreach (var s in d.Scenes)
@@ -149,6 +152,81 @@ public static class AdRules
         return d;
     }
 
+    /// <summary>Akcentów dźwiękowych od scenarzysty na ujęcie (resztę dźwięków dobiera kompozycja).</summary>
+    public const int MaxSceneSfx = 2;
+
+    /// <summary>
+    /// Dźwięk od scenarzysty: muzyka i akcenty tylko z istniejącej biblioteki (nic nie jest generowane na nowo),
+    /// akcent = {"key","at" 0–1}, najwyżej <see cref="MaxSceneSfx"/> na ujęcie; resztę usuwamy.
+    /// </summary>
+    public static void SanitizeSound(Draft d, IReadOnlySet<string> sounds)
+    {
+        var music = StudioMedia.Library.Where(x => x.Kind == StudioMedia.SoundKind.Music && sounds.Contains(x.Key)).Select(x => x.Key).ToHashSet();
+        var effects = StudioMedia.Library.Where(x => x.Kind == StudioMedia.SoundKind.Effect && sounds.Contains(x.Key)).Select(x => x.Key).ToHashSet();
+        d.Music = d.Music is { } m && music.Contains(m.Trim()) ? m.Trim() : null;
+        foreach (var s in d.Scenes)
+        {
+            var clean = new JsonArray();
+            foreach (var cue in (s.Story["sfx"] as JsonArray ?? []).OfType<JsonObject>())
+            {
+                var key = Str(cue["key"]).Trim();
+                if (!effects.Contains(key) || clean.Count >= MaxSceneSfx) continue;
+                var at = cue["at"] is JsonValue av && double.TryParse(av.ToJsonString().Trim('"'), System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var a) ? Math.Clamp(a, 0, 0.95) : 0.5;
+                clean.Add(new JsonObject { ["key"] = key, ["at"] = Math.Round(at, 2) });
+            }
+            if (clean.Count > 0) s.Story["sfx"] = clean; else s.Story.Remove("sfx");
+        }
+    }
+
+    // ── Bez powtórek ─────────────────────────────────────────────────
+
+    /// <summary>Zrobiony już film: tytuł, hak (lektor sceny 0) i układ ujęć — scenarzysta ma się od nich odróżnić.</summary>
+    public sealed record FilmSummary(int Id, string Title, string Hook, string Shape, string Brief = "");
+
+    /// <summary>Od tego podobieństwa (0–1) nowy scenariusz uznajemy za powtórkę: jedno ponowienie, potem ostrzeżenie.</summary>
+    public const double SimilarThreshold = 0.5;
+
+    /// <summary>Zwięzła lista do promptu (ok. 20 tokenów na film) — najnowsze pierwsze.</summary>
+    public static string ExistingForPrompt(IReadOnlyList<FilmSummary> films) =>
+        films.Count == 0 ? "" : "Już zrobione filmy — wybierz INNĄ bolączkę i funkcję, inny hak i inny układ ujęć:\n" +
+            string.Join("\n", films.Select(f => $"- „{Cut(f.Title, 60)}” | hak: {Cut(f.Hook, 70)} | ujęcia: {f.Shape}"));
+
+    public static FilmSummary Summary(int id, string title, string brief, IEnumerable<(string Text, string StoryJson)> scenes)
+    {
+        var list = scenes.ToList();
+        var shape = string.Join(">", list.Select(s => Template(StoryOf(TryParse(s.StoryJson))).Replace("ad-", "")).Where(t => t.Length > 0));
+        return new FilmSummary(id, title, list.Count > 0 ? list[0].Text : "", shape, brief);
+    }
+
+    public static FilmSummary Summary(Draft d) =>
+        new(0, d.Title, d.Scenes.Count > 0 ? d.Scenes[0].Text : "", string.Join(">", d.Scenes.Select(s => Template(s.Story).Replace("ad-", ""))));
+
+    /// <summary>
+    /// Podobieństwo dwóch filmów 0–1: wspólne słowa tytułu, haka i briefu (rdzenie, bez krótkich słów) — 70% — oraz ten sam układ ujęć — 30%.
+    /// Liczone lokalnie, bez AI.
+    /// </summary>
+    public static double Similarity(FilmSummary a, FilmSummary b)
+    {
+        var wa = Stems($"{a.Title} {a.Hook} {a.Brief}");
+        var wb = Stems($"{b.Title} {b.Hook} {b.Brief}");
+        var words = wa.Count == 0 || wb.Count == 0 ? 0 : (double)wa.Intersect(wb).Count() / wa.Union(wb).Count();
+        var shape = a.Shape.Length > 0 && a.Shape == b.Shape ? 1 : 0;
+        return Math.Round(0.7 * words + 0.3 * shape, 2);
+    }
+
+    public static (FilmSummary Film, double Score)? MostSimilar(FilmSummary draft, IEnumerable<FilmSummary> existing) =>
+        existing.Select(f => (Film: f, Score: Similarity(draft, f))).OrderByDescending(x => x.Score).FirstOrDefault() is { Film: not null } best
+            ? best : null;
+
+    private static HashSet<string> Stems(string text) =>
+        System.Text.RegularExpressions.Regex.Matches(text.ToLowerInvariant(), @"\p{L}{4,}").Select(m => m.Value.Length > 6 ? m.Value[..6] : m.Value)
+            .Where(w => !StopWords.Contains(w)).ToHashSet();
+
+    private static readonly HashSet<string> StopWords = ["hantl", "hantly", "hantel", "trener", "trenera", "klient", "klienc", "aplika", "który", "która", "które", "twoje", "twoja", "twoich", "jeszcz", "teraz", "tylko", "wszyst"];
+
+    private static JsonNode? TryParse(string json) { try { return JsonNode.Parse(json); } catch (JsonException) { return null; } }
+
     public static string Template(JsonObject story) => Str(story["template"]);
 
     /// <summary>Zrzuty użyte w scenach (do sekcji „screens” w episode.json i do pilnowania RODO).</summary>
@@ -167,7 +245,7 @@ public static class AdRules
         if (edited is null) return result;
         foreach (var (key, value) in original)
         {
-            if (key is "template" or "screen" or "mood" or "side" or "from" or "y" or "scroll" or "shot" or "box") continue;
+            if (key is "template" or "screen" or "mood" or "side" or "from" or "y" or "scroll" or "shot" or "box" or "sfx") continue;
             var e = edited[key];
             switch (value)
             {

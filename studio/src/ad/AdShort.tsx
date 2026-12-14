@@ -834,6 +834,12 @@ const adCues = (tpl: string, p: P, index: number, frames: number): Cue[] => {
   // płatność w scenie (np. „zapłacone”, „BLIK”) — dźwięk kasy pod koniec ujęcia
   if (/płat|zapłac|blik|przelew|pakiet/i.test(`${str(p.title)} ${str(p.caption)} ${str(p.headline)}`) && tpl !== "ad-hook")
     c.push({ key: "cash", at: at(0.6), volume: 0.28 });
+  // akcenty wybrane przez scenarzystę (story.sfx: [{key, at 0–1}], tylko z biblioteki — Portal to pilnuje); bez dublowania
+  arr(p.sfx).slice(0, 2).forEach((x) => {
+    const key = str(x?.key, 20);
+    const t = at(Math.min(0.95, Math.max(0, Number(x?.at) || 0.5)));
+    if (key && !c.some((y) => y.key === key && Math.abs(y.at - t) < 8)) c.push({ key, at: t, volume: 0.32 });
+  });
   return c.filter((x) => x.at >= 0 && x.at < frames);
 };
 

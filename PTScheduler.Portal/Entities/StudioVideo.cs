@@ -49,6 +49,8 @@ public class StudioVideo
     public string? Music { get; set; }
     /// <summary>Głośność muzyki tego filmu (0–0,5); null — ustawienie ogólne.</summary>
     public double? MusicVolume { get; set; }
+    /// <summary>Ostrzeżenie: scenariusz podobny do innego filmu (np. „#12 „Tytuł” — 62%”); null — oryginalny.</summary>
+    public string? Similar { get; set; }
 
     public string Title { get; set; } = "";
     public string Description { get; set; } = "";
