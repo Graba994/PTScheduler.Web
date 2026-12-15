@@ -1,8 +1,8 @@
 // Metres, +Y up, +Z forward. Pose sampling is independent of the UI and frame rate.
 export const exercises = {
-    Barbell_Squat: {period:5, yaw:1.04, height:2.16, center:0.93, phases:['Zejście','Powrót']},
-    Pushups: {period:4, yaw:1.03, height:1.48, center:0.32, phases:['Opuszczanie','Powrót']},
-    Pullups: {period:4, yaw:2.55, height:2.68, center:1.41, phases:['Podciąganie','Opuszczanie']}
+    Barbell_Squat: {period:4, yaw:.62, height:2.10, center:0.93, phases:['Zejście','Powrót']},
+    Pushups: {period:4, yaw:1.33, height:1.48, center:0.32, phases:['Opuszczanie','Powrót']},
+    Pullups: {period:4, yaw:2.86, height:2.68, center:1.41, phases:['Podciąganie','Opuszczanie']}
 };
 export const add=(a,b)=>a.map((v,i)=>v+b[i]);
 export const sub=(a,b)=>a.map((v,i)=>v-b[i]);
@@ -22,10 +22,10 @@ function elbow(a,b,hint) {
 
 export function pose(id,phase) {
     const squat=id==='Barbell_Squat', push=id==='Pushups';
-    // 2-1-1-1 squat and two-second controlled phases for the other drills.
+    // Continuous eccentric and concentric phases. Ease into the reversals.
     const time=phase*exercises[id].period;
-    const drive=squat ? Math.min(1,time/2,Math.max(0,4-time)) : Math.min(time,4-time)/2;
-    const u=drive*drive*(3-2*drive);
+    const drive=squat ? Math.min(time/2.24,(4-time)/1.76) : Math.min(time,4-time)/2;
+    const u=.5-.5*Math.cos(Math.PI*drive);
     let tilt, hip, ankle, knee, bar;
     if(squat) {
         const a=.055+.50*u+.056*Math.sin(Math.PI*u), b=.065+1.45*u;
@@ -46,19 +46,22 @@ export function pose(id,phase) {
         knee=add(ankle,mul(line,.432));
         hip=add(knee,mul(line,.441));
     } else {
-        tilt=-.04-.21*u;
-        hip=[0,1.24+.547*u,-.015-.023*u];
-        knee=add(hip,[0,-.43,.10]);
-        ankle=add(knee,[0,-.376,-.213]);
+        const bend=.20+.105*u;
+        tilt=-.04-.18*u-.063*Math.sin(Math.PI*u);
+        hip=[0,1.24+.547*u,-.015-.028*u];
+        knee=add(hip,[0,-.441*Math.cos(bend),.441*Math.sin(bend)]);
+        ankle=add(knee,[0,-.432*Math.cos(bend+.28),-.432*Math.sin(bend+.28)]);
         bar=[0,2.38,0];
     }
     const up=[0,Math.cos(tilt),Math.sin(tilt)],front=[0,-Math.sin(tilt),Math.cos(tilt)];
     const body=(x,y,z)=>add(add(hip,[x,0,0]),add(mul(up,y),mul(front,z)));
     if(squat) bar=body(0,.555,-.088);
     const sides=[-1,1].map(s=>{
-        const shoulder=body(.203*s,.554, push?-.009*(1-u):0);
+        const pull=!push&&!squat;
+        const shrug=pull?.028*(1-u)**5:0;
+        const shoulder=body((.203-shrug*.47)*s,.554+shrug,push?-.009*(1-u)+.022*u:0);
         const wrist=push ? [s*.294,.071,.556] : add(bar,[s*(squat?.365:.352),-.031,squat?-.021:0]);
-        const joint=elbow(shoulder,wrist,push?[s*.62,0,-1]:squat?[s*.1,-1,-.38]:[s*.66,-1,-.69]);
+        const joint=elbow(shoulder,wrist,push?[s*(.55+.24*u),0,-1]:squat?[s*.38,-1,-.24]:[s*.66,-1,-.69]);
         return {s,shoulder,wrist,elbow:joint,hip:body(.093*s,0,0),
             knee:add(knee,[s*(squat?.164+.064*u:.084),0,0]),
             ankle:add(ankle,[s*(squat?.18:.09),0,0])};
@@ -83,6 +86,7 @@ export function athlete(id,phase,draw) {
         if(!pull) part('shadow',[ankle[0],0,ankle[2]+.025],Y,.154,1,.257,dark,Z);
         if(push) part('shadow',[wrist[0],0,wrist[2]+.06],Y,.15,1,.22,dark,Z);
     }
+
     if(push) part('shadow',[0,0,0],Y,.43,1,1,dark,Z);
     if(bar){
         const half=squat?.89:.68;
@@ -104,6 +108,23 @@ export function athlete(id,phase,draw) {
                 rod([s*.658,2.38,0],[s*.658,2.84,0],.023,'#646b8b');
             }
         }
+    }
+    // Articulated glove silhouette around the shaft. Keep the grip anchored
+    // to the bar even as the forearm rotates through the repetition.
+    if(bar) for(const {s,wrist,elbow} of sides){
+        const grip=[wrist[0],bar[1],bar[2]];
+        const offset=(x,y,z)=>add(grip,[x*s,y,z]);
+        bone('tube',mix(elbow,wrist,.85),wrist,.039,.037,'#362f59',X);
+        bone('tube',mix(elbow,wrist,.85),mix(elbow,wrist,.88),.04,.038,'#68e1c4',X);
+        part('bun',offset(0,-.013,-.018),X,.035,.109,.033,'#352e56',Z);
+        for(let i=0;i<4;i++){
+            const x=(i-1.5)*.021;
+            const size=.0115-i*.0005;
+            bone('tube',offset(x,.005,-.032),offset(x,.031,-.009),size,size,'#504576',X);
+            bone('tube',offset(x,.031,-.009),offset(x,.026,.022),size,size,'#61578a',X);
+            bone('tube',offset(x,.026,.022),offset(x,-.004,.032),size,size,'#39345a',X);
+        }
+        bone('tube',offset(-.044,-.022,.0),offset(-.015,-.012,.03),.014,.014,'#504576',X);
     }
     for(const {s,ankle,knee} of sides){
         const shin=sub(knee,ankle);

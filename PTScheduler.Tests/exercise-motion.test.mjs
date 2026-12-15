@@ -33,6 +33,11 @@ for(const id in exercises){
     });
 }
 
-test('squat holds depth and returns to a stand on the planned beats',()=>{
-    for(const [t,u] of [[0,0],[.4,1],[.5,1],[.6,1],[.8,0],[1,0]]) assert.equal(pose('Barbell_Squat',t).u,u);
+test('squat changes direction smoothly with no frozen intervals',()=>{
+    const depth=t=>pose('Barbell_Squat',t).u;
+    assert.equal(depth(.56),1);
+    for(let i=1;i<=100;i++){
+        const change=depth(i/100)-depth((i-1)/100);
+        assert.ok(i<=56?change>0:change<0);
+    }
 });

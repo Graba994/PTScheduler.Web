@@ -20,7 +20,8 @@ The rig uses landmarks from rigs/default.mhskel. The baker applies the body targ
 
 ## Timing references
 
-- [Back squat protocol](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0248031) uses two seconds down followed by one second each at depth, ascending and at the top.
+The preview squat now uses a continuous four-second repetition with a slower descent (2.24 s) and faster return (1.76 s).
+
 - [Push-up protocol](https://pmc.ncbi.nlm.nih.gov/articles/PMC3867095/) and [pronated pull-up protocol](https://www.academia.edu/63349324/Differences_in_muscle_activity_during_the_chin_up_versus_lat_pulldown_exercise_An_electromyographic_study) use two seconds per phase.
 
 These references inform cadence only. The skeleton and poses are not clinically validated. Run `node --test PTScheduler.Tests/exercise-motion.test.mjs` to check animated joint geometry.

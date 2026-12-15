@@ -14,6 +14,36 @@ export function mountPlayer(host,initial,geometry) {
     let id=initial, yaw=exercises[id].yaw, t=0, rate=1, last=0, frame=0;
     let visible=false, playing=!reduced.matches, staticMode=false, pointer=null;
     let renderer, female;
+    let zoom=0, close=false, transition=0;
+    const detail=host.querySelector('[data-detail]');
+    const preview=document.createElement('button');
+    preview.type='button';
+    preview.className='mp-pecs';
+    preview.title='Powiększ klatkę piersiową';
+    preview.setAttribute('aria-label',preview.title);
+    preview.hidden=true;
+    preview.innerHTML='<img src="/img/lp/Pushups.svg" alt="">';
+    stage.append(preview);
+    on(preview,'click',()=>detail.click());
+    const angle=()=>close?(id==='Pushups'?0:id==='Pullups'?Math.PI:.15):exercises[id].yaw;
+    on(detail,'click',()=>{
+        close=!close;
+        detail.setAttribute('aria-pressed',String(close));
+        detail.textContent=close?'Cała sylwetka':'Zbliżenie mięśni';
+        cancelAnimationFrame(transition);
+        const start=performance.now(), initialZoom=zoom, initialYaw=yaw;
+        const delta=angle()-yaw;
+        const turn=Math.atan2(Math.sin(delta),Math.cos(delta));
+        function move(now){
+            const f=reduced.matches?1:Math.min(1,Math.max(0,(now-start)/510));
+            const k=f*f*(3-2*f);
+            zoom=initialZoom+(Number(close)-initialZoom)*k;
+            yaw=initialYaw+turn*k;
+            render();
+            if(f<1) transition=requestAnimationFrame(move);
+        }
+        move(start);
+    });
     const models=host.querySelectorAll('[data-model]');
     let selected='male';
     for(const button of models) on(button,'click',async ()=>{
@@ -42,9 +72,10 @@ export function mountPlayer(host,initial,geometry) {
     }
     function render(){
         if(!renderer||staticMode) return;
-        renderer.render(id,t,yaw,selected==='female'?female:null);
+        renderer.render(id,t,yaw,selected==='female'?female:null,zoom);
+        preview.hidden=id!=='Pushups'||close;
         range.value=Math.round(t*1000);
-        const text=id==='Barbell_Squat' && ((t>=.4&&t<.6)||t>=.8) ? 'Zatrzymanie' : exercises[id].phases[t<.5?0:1];
+        const text=exercises[id].phases[t<(id==='Barbell_Squat'?.56:.5)?0:1];
         if(phase.textContent!==text) phase.textContent=text;
     }
     function tick(now){
@@ -124,17 +155,19 @@ export function mountPlayer(host,initial,geometry) {
             yaw+=(e.key==='ArrowRight'?1:-1)*Math.PI/12;render();
         }
     });
-    on(host.querySelector('[data-reset]'),'click',()=>{yaw=exercises[id].yaw;render();});
+    on(host.querySelector('[data-reset]'),'click',()=>{yaw=angle();render();});
     label();
     return {
         select(next){
             if(!Object.hasOwn(exercises,next)) return;
-            id=next;t=0;yaw=exercises[id].yaw;
+            cancelAnimationFrame(transition);
+            zoom=Number(close);id=next;t=0;yaw=angle();
             sync();
         },
         dispose(){
             cancelAnimationFrame(frame);
-            events.abort();
+            cancelAnimationFrame(transition);
+            events.abort();preview.remove();
             observer.disconnect();resize.disconnect();
             renderer?.dispose();
             motion.hidden=true;mode.hidden=true;map.hidden=false;

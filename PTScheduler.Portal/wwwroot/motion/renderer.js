@@ -101,8 +101,9 @@ export function createRenderer(canvas,geometry) {
         const {data,indices}=surface(rings);
         models[name]={v:buffer(gl.ARRAY_BUFFER,data),i:buffer(gl.ELEMENT_ARRAY_BUFFER,indices),count:indices.length};
     }
-    let focus=0;
+    let focus;
     function draw(type,center,axis,scale,color,face){
+        
         const y=unit(axis);
         let x=cross(y,face);
         if(Math.hypot(...x)<.0001) x=cross(y,Math.abs(y[0])<.9?[1,0,0]:[0,1,0]);
@@ -115,7 +116,7 @@ export function createRenderer(canvas,geometry) {
         gl.vertexAttribPointer(normal,3,gl.FLOAT,false,24,12);
         gl.uniformMatrix3fv(uniforms.axes,false,[...x,...y,...z]);
         gl.uniform3fv(uniforms.scale,scale);
-        gl.uniform3f(uniforms.center,center[0],center[1]-focus,center[2]);
+        gl.uniform3f(uniforms.center,center[0]-focus[0],center[1]-focus[1],center[2]-focus[2]);
         const rgb=parseInt(color.slice(1),16);
         gl.uniform3f(uniforms.color,(rgb>>16)/255,((rgb>>8)&255)/255,(rgb&255)/255);
         const shadow=type==='shadow';
@@ -125,7 +126,7 @@ export function createRenderer(canvas,geometry) {
         if(shadow){gl.depthMask(true);gl.disable(gl.BLEND);}
     }
     return {
-        render(id,t,yaw,female) {
+        render(id,t,yaw,female,zoom=0) {
             const ratio=Math.min(2,window.devicePixelRatio||1);
             const w=Math.round(canvas.clientWidth*ratio),h=Math.round(canvas.clientHeight*ratio);
             if(!w||!h) return;
@@ -133,15 +134,21 @@ export function createRenderer(canvas,geometry) {
             gl.useProgram(program);gl.enableVertexAttribArray(pos);gl.enableVertexAttribArray(normal);
             gl.viewport(0,0,w,h);
             gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-            const pitch=id==='Pushups'?.24:.105;
+            const p=pose(id,t);
+            // Follow the moving muscle group, including the underside of the chest.
+            const target=p.squat?p.hip.map((v,i)=>(v+p.sides[0].knee[i]*(i===0?0:1))*.5):
+                p.body(0,p.push?.452:.37,p.push?.083:-.064);
+            const wide=p.push?.085:.075;
+            const pitch=wide+zoom*((p.push?-p.tilt:p.squat?.12:0)-wide);
             const c=Math.cos(yaw),s=Math.sin(yaw),v=Math.sin(pitch),u=Math.cos(pitch);
             const view=[c,-s*v,s*u,0,u,v,-s,-c*v,c*u];
             gl.uniformMatrix3fv(uniforms.view,false,view);
-            const e=exercises[id], height=Math.max(e.height,(id==='Pullups'?1.56:id==='Pushups'?1.63+.4*Math.abs(s):2.08)*h/w);
-            focus=e.center;
+            const e=exercises[id], full=Math.max(e.height,(id==='Pullups'?1.56:id==='Pushups'?1.63+.4*Math.abs(s):2.08)*h/w);
+            const tight=Math.max(p.squat?.94:.87,(p.squat?.83:.96)*h/w);
+            const height=full+(tight-full)*zoom;
+            focus=target.map((n,i)=>n*zoom+(i===1?e.center*(1-zoom):0));
             gl.uniform2f(uniforms.size,height*w/h,height);
-            athlete(id,t,draw);
-            const p=pose(id,t);
+            if(!p.push||zoom<.045) athlete(id,t,draw);
             if(female){
                 femaleSkin??=createSkin(gl,female);
                 const angle=p.tilt*(p.squat?.30:p.push?.93:.54);
