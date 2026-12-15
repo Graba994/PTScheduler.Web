@@ -220,12 +220,77 @@
         });
     }
 
+    function welcome(root) {
+        var slots = root.querySelector('.hr-slots');
+        if (!slots) return;
+        var card = root.querySelector('.hs-art');
+        var notice = card.querySelector('.hs-notice');
+        slots.hidden = false;
+        slots.onclick = function (event) {
+            var choice = event.target.closest('[data-hr-hour]');
+            if (!choice) return;
+            var hour = choice.dataset.hrHour;
+            var cell = card.querySelector('[data-hr-cell="' + hour + '"]');
+            if (!cell) return;
+            slots.querySelectorAll('button').forEach(function (b) {
+                b.setAttribute('aria-pressed', String(b === choice));
+            });
+            var booking = card.querySelector('.hs-active');
+            booking.querySelector('small').textContent = hour + ':00';
+            cell.appendChild(booking);
+            notice.querySelector('span').textContent = 'Ola · czwartek, ' + hour + ':00';
+            if (!reduce && booking.animate) {
+                booking.animate([{ transform:'scale(.7)', opacity:.25 }, { transform:'scale(1)' }], { duration:300 });
+                notice.animate([{ transform:'translateY(12px)', opacity:0 }, { transform:'translateY(0)' }], { duration:350 });
+            }
+        };
+
+        var calc = root.querySelector('.hr-estimate');
+        var count = calc.querySelector('#hr-count'), minutes = calc.querySelector('#hr-min');
+        function update() {
+            [count, minutes].forEach(function (el) {
+                el.previousElementSibling.querySelector('b').textContent = el.value;
+                el.style.setProperty('--fill', (el.value - el.min) * 100 / (el.max - el.min) + '%');
+            });
+            var total = count.value * minutes.value * 4;
+            calc.querySelector('output').textContent = [total >= 60 ? Math.floor(total / 60) + ' godz.' : '',
+                total % 60 ? total % 60 + ' min' : ''].filter(Boolean).join(' ');
+        }
+        count.disabled = minutes.disabled = false;
+        calc.oninput = update;
+        update();
+
+        var film = root.querySelector('#hr-film');
+        var chapters = Array.from(root.querySelectorAll('[data-hr-start]'));
+        function highlight() {
+            var current = chapters.filter(function (btn) { return Number(btn.dataset.hrStart) <= film.currentTime * 1000 + 1; }).pop();
+            chapters.forEach(function (btn) {
+                btn.setAttribute('aria-current', String(btn === current));
+                btn.querySelector('i').className = btn === current && !film.paused ? 'bi bi-pause-fill' : 'bi bi-play-fill';
+            });
+        }
+        film.ontimeupdate = film.onplay = film.onpause = highlight;
+        chapters.forEach(function (btn) {
+            btn.disabled = false;
+            btn.onclick = function () {
+                if (!film.paused && btn.getAttribute('aria-current') === 'true') {
+                    film.pause();
+                    return;
+                }
+                film.currentTime = Number(btn.dataset.hrStart) / 1000;
+                film.play().catch(function () { film.focus(); });
+                if (window.innerWidth <= 760) film.scrollIntoView({ block:'center', behavior:reduce ? 'instant' : 'smooth' });
+            };
+        });
+        highlight();
+    }
+
     function init() {
         cleanup();
         var root = document.querySelector('.ld');
         if (!root) return;
         document.documentElement.classList.add('ld-js');
-        scenes(root); videos(root); tabs(root); reveal(root); laterLink(root); snap(root);
+        scenes(root); videos(root); tabs(root); reveal(root); laterLink(root); snap(root); welcome(root);
     }
 
     // Dla stron interaktywnych (np. prezentacja w Panelu): ponowne uruchomienie scen po renderze Blazora,
