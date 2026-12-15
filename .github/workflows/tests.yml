@@ -10,6 +10,17 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      booking-db:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: booking_test
+          POSTGRES_PASSWORD: local_ci_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d booking_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v5
 
@@ -25,6 +36,8 @@ jobs:
         run: dotnet build --no-restore
 
       - name: Run tests
+        env:
+          BOOKING_TEST_DB: Host=127.0.0.1;Database=booking_test;Username=postgres;Password=local_ci_only
         run: dotnet test PTScheduler.Tests/ --no-build --verbosity normal
 
       # Kontrola spójności modelu z migracjami. Wygenerowanie kandydata na

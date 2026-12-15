@@ -46,6 +46,7 @@ public class SessionSeriesService(
     public async Task<SessionSeriesDto> CreateAsync(CreateSessionSeriesDto dto, bool skipConflicts = true)
     {
         await using var db = dbFactory.CreateDbContext();
+        await using var tx = await TrainerSchedule.BeginAsync(db, dto.TrainerUserId);
         var sessionType = await db.SessionTypes.FindAsync(dto.SessionTypeId)
             ?? throw new InvalidOperationException("Typ sesji nie istnieje.");
 
@@ -126,6 +127,7 @@ public class SessionSeriesService(
         }
 
         await db.SaveChangesAsync();
+        if (tx is not null) await tx.CommitAsync();
 
         return (await BuildDtosAsync(db, [series], clock.LocalNow)).First();
     }

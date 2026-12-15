@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -21,7 +22,8 @@ public class PublicBookingService(
     IEmailService emailService,
     IEmailTemplateService emailTemplateService,
     IAppClock clock,
-    ILogger<PublicBookingService> logger) : IPublicBookingService
+    ILogger<PublicBookingService> logger,
+    IServiceScopeFactory scopes) : IPublicBookingService
 {
     private const string IntroSessionTypeName = "Sesja wstępna";
     private static readonly CultureInfo PlCulture = CultureInfo.GetCultureInfo("pl-PL");
@@ -140,25 +142,29 @@ public class PublicBookingService(
         // SlotStart to zegar ścienny, więc porównanie musi iść przez zegar
         // aplikacji. DateTime.Now dałoby czas maszyny — w kontenerze UTC,
         // co przesuwało próg o offset strefy.
+        // Identity i zapis wizyty korzystają z jednego kontekstu w osobnym zakresie Blazora.
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var accounts = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        await using var tx = await TrainerSchedule.BeginAsync(db, dto.TrainerUserId);
         if (dto.SlotStart < clock.LocalNow.AddMinutes(15))
-            return Fail("Wybrany termin minął lub jest zbyt blisko teraźniejszości.");
+            return Unavailable();
 
-        await using var db = dbFactory.CreateDbContext();
         var cfg = await db.IntroSessionConfigs
             .AsNoTracking()
             .FirstOrDefaultAsync(c => c.TrainerUserId == dto.TrainerUserId && c.IsActive);
         if (cfg is null)
             return Fail("Oferta sesji wstępnej jest nieaktywna.");
 
-        var trainerAccount = await userManager.FindByIdAsync(dto.TrainerUserId);
-        if (trainerAccount is null || !await userManager.IsInRoleAsync(trainerAccount, Roles.Trainer))
+        var trainerAccount = await accounts.FindByIdAsync(dto.TrainerUserId);
+        if (trainerAccount is null || !await accounts.IsInRoleAsync(trainerAccount, Roles.Trainer))
             return Fail("Oferta sesji wstępnej jest nieaktywna.");
 
         if (!await availabilityService.IsSlotFreeAsync(dto.TrainerUserId, dto.SlotStart, cfg.DurationMinutes))
-            return Fail("Wybrany termin jest już zajęty. Wybierz inny.");
+            return Unavailable();
 
         var emailNorm = dto.Email.Trim();
-        if (await userManager.FindByEmailAsync(emailNorm) is not null)
+        if (await accounts.FindByEmailAsync(emailNorm) is not null)
             return Fail("Konto z tym adresem email już istnieje. Zaloguj się, aby zarezerwować sesję z poziomu konta.");
 
         // Lazy-create or fetch the "Sesja wstępna" SessionType matching this duration.
@@ -188,11 +194,13 @@ public class PublicBookingService(
             EmailConfirmed = true
         };
         var tempPassword = GenerateTempPassword();
-        var createResult = await userManager.CreateAsync(user, tempPassword);
+        var createResult = await accounts.CreateAsync(user, tempPassword);
         if (!createResult.Succeeded)
             return Fail("Nie udało się założyć konta: " + string.Join("; ", createResult.Errors.Select(e => e.Description)));
 
-        await userManager.AddToRoleAsync(user, Roles.Client);
+        var role = await accounts.AddToRoleAsync(user, Roles.Client);
+        if (!role.Succeeded)
+            return Fail("Nie udało się utworzyć profilu klienta. Spróbuj ponownie.");
 
         var client = new Client
         {
@@ -216,24 +224,28 @@ public class PublicBookingService(
             TrainerUserId = dto.TrainerUserId,
             StartTime = dto.SlotStart,
             Status = SessionStatus.Scheduled,
-            Notes = "[Z publicznej rezerwacji /book]"
+            Notes = "Pierwsza wizyta · Rezerwacja online"
         };
         db.Sessions.Add(session);
         await db.SaveChangesAsync();
 
+        if (tx is not null) await tx.CommitAsync();
+
         // Send confirmation/notification emails. Failures here MUST NOT undo the booking —
         // the slot is already reserved. Just log so the trainer can resend manually.
-        var trainer = await userManager.FindByIdAsync(dto.TrainerUserId);
-        var trainerName = trainer is null ? "Trener" : ResolveTrainerName(trainer);
+        var trainer = trainerAccount;
+        var trainerName = ResolveTrainerName(trainer);
         var emailSent = false;
 
         try
         {
-            var setPwLink = await BuildSetPasswordLinkAsync(user, appBaseUrl);
+            var setPwLink = await ClientInvitationService.BuildLinkAsync(accounts, user, appBaseUrl);
             var when = Capitalize(dto.SlotStart.ToString("dddd, d MMMM, HH:mm", PlCulture));
+            var effectivePrice = PromoRules.IsActive(cfg.PromoPrice, cfg.PromoValidUntil, clock.Today)
+                ? cfg.PromoPrice!.Value : cfg.Price;
             var price = cfg.IsFree
                 ? "<strong style=\"color:#16a34a\">bezpłatnie</strong>"
-                : $"<strong>{cfg.Price.ToString("N2", PlCulture)} zł</strong>";
+                : $"<strong>{effectivePrice.ToString("N2", PlCulture)} zł</strong>";
             var clientVars = new Dictionary<string, string>
             {
                 ["ClientName"] = System.Net.WebUtility.HtmlEncode(user.FirstName ?? ""),
@@ -248,6 +260,16 @@ public class PublicBookingService(
             await emailService.SendAsync(emailNorm, $"{user.FirstName} {user.LastName}".Trim(),
                 clientSubject, clientHtml);
 
+            emailSent = true;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Client confirmation failed for session {SessionId}", session.Id);
+        }
+
+        try
+        {
+            var when = Capitalize(dto.SlotStart.ToString("dddd, d MMMM, HH:mm", PlCulture));
             if (!string.IsNullOrEmpty(trainer?.Email))
             {
                 // Dane z anonimowego formularza — kodujemy, żeby nie dało się wstrzyknąć
@@ -272,8 +294,6 @@ public class PublicBookingService(
                 var (trainerSubject, trainerHtml) = await emailTemplateService.RenderAsync("trainer-new-booking", trainerVars);
                 await emailService.SendAsync(trainer.Email, trainerName, trainerSubject, trainerHtml);
             }
-
-            emailSent = true;
         }
         catch (Exception ex)
         {
@@ -294,10 +314,11 @@ public class PublicBookingService(
 
     // ---- helpers ----
 
-    // Ten sam link co zaproszenie od trenera: strona „ustaw hasło” bez wpisywania e-maila,
-    // ważny 7 dni zamiast 1 dnia jak reset hasła.
-    private Task<string> BuildSetPasswordLinkAsync(ApplicationUser user, string appBaseUrl) =>
-        ClientInvitationService.BuildLinkAsync(userManager, user, appBaseUrl);
+    private static BookingResultDto Unavailable() => new()
+    {
+        SlotUnavailable = true,
+        ErrorMessage = "Ten termin nie jest już dostępny. Wybierz inny. Twoje dane są nadal w formularzu."
+    };
 
     private static string ResolveTrainerName(ApplicationUser trainer)
     {
