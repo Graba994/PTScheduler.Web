@@ -64,6 +64,7 @@ public class CreatePublicBookingDto
 
 public class BookingResultDto
 {
+    public bool SlotUnavailable { get; set; }
     public bool Success { get; set; }
     public string? ErrorMessage { get; set; }
     public DateTime? ConfirmedSlot { get; set; }

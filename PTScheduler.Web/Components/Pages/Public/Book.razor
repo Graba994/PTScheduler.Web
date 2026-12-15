@@ -32,7 +32,7 @@
     else if (_step == Step.Offer)
     {
         <div class="book-card">
-            <div class="book-icon-soft">💪</div>
+            <div class="book-phase">1 z 3 · Oferta</div>
             <h2 class="book-h">Umów się na sesję wstępną</h2>
             <p class="book-lead">Pierwsze spotkanie z trenerem <strong>@_offer.TrainerName</strong> — porozmawiamy o Twoich celach i sprawdzimy jak możemy Ci pomóc.</p>
 
@@ -50,12 +50,12 @@
                         }
                         else if (_offer.HasActivePromo)
                         {
-                            <span class="offer-old">@_offer.Price.ToString("N0", _pl) zł</span>
-                            <span class="text-danger">@_offer.PromoPrice!.Value.ToString("N0", _pl) zł</span>
+                            <span class="offer-old">@_offer.Price.ToString("0.##", _pl) zł</span>
+                            <span class="text-danger">@_offer.PromoPrice!.Value.ToString("0.##", _pl) zł</span>
                         }
                         else
                         {
-                            <span>@_offer.Price.ToString("N0", _pl) zł</span>
+                            <span>@_offer.Price.ToString("0.##", _pl) zł</span>
                         }
                     </div>
                 </div>
@@ -77,7 +77,12 @@
             <button class="book-back" @onclick="() => _step = Step.Offer">
                 <i class="bi bi-chevron-left"></i> Wstecz
             </button>
+            <div class="book-phase">2 z 3 · Termin</div>
             <h2 class="book-h">Wybierz termin</h2>
+            @if (_slotNotice is not null)
+            {
+                <div role="status" class="alert alert-info">@_slotNotice</div>
+            }
             <p class="book-lead">@_offer.DurationMinutes-min spotkanie · trener @_offer.TrainerName</p>
 
             @if (_loadingSlots)
@@ -133,7 +138,7 @@
             @if (_selectedSlot.HasValue)
             {
                 <button class="book-btn book-btn-primary mt-3" @onclick="GoToForm">
-                    Dalej <i class="bi bi-arrow-right ms-1"></i>
+                    Dalej · @_selectedSlot.Value.ToString("HH:mm") <i class="bi bi-arrow-right ms-1"></i>
                 </button>
             }
         </div>
@@ -141,38 +146,39 @@
     else if (_step == Step.Form)
     {
         <div class="book-card">
-            <button class="book-back" @onclick="() => _step = Step.Slot">
+            <button class="book-back" disabled="@_submitting" @onclick="() => _step = Step.Slot">
                 <i class="bi bi-chevron-left"></i> Wstecz
             </button>
-            <h2 class="book-h">Twoje dane</h2>
+            <div class="book-phase">3 z 3 · Twoje dane</div>
+            <h2 class="book-h">Potwierdź rezerwację</h2>
             <p class="book-lead">
-                <strong>@FormatSelectedSlot()</strong> · trener @_offer.TrainerName
+                <strong>@FormatSelectedSlot()</strong> <br />@_offer.TrainerName · @_offer.DurationMinutes min · @PriceLabel
             </p>
 
             @if (!string.IsNullOrEmpty(_formError))
             {
-                <div class="alert alert-danger">@_formError</div>
+                <div role="alert" class="alert alert-danger">@_formError</div>
             }
 
             <div class="form-stack">
                 <div class="form-row">
                     <div class="form-field">
                         <label>Imię <span class="text-danger">*</span></label>
-                        <input class="form-control" maxlength="60" @bind="_form.FirstName" />
+                        <input autocomplete="given-name" aria-label="Imię" class="form-control" maxlength="60" @bind="_form.FirstName" />
                     </div>
                     <div class="form-field">
                         <label>Nazwisko <span class="text-danger">*</span></label>
-                        <input class="form-control" maxlength="60" @bind="_form.LastName" />
+                        <input autocomplete="family-name" aria-label="Nazwisko" class="form-control" maxlength="60" @bind="_form.LastName" />
                     </div>
                 </div>
                 <div class="form-field">
                     <label>Email <span class="text-danger">*</span></label>
-                    <input type="email" class="form-control" maxlength="120" @bind="_form.Email" />
+                    <input type="email" autocomplete="email" aria-label="E-mail" class="form-control" maxlength="120" @bind="_form.Email" />
                     <div class="form-hint">Wyślemy tu potwierdzenie i link do ustawienia hasła.</div>
                 </div>
                 <div class="form-field">
                     <label>Telefon</label>
-                    <input type="tel" class="form-control" maxlength="20" @bind="_form.Phone" />
+                    <input type="tel" autocomplete="tel" aria-label="Telefon" class="form-control" maxlength="20" @bind="_form.Phone" />
                 </div>
                 @* Pole-pułapka na boty: niewidoczne dla ludzi i czytników ekranu. *@
                 <div style="position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden" aria-hidden="true">
@@ -203,7 +209,7 @@
                 }
                 else
                 {
-                    <span>Zarezerwuj sesję</span>
+                    <span>Rezerwuję · @PriceLabel</span>
                 }
             </button>
         </div>
@@ -212,8 +218,8 @@
     {
         <div class="book-card text-center">
             <div class="book-icon-soft success">🎉</div>
-            <h2 class="book-h">Gotowe!</h2>
-            <p class="book-lead">Twoja sesja jest umówiona.</p>
+            <h2 class="book-h">Sesja zarezerwowana</h2>
+
 
             <div class="confirm-box">
                 <div class="confirm-row"><span>📅 Termin</span><strong>@FormatSelectedSlot()</strong></div>
@@ -258,6 +264,8 @@
     private DateTime? _selectedSlot;
 
     private CreatePublicBookingDto _form = new();
+    private string? _slotNotice;
+    private string PriceLabel => _offer is null || _offer.IsFree ? "Bezpłatnie" : $"{_offer.EffectivePrice.ToString("0.##", _pl)} zł";
     private string? _formError;
     private BookingResultDto? _result;
 
@@ -295,6 +303,8 @@
 
     private void SelectSlot(DateTime start)
     {
+        _slotNotice = null;
+        _formError = null;
         _selectedSlot = start;
     }
 
@@ -317,7 +327,7 @@
 
     private async Task Submit()
     {
-        if (_offer is null || !_selectedSlot.HasValue) return;
+        if (_submitting || _offer is null || !_selectedSlot.HasValue) return;
 
         _formError = null;
 
@@ -348,6 +358,18 @@
                 }
                 _step = Step.Done;
             }
+            else if (_result.SlotUnavailable)
+            {
+                var day = DateOnly.FromDateTime(_form.SlotStart);
+                _slotNotice = _result.ErrorMessage;
+                _days = null;
+                await GoToSlots();
+                if (_days is not null)
+                {
+                    var index = _days.ToList().FindIndex(d => d.Date == day);
+                    if (index >= 0) _dayIndex = index;
+                }
+            }
             else
             {
                 _formError = _result.ErrorMessage ?? "Nie udało się zarezerwować. Spróbuj ponownie.";
@@ -355,7 +377,9 @@
         }
         catch (Exception ex)
         {
-            _formError = "Coś poszło nie tak: " + ex.Message;
+            Logger.LogError(ex, "Public booking request failed");
+            _formError = "Nie udało się potwierdzić rezerwacji. Sprawdź pocztę lub skontaktuj się z trenerem.";
+            if (_step == Step.Slot) _slotNotice = "Nie udało się odświeżyć terminów. Wróć do oferty i spróbuj ponownie.";
         }
         finally
         {

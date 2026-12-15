@@ -115,6 +115,7 @@ public class SessionService(
         // w studiu, niezależnie od strefy kontenera.
         dto.StartTime = DateTime.SpecifyKind(dto.StartTime, DateTimeKind.Unspecified);
         await using var db = dbFactory.CreateDbContext();
+        await using var tx = await TrainerSchedule.BeginAsync(db, dto.TrainerUserId);
         var sessionType = await db.SessionTypes.FindAsync(dto.SessionTypeId)
             ?? throw new InvalidOperationException("Typ sesji nie istnieje.");
 
@@ -156,6 +157,7 @@ public class SessionService(
         }
 
         await db.SaveChangesAsync();
+        if (tx is not null) await tx.CommitAsync();
 
         try
         {
@@ -230,6 +232,7 @@ public class SessionService(
             throw new InvalidOperationException("Wybierz drugą osobę do pary.");
         dto.StartTime = DateTime.SpecifyKind(dto.StartTime, DateTimeKind.Unspecified);
         await using var db = dbFactory.CreateDbContext();
+        await using var tx = await TrainerSchedule.BeginAsync(db, dto.TrainerUserId);
         var sessionType = await db.SessionTypes.FindAsync(dto.SessionTypeId)
             ?? throw new InvalidOperationException("Typ sesji nie istnieje.");
         if (!await db.Clients.AnyAsync(c => c.Id == partnerClientId))
@@ -287,6 +290,7 @@ public class SessionService(
         await db.SaveChangesAsync();
         db.Sessions.Add(partner);
         await db.SaveChangesAsync();
+        if (tx is not null) await tx.CommitAsync();
 
         try
         {
@@ -396,6 +400,9 @@ public class SessionService(
     {
         newStartTime = DateTime.SpecifyKind(newStartTime, DateTimeKind.Unspecified);
         await using var db = dbFactory.CreateDbContext();
+        var trainerId = await db.Sessions.Where(s => s.Id == id).Select(s => s.TrainerUserId).SingleOrDefaultAsync()
+            ?? throw new InvalidOperationException("Sesja nie została znaleziona.");
+        await using var tx = await TrainerSchedule.BeginAsync(db, trainerId);
         var session = await db.Sessions
             .Include(s => s.Client)
             .Include(s => s.SessionType)
@@ -424,6 +431,7 @@ public class SessionService(
         var oldTime = session.StartTime;
         foreach (var m in moved) m.StartTime = newStartTime;
         await db.SaveChangesAsync();
+        if (tx is not null) await tx.CommitAsync();
         foreach (var m in moved)
         {
             try { await SendRescheduleEmailAsync(m, oldTime); }
