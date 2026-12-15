@@ -203,6 +203,11 @@ builder.Services.AddRateLimiter(o =>
     {
         // Wejście do publicznego demo: każde tworzy jednorazowy token — limit na adres IP.
         // „Wyślij mi link” ze strony głównej — każde wysłanie to e-mail, więc limit na adres IP.
+        if (ctx.Request.Path.StartsWithSegments("/api/landing"))
+            return System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter("landing:" + ctx.Connection.RemoteIpAddress, _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 60, Window = TimeSpan.FromMinutes(1)
+            });
         if (ctx.Request.Path.StartsWithSegments("/link-na-pozniej") || ctx.Request.Path.StartsWithSegments("/powiadom-o-starcie"))
             return System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter("later:" + (ctx.Connection.RemoteIpAddress?.ToString() ?? "?"), _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
             {
@@ -505,6 +510,13 @@ app.MapGet("/api/internal/git-config", async (HttpContext ctx, SiteSettingsServi
         branch = settings[SiteSettingsService.Keys.GithubBranch]
     });
 });
+
+app.MapPost("/api/landing/{kind}", async (string kind, FunnelService funnel) =>
+{
+    if (!FunnelService.Landing.ContainsKey(kind)) return Results.BadRequest();
+    await funnel.TrackAsync("lp_" + kind);
+    return Results.NoContent();
+}).AllowAnonymous();
 
 // „Nie teraz? Wyślemy Ci link” ze strony głównej: jeden e-mail z linkiem do kreatora (z nazwą studia
 // i kolorem z kreatora na żywo). Adresu nie zapisujemy; ten sam adres dostaje link najwyżej raz na 10 minut.

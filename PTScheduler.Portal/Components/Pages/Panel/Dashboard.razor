@@ -149,6 +149,14 @@ else
                     <p class="small text-muted mt-3 mb-0">Nikt jeszcze nie otworzył kreatora w tym okresie. Liczniki ruszą od pierwszych wejść na /register.</p>
                 }
             }
+            <details class="mt-3">
+                <summary>Strona główna · co odwiedzający sprawdzają w ciągu @_funnelDays dni</summary>
+                <p class="small text-muted">Każdy rodzaj interakcji liczymy raz na otwarcie strony. Kliknięcia w demo nie oznaczają założenia konta.</p>
+                @foreach (var entry in _landing.OrderByDescending(x => x.Value))
+                {
+                    <div class="d-flex justify-content-between border-bottom py-1"><span>@entry.Key</span><b>@entry.Value</b></div>
+                }
+            </details>
         </ChildContent>
     </PanelCard>
 
@@ -315,12 +323,14 @@ else
     private List<TenantEvent> _events = [];
     private List<PaymentRecord> _payments = [];
     private List<FunnelService.Stage> _funnel = [];
+    private Dictionary<string,int> _landing = [];
     private int _funnelDays = 30;
 
     private async Task LoadFunnelAsync(int days)
     {
         _funnelDays = days;
         _funnel = await Funnel.BuildAsync(days);
+        _landing = await Funnel.LandingAsync(days);
     }
 
     /// <summary>Krok z największym spadkiem względem poprzedniego (gdy jest z czego liczyć).</summary>
