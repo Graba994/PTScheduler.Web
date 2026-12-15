@@ -802,6 +802,16 @@ const Wipes: React.FC<{ layout: ReturnType<typeof sceneLayout>; accent: string }
  * Zasady: dźwięk tylko pod ruch na ekranie (kliknięcie = dotyk, dymek = wiadomość), cicho pod lektorem, mocniej na starcie (hak).
  */
 type Cue = { key: string; alt?: string; at: number; volume: number };
+function storySounds(p: P, words: Word[], frames: number): Cue[] {
+  const at = storyBeat(words, p.cue, frames, FPS);
+  switch (p.mode) {
+    case "snooze": return [{key:"vibrate",alt:"ding",at:0,volume:.28},{key:"whoosh",at,volume:.36}];
+    case "lift": return [{key:"impact",alt:"stamp",at,volume:.4},{key:"confetti",alt:"sparkle",at,volume:.18}];
+    case "send": return [{key:"swipe",alt:"whoosh",at,volume:.35},{key:"ding",at:Math.min(at+14,frames-1),volume:.24}];
+    default: return [{key:"ding",at,volume:.3}];
+  }
+}
+
 const adCues = (tpl: string, p: P, index: number, frames: number): Cue[] => {
   const at = (r: number) => Math.round(frames * r);
   const c: Cue[] = [];
@@ -916,7 +926,7 @@ export const AdShort: React.FC<{ episodeId: string; timeline?: Timeline; assetBa
         return (
           <Sequence key={i} from={from} durationInFrames={frames} name={`${i} ${p.template}`}>
             <Audio src={file} />
-            {adCues(String(p.template), p, i, frames).concat(p.template === "ad-story" ? [{key:"ding", at:storyBeat(audio.words,p.cue,frames,FPS), volume:.3}] : []).map((c) => ({ ...c, file: resolveCue(c, sfx) })).filter((c) => c.file).map((c, k) => (
+            {adCues(String(p.template), p, i, frames).concat(p.template === "ad-story" ? storySounds(p, audio.words, frames) : []).map((c) => ({ ...c, file: resolveCue(c, sfx) })).filter((c) => c.file).map((c, k) => (
               <Sequence key={k} from={c.at} durationInFrames={Math.max(1, Math.min(90, frames - c.at))} layout="none">
                 <Audio src={`${libraryBase}sfx-${c.file}.mp3`} volume={c.volume} />
               </Sequence>

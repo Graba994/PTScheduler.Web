@@ -136,8 +136,8 @@ const Extras: React.FC<{ mood: HantelekMood; frame: number }> = ({ mood, frame: 
 export const Hantelek: React.FC<{
   mood?: HantelekMood; frame: number; talk?: number; size?: number;
   /** 0..1 – podskok/salto radości (np. przy CTA) */ jump?: number;
-  style?: React.CSSProperties; id?: string;
-}> = ({ mood = "happy", frame: f, talk = 0, size = 300, jump = 0, style, id = "hk" }) => {
+  style?: React.CSSProperties; id?: string; grounded?: boolean;
+}> = ({ mood = "happy", frame: f, talk = 0, size = 300, jump = 0, style, grounded = true, id = "hk" }) => {
   const breath = Math.sin(f / 15) * 0.5 + 0.5;
   const sx = 1 + breath * 0.015 + talk * 0.02, sy = 1 + breath * 0.035 - talk * 0.01;
   const bob =
@@ -160,7 +160,7 @@ export const Hantelek: React.FC<{
         <linearGradient id={`${id}p`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#475569" /><stop offset="1" stopColor="#1E293B" /></linearGradient>
         <clipPath id={`${id}c`}><rect x="33" y="38" width="54" height="50" rx="24" /></clipPath>
       </defs>
-      <ellipse cx="60" cy="102" rx={36 * (1 - flip * 0.35)} ry="4.5" fill="#0F172A" opacity={0.13 * s} />
+      <ellipse cx="60" cy="102" rx={36 * (1 - flip * 0.35)} ry="4.5" fill="#0F172A" opacity={grounded ? 0.13 * s : 0} />
       <g transform={`translate(0 ${bob - flip * 34}) rotate(${tilt + rot} 60 ${jump > 0 ? 63 : 100})`}>
         <g transform={`translate(60 100) scale(${sx} ${sy}) translate(-60 -100)`}>
           <Plates id={id} l={-plates} r={plates} />
