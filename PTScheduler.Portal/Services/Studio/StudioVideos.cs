@@ -130,11 +130,11 @@ public class StudioVideos(
             ["line"] = story.Title, ["mood"] = "think"
         }));
         if (!shortCut) scenes.Add(Scene(scenes.Count, "fact", "Hantelek", "👋", story.Reply,
-            new JsonObject { ["template"] = "ad-mascot", ["bubble"] = story.Reply, ["mood"] = "hello", ["name"] = "Hantelek" }));
+            new JsonObject { ["template"] = "ad-mascot", ["bubble"] = story.Reply, ["mood"] = story.Mode switch { "snooze" => "sleep", "lift" => "think", "send" => "remind", _ => "hello" }, ["name"] = "Hantelek" }));
         scenes.Add(Scene(scenes.Count, "fact", story.Title, "🎬", story.Action,
             new JsonObject { ["template"] = "ad-story", ["mode"] = story.Mode, ["cue"] = story.Cue }));
         if (!shortCut) scenes.Add(Scene(scenes.Count, "fact", "Efekt", "💪", story.Result,
-            new JsonObject { ["template"] = "ad-mascot", ["bubble"] = story.Result, ["mood"] = "celebrate", ["name"] = "Hantelek" }));
+            new JsonObject { ["template"] = "ad-mascot", ["bubble"] = story.Result, ["mood"] = story.Mode switch { "snooze" => "sleep", "send" => "happy", _ => "celebrate" }, ["name"] = "Hantelek" }));
         scenes.Add(Scene(scenes.Count, "outro", "Hantly", "🚀", "Sprawdź, jak to działa na Hantly kropka pe el.",
             new JsonObject { ["template"] = "ad-cta", ["headline"] = "Zobacz *Hantly* w akcji", ["button"] = "Sprawdź Hantly", ["note"] = "Dla trenerów personalnych" }));
         return scenes;
