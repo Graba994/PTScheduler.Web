@@ -1018,3 +1018,152 @@ html:not(.ld-js) .sc :is(.sc-push, .sc-card, .sc-tips li, .sc-chips, .sc-note, .
     .sales .hs-lead em,.hr-copy em { color:CanvasText }
     .hr-slots button[aria-pressed=true],.hr-list button[aria-current=true] { outline:2px solid Highlight }
 }
+
+/* Podgląd aplikacji i przejście z grafiku do planu klienta */
+.sales .hs-intro { background:radial-gradient(ellipse at 82% 55%,#ded6ff 0%,transparent 52%),linear-gradient(112deg,#fff 23%,#f1edff) }
+.sales .hs-grid { padding-block:clamp(48px,5.6vw,82px); gap:5% }
+.sales .hs-lead h1 { font-size:clamp(2.9rem,4.7vw,4.2rem); line-height:1.04; letter-spacing:-.055em }
+.sales .hs-lead h1 em { display:block }
+.sales .hs-lead .hs-primary { background:linear-gradient(110deg,#5b25ce,#7540e5); box-shadow:0 12px 25px -10px #5721bda6 }
+.hx-pair,.hx-show { position:relative; isolation:isolate; display:flex; justify-content:center; align-items:center }
+.hx-pair { gap:5%; padding-bottom:6%; width:100%; max-width:556px; margin:auto }
+.hx-pair::before,.hx-show::before { content:""; position:absolute; z-index:-1; inset:18% -3%; background:linear-gradient(130deg,#9673fa,#5223c6 73%,#341789); border-radius:48% 52% 56% 44%; transform:rotate(-18deg); box-shadow:0 0 0 16px #8051ef12,0 0 0 17px #8051ef33,0 0 0 37px #8051ef0c }
+.hx-pair a,.hx-show a { width:44%; position:relative; display:block; text-decoration:none; text-align:center; color:#332359; font-weight:800; font-size:.9rem; cursor:zoom-in }
+.hx-pair a:nth-child(2) { transform:translateY(7%) }
+.hx-pair a span { display:inline-flex; gap:9px; align-items:center; margin-bottom:11px }
+.hx-pair i,.hx-show i { font-size:.78rem }
+.hx-pair img,.hx-show img,.hx-mobile { display:block; width:100%; height:auto; border:6px solid #211d32; border-radius:13% / 6%; box-shadow:0 0 0 2px #898499,0 24px 40px -17px #24105f88; background:#f7f9fc }
+.hx-dialog { padding:0; border:0; background:none; max-width:98vw; max-height:96dvh; overflow:visible }
+.hx-dialog::backdrop { background:#0f0823dc; backdrop-filter:blur(7px) }
+.hx-dialog img { display:block; width:auto; height:auto; max-width:95vw; max-height:94dvh; border-radius:18px }
+.hx-dialog button { position:fixed; z-index:2; right:14px; top:12px; background:#241e37; border:1px solid #fff9; color:white; border-radius:50%; width:44px; height:44px }
+.hx-nav { display:flex; gap:12px 22px; justify-content:space-between; flex-wrap:wrap; padding-block:23px; border-bottom:1px solid #ece8f7 }
+.hx-nav a,.hx-booking .hs-link,.hx-ex .hs-link,.hx-income a { color:#5327ba; font-size:.95rem; font-weight:750; text-decoration:none }
+.hx-nav a:hover { text-decoration:underline }
+.hx-tour { display:grid; grid-template-columns:1.1fr 1fr; gap:8%; align-items:center; padding-block:clamp(50px,6vw,88px) }
+.hx-tour p { line-height:1.65; color:var(--muted); font-size:1.05rem; margin:20px auto }
+.hx-steps { display:grid; margin-top:28px; gap:3px }
+.hx-steps a { display:grid; grid-template-columns:56px 1fr; gap:14px; color:inherit; border-radius:16px; padding:16px 18px; text-decoration:none; border:1px solid transparent }
+.hx-steps a:hover,.hx-lifts button:hover { background:#f9f8ff }
+.hx-steps time { color:#6434d5; font-weight:800; font-variant-numeric:tabular-nums }
+.hx-steps b { font-size:1.05rem }
+.hx-steps small { display:block; font-size:.93rem; color:#514e66; line-height:1.5; margin-top:4px }
+.hx-steps a[aria-current=step],.hx-lifts button[aria-pressed=true] { border-color:#c4aaff; background:#f4efff; box-shadow:0 7px 22px -14px #5023aa55 }
+.hx-show { padding:40px 0; background:linear-gradient(130deg,#eeebfd,#e3f6f5); border-radius:36px; overflow:hidden }
+.hx-show a { width:min(68%,270px) }
+.hx-show span,.hx-show i { position:absolute; top:12%; border-radius:40px; padding:10px 19px; background:#2b1957; color:white; box-shadow:0 6px 16px #24134d3d }
+.hx-show span { left:-21% }
+.hx-show i { right:-17%; padding:11px 15px }
+.hx-booking { background:#f6f4ff; overflow:hidden }
+.hx-booking .hr-stage { padding-bottom:90px }
+.hx-studio { background:#16132a; color:white; overflow:hidden }
+.hx-studio .hs-kicker { color:#8debd9 }
+.sales .hx-studio h2 { color:white }
+.hx-studio p { color:#e1dbfa }
+.hx-form { display:grid; gap:9px; max-width:445px }
+.hx-form label,.hx-form legend { font-weight:700; font-size:.91rem; margin-top:5px }
+.hx-form input:not([type=radio]) { min-width:0; width:100%; font-size:1rem; color:#fff; border:1px solid #ffffff47; background:#ffffff0d; padding:11px 14px; border-radius:12px }
+.hx-form input::placeholder { color:#d5cfea }
+.hx-form input[type=file] { font-size:.84rem }
+.hx-form input::file-selector-button { border:0; color:#361c73; background:#e8e1ff; padding:6px 9px; border-radius:7px; margin-right:12px }
+.hx-form small { color:#c2b9df; font-size:.79rem; font-weight:500 }
+.hx-form fieldset { display:flex; flex-wrap:wrap; gap:10px; min-width:0 }
+.hx-form legend { float:none; margin-bottom:4px }
+.hx-form fieldset label { position:relative; cursor:pointer }
+.hx-form input[type=radio] { position:absolute; opacity:0 }
+.hx-form fieldset span { display:block; width:32px; height:32px; border-radius:50%; background:var(--chip); border:2px solid #ffffff44 }
+.hx-form :checked+span { outline:2px solid white; outline-offset:2px }
+.hx-form :focus-visible+span { outline:3px solid #8debd9; outline-offset:3px }
+.hx-form .hs-primary { justify-self:start; margin-top:12px; border:0 }
+.hx-sample { --tone:#4f46e5; --build:1; --arrive:1; --plan:1; position:relative; isolation:isolate; text-align:center; min-width:0 }
+.hx-sample::before { content:""; position:absolute; z-index:-1; inset:-14%; background:radial-gradient(ellipse,var(--tone),transparent 68%); opacity:calc(.35 + var(--build)*.6); transition:background .3s }
+.hx-sample>small { display:block; margin-top:19px; color:#d5caed; font-size:.79rem }
+.hx-mobile { text-align:left; color:#221e34; width:min(100%,328px); margin:auto; padding:22px 16px; border-radius:39px; transform:perspective(1200px) rotateY(calc((1 - var(--build))*-12deg)); font-size:.88rem }
+.hx-mobile strong { display:block; font-size:1.25rem; letter-spacing:-.035em }
+.hx-mobile small { display:block; color:#5f5c6e; font-size:.82rem }
+.hx-identity { display:flex; gap:10px; align-items:center; color:color-mix(in srgb,var(--tone) 76%,black); font-size:1.04rem; margin-bottom:18px; opacity:calc(.35 + var(--build)*.65) }
+.hx-identity b { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.hx-identity span,.hx-identity img { flex:none; width:40px; height:40px; border-radius:13px; object-fit:contain; background:white }
+.hx-identity span { display:grid; place-items:center; color:white; background:color-mix(in srgb,var(--tone) 80%,black); font-weight:800 }
+.hx-identity img:not([hidden])+span { display:none }
+.hx-next,.hx-book { color:white; background:linear-gradient(130deg,color-mix(in srgb,var(--tone) 82%,black),color-mix(in srgb,var(--tone) 56%,#181830)); border-radius:17px }
+.hx-next { margin:15px 0; padding:18px; opacity:calc(.24 + var(--arrive)*.76); transform:scale(calc(.91 + var(--arrive)*.09)) }
+.hx-next small { color:white; font-size:.68rem; letter-spacing:.08em }
+.hx-next strong { margin:5px auto; font-size:1.38rem }
+.hx-pack,.hx-training { background:white; border:1px solid #e4e3ec; padding:12px; border-radius:14px; margin:9px 0; opacity:calc(.32 + var(--plan)*.68); transform:translateY(calc(12px*(1 - var(--plan)))) }
+.hx-training:last-of-type { transform:translateY(calc(27px*(1 - var(--plan)))) }
+.hx-pack span { float:right }
+.hx-pack div { border-radius:6px; height:7px; margin-top:10px; background:linear-gradient(to right,var(--tone) 75%,#ebeaf1 75%) }
+.hx-book { display:block; margin-top:14px; padding:11px; text-align:center; text-decoration:none; font-weight:750 }
+.hx-book:hover { color:white }
+.hx-flight { position:fixed; top:0; left:0; width:195px; padding:14px 0; color:white; border:1px solid #ffffff7d; background:#642dd2; box-shadow:0 14px 38px #37106759; text-align:center; border-radius:15px; font-weight:700; z-index:20; pointer-events:none }
+.hx-flight i { margin-right:6px }
+.hx-lifts { display:grid; gap:8px; margin-bottom:24px }
+.hx-lifts button { text-align:left; color:inherit; background:white; border:1px solid #e3deef; border-radius:15px; font-weight:700; padding:16px; display:flex; align-items:center; gap:14px }
+.hx-lifts small { margin-left:auto; color:#625976; white-space:nowrap }
+.hx-lifts i { color:var(--purple) }
+#hx-anatomy { padding:clamp(20px,3vw,40px); border-radius:30px; background:#f6f7fb; text-align:center }
+#hx-anatomy img { display:block; width:min(100%,360px); height:auto; margin:12px auto }
+#hx-anatomy div { display:grid; grid-template-columns:110px 1fr; text-align:left; align-items:baseline; gap:6px; padding-top:10px; border-top:1px solid #dfdee9; margin-top:9px }
+#hx-anatomy small { color:#655f78 }
+.hx-ask { margin:20px 0 }
+.hx-ask b { display:block; margin-bottom:10px; font-size:.92rem }
+.hx-ask button { border:1px solid #ddd7f2; border-radius:30px; padding:9px 12px; margin:3px 1px; background:white; color:#50319e; font-weight:650; font-size:.84rem }
+.hx-ask button[aria-pressed=true] { background:#5721bf; color:white }
+.hx-ask p { padding:18px; border-radius:4px 20px 20px; background:#e4faf2; line-height:1.6 }
+.hx-income { margin-top:22px; border-top:1px solid #e4dff2 }
+.hx-income summary { padding:16px 0; font-weight:800; cursor:pointer; color:#5721bf }
+.hx-income a { margin-top:12px }
+.sales .hx-dock { display:none }
+@media(prefers-reduced-motion:no-preference) {
+    .hx-pair img { transition:transform .35s ease; animation:hx-enter .65s backwards }
+    .hx-pair a:nth-child(2) img { animation-delay:.1s }
+    .hx-pair a:hover img { transform:translateY(-8px) }
+    @keyframes hx-enter { from { opacity:.15; transform:translateY(28px) } }
+}
+@media(max-width:980px) {
+    .sales .hs-grid { gap:42px }
+    .sales .hs-lead h1 { font-size:clamp(2rem,7.8vw,3.8rem) }
+    .hx-pair { max-width:490px }
+    .hx-form fieldset { gap:11px }
+    .hx-form fieldset span { width:27px; height:27px }
+    .hx-tour { gap:4% }
+}
+@media(max-width:760px) {
+    .sales .hs-grid { padding-block:33px 40px; gap:28px }
+    .sales .hs-lead h1 { font-size:clamp(2rem,9.3vw,3.1rem) }
+    .sales .hs-lead h1 em { display:inline }
+    .hs-lead .hs-kicker { font-size:.61rem; letter-spacing:.075em }
+    .hx-pair { width:min(100%,410px); gap:5% }
+    .hx-pair a { width:46%; font-size:.81rem }
+    .hx-pair img { border-width:4px }
+    .hx-nav { justify-content:center; gap:12px 18px }
+    .hx-nav a { font-size:.83rem }
+    .hx-tour { grid-template-columns:minmax(0,1fr); gap:24px; padding-block:40px }
+    .hx-steps a { padding:10px; grid-template-columns:45px 1fr; gap:12px; font-size:.87rem }
+    .hx-steps b { font-size:.95rem }
+    .hx-steps a:not([aria-current=step]) small { display:none }
+    .hx-show { padding:24px 0 }
+    .hx-show a { width:min(64%,235px) }
+    .hx-booking .hr-stage { padding-bottom:60px }
+    .hx-booking .hs-art { margin-top:15px }
+    .hx-studio .hr-stage { display:flex; flex-direction:column; padding-block:40px }
+    .hx-studio .hr-stage>div { width:100% }
+    .hx-sample { order:-1 }
+    .hx-form { max-width:none }
+    .hx-mobile { max-width:300px; padding:16px 13px }
+    .hx-next { padding:13px }
+    .hx-mobile small { font-size:.76rem }
+    .hx-form fieldset span { width:32px; height:32px }
+    .hx-lifts button { padding:12px; font-size:.92rem }
+    .hx-steps,.hx-lifts { margin-bottom:0 }
+    #hx-anatomy div { grid-template-columns:93px 1fr; font-size:.87rem }
+    .hx-ex .hs-link { margin-top:16px }
+    .sales .hx-dock:not([hidden]) { display:flex; position:fixed; z-index:12; left:50%; transform:translateX(-50%); bottom:calc(10px + env(safe-area-inset-bottom)); width:max-content; max-width:95vw; font-size:.86rem }
+    .sales:has(.hx-flow:focus-within,.hx-flow .hx-flight:not([hidden]),.hx-form:focus-within) .hx-dock { display:none }
+}
+@media(prefers-reduced-motion:reduce) {
+    .sales .hx-flight { display:none }
+    .sales .hx-sample { --build:1!important; --arrive:1!important; --plan:1!important }
+}
+.hx-check { color:white; font-weight:700; display:none } @media(max-width:760px) { .hx-check { display:block } }
