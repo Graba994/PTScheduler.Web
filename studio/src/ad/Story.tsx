@@ -31,12 +31,18 @@ export const Story: React.FC<Props> = ({mode,f,fps,beat,talk}) => {
   const mint = "#65f5c5";
   const violet = "#6933d5";
   const ink = "#211739";
+  const glow = kind==="calendar"?"#6651da":kind==="pass"?"#227e83":"#994174";
   return <AbsoluteFill style={{fontFamily:display,alignItems:"center",color:"white"}}>
-    <div style={{position:"absolute",top:244,fontSize:34,letterSpacing:8,fontWeight:700,color:mint}}>HANTLY / {label}</div>
-    <div style={{position:"absolute",top:300,transform:"translateY("+(-26*hit+7*Math.sin(f/9))+"px) rotate("+(-5+10*hit)+"deg)"}}>
-      <Hantelek id="story-host" size={420} mood={landed?"celebrate":"think"} frame={f} talk={talk}/>
+    <div style={{position:"absolute",inset:-140,background:`radial-gradient(ellipse at 50% 40%, ${glow}, #151334 56%, #09091c 90%)`}}>
+      {[0,1,2,3,4].map(i=><div key={i} style={{position:"absolute",left:"50%",top:716,
+        width:720+i*350,height:720+i*350,borderRadius:"50%",border:"4px solid #ffffff14",
+        transform:`translate(-50%, -50%) scale(${1+.05*Math.sin(f/20-i)+.06*hit})`}}/>)}
     </div>
-    <div style={{position:"absolute",top:688,width:838,padding:"36px 44px",boxSizing:"border-box",borderRadius:52,
+    <div style={{position:"absolute",top:206,fontSize:43,letterSpacing:8,fontWeight:700,color:mint}}>HANTLY / {label}</div>
+    <div style={{position:"absolute",top:252,transform:"translateY("+(-26*hit+7*Math.sin(f/9))+"px) rotate("+(-5+10*hit)+"deg)"}}>
+      <Hantelek id="story-host" size={572} mood={landed?"celebrate":"think"} frame={f} talk={talk}/>
+    </div>
+    <div style={{position:"absolute",top:766,width:906,padding:"36px 44px",boxSizing:"border-box",borderRadius:52,
       background:"#fcfbff",color:ink,boxShadow:"0 26px 56px #0e052c66",transform:"scale("+(.98+.02*t(0)+.025*Math.sin(hit*Math.PI))+")"}}>
       <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",fontSize:48,fontWeight:800}}>
         {caption}<span style={{fontSize:32,color:violet}}>{kind==="calendar"?"60 min":kind==="pass"?(landed?"6 / 8":"5 / 8"):"kg"}</span>
@@ -61,7 +67,7 @@ export const Story: React.FC<Props> = ({mode,f,fps,beat,talk}) => {
     </div>
     {landed && Array.from({length:14},(_,i)=>{
       const u=t(beat+i%3), a=i*2.4;
-      return <div key={i} style={{position:"absolute",left:530+Math.cos(a)*(220+u*195),top:500+Math.sin(a)*(100+u*110)+u*u*50,
+      return <div key={i} style={{position:"absolute",left:530+Math.cos(a)*(220+u*195),top:532+Math.sin(a)*(100+u*110)+u*u*50,
         width:18,height:29,borderRadius:6,background:[mint,"#ffca65","#e89dff"][i%3],opacity:1-u,transform:"rotate("+(i*31+u*160)+"deg)"}}/>;
     })}
   </AbsoluteFill>;
