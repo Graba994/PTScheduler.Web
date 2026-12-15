@@ -10,7 +10,7 @@
    Prawdziwe ekrany zostają tylko w sekcji aplikacji klienta (wwwroot/img/lp). Zachowanie: landing.js, wygląd: landing.css. *@
 <PageTitle>Hantly — aplikacja dla trenerów personalnych z asystentem AI</PageTitle>
 <SeoMeta Title="Hantly — aplikacja dla trenerów personalnych z asystentem AI" Path="/" Organization="true"
-         Description="Grafik i zapisy online, płatności, plany treningowe i aplikacja dla klientów pod Twoją marką. Asystent AI mówi, kto czeka, kto zalega i kto może odejść. Zacznij za darmo." />
+         Description="Grafik i zapisy online, płatności, plany treningowe i aplikacja dla klientów pod Twoją marką. Asystent AI mówi, kto czeka, kto zalega i kto może odejść. Poznaj funkcje i plany." />
 
 <div class="ld">
 
@@ -62,11 +62,192 @@
     </div>
 </section>
 <nav class="ha-strip lp-container" aria-label="Poznaj Hantly">
-    <a href="#dzien"><i class="bi bi-calendar3"></i><span>Grafik i zapisy<small>Klienci rezerwują 24/7</small></span></a>
-    <a href="#funkcje"><i class="bi bi-wallet2"></i><span>Pakiety i płatności<small>Sprawdź, kto już zapłacił</small></span></a>
+    <a href="#funkcje" data-feature="cal"><i class="bi bi-calendar3"></i><span>Grafik i zapisy<small>Klienci rezerwują 24/7</small></span></a>
+    <a href="#funkcje" data-feature="pay"><i class="bi bi-wallet2"></i><span>Pakiety i płatności<small>Sprawdź, kto już zapłacił</small></span></a>
     <a href="#marka"><i class="bi bi-phone"></i><span>Twoja aplikacja<small>Wypróbuj swoje kolory</small></span></a>
     <a href="#ai"><i class="bi bi-stars"></i><span>Asystent AI<small>Sprawy na dziś w skrócie</small></span></a>
 </nav>
+
+<!-- FUNKCJE: zakładki z prawdziwymi ekranami -->
+<section class="ld-section" id="funkcje">
+    <div class="lp-container">
+        <div class="ld-head">
+            <div class="lp-eyebrow">Funkcje</div>
+            <h2>Całe studio w jednym miejscu.</h2>
+            <p>Wybierz zakładkę i sprawdź, jak wygląda praca w panelu trenera.</p>
+        </div>
+        <div class="ld-tabs" data-ld-tabs>
+            <div class="ld-tablist" role="tablist" aria-label="Funkcje aplikacji">
+                @for (var i = 0; i < _features.Length; i++)
+                {
+                    var f = _features[i];
+                    <button type="button" role="tab" id="@($"ld-tab-{i}")" aria-controls="@($"ld-panel-{i}")" aria-selected="@(i == 0 ? "true" : "false")" tabindex="@(i == 0 ? 0 : -1)" class="ld-tab" data-scene="@f.Scene">
+                        <i class="bi @f.Icon"></i>@f.Name
+                    </button>
+                }
+            </div>
+            @for (var i = 0; i < _features.Length; i++)
+            {
+                var f = _features[i];
+                <div class="ld-panel" role="tabpanel" id="@($"ld-panel-{i}")" aria-labelledby="@($"ld-tab-{i}")" hidden="@(i != 0)">
+                    <div class="ld-panel-copy">
+                        <h3>@f.Title</h3>
+                        <ul>
+                            @foreach (var point in f.Points)
+                            {
+                                <li><i class="bi bi-check2"></i>@point</li>
+                            }
+                        </ul>
+                    </div>
+                    <div class="ld-scene-box">
+                        <HomeScene Name="@f.Scene" Alt="@f.Alt" AssistantName="@_look.Name" Mascot="@Mascot" />
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+</section>
+
+<section class="ld-day" id="dzien" aria-labelledby="ld-day-title">
+    <div class="lp-container ha-day" data-ld-tabs>
+        <div class="ld-head ld-head-dark">
+            <div class="lp-eyebrow">Dzień z Hantly</div>
+            <h2 id="ld-day-title">Co dziś masz w grafiku?</h2>
+        </div>
+        <div role="tablist" aria-label="Wybierz godzinę" class="ha-hours">
+            @for (var i = 0; i < _day.Length; i++)
+            {
+                var step = _day[i];
+                <button type="button" role="tab" id="hour-@i" aria-controls="moment-@i" aria-selected="@(i == 0 ? "true" : "false")" tabindex="@(i == 0 ? 0 : -1)">
+                    <i class="bi @step.Icon"></i>@step.Time
+                </button>
+            }
+        </div>
+        @for (var i = 0; i < _day.Length; i++)
+        {
+            var step = _day[i];
+            <div class="ha-moment" role="tabpanel" id="moment-@i" aria-labelledby="hour-@i" hidden="@(i != 0)">
+                <div>
+                    <h3>@step.Title</h3>
+                    <p>@step.Text</p>
+                    @if (DemoOn) { <a href="/demo" data-enhance-nav="false">Wypróbuj jako trener <i class="bi bi-arrow-up-right"></i></a> }
+                </div>
+                <HomeScene Name="@step.Scene" Alt="@step.Alt" AssistantName="@_look.Name" Mascot="@Mascot" />
+            </div>
+        }
+    </div>
+</section>
+
+<!-- APLIKACJA KLIENTA -->
+<section class="ld-section ld-client" id="klienci">
+    <div class="lp-container ld-client-grid">
+        <figure class="ld-phone ld-client-phone">
+            <video data-ld-video muted loop playsinline preload="none" poster="/img/lp/film-klient-aplikacja.webp" aria-label="Nagranie: aplikacja klienta — start, medale i postępy">
+                <source src="/img/lp/film-klient-aplikacja.mp4" type="video/mp4" />
+                <source src="/img/lp/film-klient-aplikacja.webm" type="video/webm" />
+            </video>
+        </figure>
+        <div class="ld-client-copy">
+            <div class="lp-eyebrow">Aplikacja dla Twoich klientów</div>
+            <h2>Od rezerwacji po ostatnią serię.</h2>
+            <ul class="ld-checks">
+                <li><i class="bi bi-phone"></i><span><b>Bez sklepu z aplikacjami.</b> Link w wiadomości, ikona na ekranie telefonu, powiadomienia — jak zwykła aplikacja.</span></li>
+                <li><i class="bi bi-clipboard2-pulse"></i><span><b>Plan na dziś w kieszeni.</b> Ciężary z poprzedniego razu, filmy ćwiczeń, odhaczanie serii także bez internetu.</span></li>
+                <li><i class="bi bi-trophy"></i><span><b>Motywacja, która przychodzi sama.</b> Rekordy po treningu, medale za regularność i podsumowanie „Twój miesiąc”.</span></li>
+                <li><i class="bi bi-wallet2"></i><span><b>Rezerwacje i płatności w jednym miejscu.</b> Pakiety, karnety, BLIK i karta — klient wie, ile treningów mu zostało.</span></li>
+            </ul>
+            @if (DemoOn) { <a class="ha-go" href="/demo?jako=klient" data-enhance-nav="false">Wypróbuj jako klient <i class="bi bi-arrow-up-right"></i></a> }
+        </div>
+    </div>
+    <div class="ld-screens" aria-label="Ekrany aplikacji klienta">
+        <div class="ld-screens-track">
+            @foreach (var copy in new[] { false, true })
+            {
+                @foreach (var (img, label) in _clientScreens)
+                {
+                    <figure class="ld-screen" aria-hidden="@(copy ? "true" : null)">
+                        <img src="@($"/img/lp/{img}.webp")" srcset="@($"/img/lp/{img}.webp 600w, /img/lp/{img}@3x.webp 1170w")"
+                             sizes="(min-width: 1200px) 240px, (max-width: 640px) 160px, 200px" width="1170" height="2532" alt="@(copy ? "" : label)" loading="lazy" decoding="async" />
+                        <figcaption>@label</figcaption>
+                    </figure>
+                }
+            }
+        </div>
+    </div>
+</section>
+
+@if (_garmin && _plans.Any(p => p.Wearables))
+{
+    <!-- ZEGARKI KLIENTÓW: Garmin -->
+    <section class="ld-section ld-garmin" id="garmin" aria-labelledby="ld-garmin-title">
+        <div class="lp-container ld-garmin-grid">
+            <div class="ld-garmin-copy">
+                <div class="ld-garmin-app-row">
+                    <img src="/brand/garmin-connect-app.png" alt="" width="40" height="40" class="ld-garmin-app" />
+                    <div class="lp-eyebrow">Zegarki klientów · Garmin Connect™</div>
+                </div>
+                <h2 id="ld-garmin-title">Wiesz, w jakiej formie klient przyjdzie, <span class="ld-grad">zanim wejdzie na salę.</span></h2>
+                <p>Klient łączy swoje konto w aplikacji Garmin Connect™ jednym kliknięciem. Sen, tętno spoczynkowe, HRV i Body Battery trafiają do Twojej aplikacji — a ta przed treningiem podpowiada, czy to dzień na rekord, czy na lżejszą jednostkę.</p>
+                <ul class="ld-checks">
+                    <li><i class="bi bi-battery-half"></i><span><b>Gotowość na dziś przy każdej wizycie.</b> Na ekranie Dziś, w karcie przed treningiem i w porannym briefie — z powodami, np. „krótki sen, HRV poniżej normy”.</span></li>
+                    <li><i class="bi bi-heart-pulse"></i><span><b>Tętno z treningu przy wizycie.</b> Aktywność z zegarka sama dopina się do wizyty w aplikacji.</span></li>
+                    <li><i class="bi bi-graph-up-arrow"></i><span><b>Całość, nie tylko godzina w studiu.</b> Biegi, rower i kroki między treningami — w karcie klienta.</span></li>
+                    <li><i class="bi bi-bell"></i><span><b>Klient dostaje podsumowanie po treningu i raport tygodnia.</b> Czas, kalorie i tętno zaraz po wizycie, a w poniedziałek — sen, kroki i aktywność z porównaniem do poprzedniego tygodnia.</span></li>
+                    <li><i class="bi bi-emoji-smile"></i><span><b>Klient czuje, że ktoś o niego dba.</b> Trener pyta o krótką noc, zanim klient sam o niej wspomni — to buduje zaufanie i zostaje na dłużej.</span></li>
+                    <li><i class="bi bi-shield-check"></i><span><b>Za zgodą klienta, bez zgadywania.</b> Klient sam łączy i odłącza zegarek. AI to osobna, dobrowolna zgoda — trafiają do niego tylko liczby, nigdy imię.</span></li>
+                </ul>
+                @if (GarminPlans.Length > 0)
+                {
+                    <p class="ld-garmin-plans"><i class="bi bi-tags"></i>W planach: <b>@GarminPlans</b></p>
+                }
+                <p class="ld-garmin-app-note">Aplikacja Garmin Connect™ to centrum danych o zdrowiu i aktywności z zegarka Garmin — klient łączy ją z Twoją aplikacją w kilka sekund.</p>
+            </div>
+            <div class="ld-garmin-card" aria-hidden="true">
+                <div class="ld-garmin-head"><i class="bi bi-smartwatch"></i><span><small>Gotowość na dziś</small><b>Marta · niska</b></span><em>42/100</em></div>
+                <div class="ld-garmin-attr">Garmin Forerunner 265 · wnioski częściowo z danych z urządzenia Garmin</div>
+                <ul>
+                    <li>krótki sen (5 h 10 min)</li>
+                    <li>tętno spoczynkowe +7 względem normy</li>
+                    <li>HRV poniżej normy (38 ms, zwykle 52)</li>
+                </ul>
+                <p><i class="bi bi-lightbulb"></i>Rozważ lżejszy trening — na początku zapytaj o samopoczucie.</p>
+            </div>
+        </div>
+        <p class="lp-container ld-garmin-tm">Garmin i Garmin Connect są znakami towarowymi Garmin Ltd. lub jej spółek zależnych.</p>
+    </section>
+}
+
+<!-- ASYSTENT AI -->
+<section class="ld-ai" id="ai" aria-labelledby="ld-ai-title">
+    <div class="lp-container ld-ai-grid">
+        <div class="ld-ai-copy">
+            <div class="ld-ai-who">
+                <span class="ld-ai-mascot">@Mascot("think")</span>
+                <div class="lp-eyebrow">Asystent AI w Twojej aplikacji</div>
+            </div>
+            <h2 id="ld-ai-title">@_look.Name porządkuje Twój dzień.</h2>
+            <p>Kto czeka na odpowiedź? Komu kończy się pakiet? Przejdź z podsumowania do sprawy klienta i skorzystaj z gotowej propozycji wiadomości.</p>
+
+            <ul class="ld-ai-trust">
+                <li><i class="bi bi-calculator"></i><span><b>Liczby pochodzą z aplikacji.</b> Liczy je aplikacja, a każda liczba w tekście jest sprawdzana.</span></li>
+                <li><i class="bi bi-incognito"></i><span><b>Imiona klientów zostają u Ciebie.</b> Do AI trafiają same liczby i fakty.</span></li>
+                <li><i class="bi bi-hand-index-thumb"></i><span><b>AI podpowiada, Ty decydujesz.</b> Wszystko działa też bez AI — wyciszysz je jednym kliknięciem.</span></li>
+            </ul>
+        </div>
+        <div class="ld-ai-media">
+            <HomeScene Name="risk" Alt="Asystent pokazuje klientów, którzy mogą odejść, i pisze do nich wiadomość w stylu trenera" AssistantName="@_look.Name" Mascot="@Mascot" />
+            <div class="ld-ai-media-2">
+                <HomeScene Name="stats" Alt="„Co się zmieniło” w biznesie: retencja, przychód i prognoza na 30 dni" AssistantName="@_look.Name" Mascot="@Mascot" />
+            </div>
+        </div>
+    </div>
+</section>
+
+@if (DemoOn)
+{
+    <!-- KONTO TESTOWE: wejście jako trener albo klient, bez rejestracji -->
+    <DemoBand ResetHour="_demoHour" Id="home" />
+}
 
 <section id="marka" class="ha-brand">
     <div class="lp-container ha-brand-grid">
@@ -134,197 +315,15 @@
     </div>
 </section>
 
-<!-- DZIEŃ Z HANTLY: prawdziwe ekrany, przewijana oś dnia -->
-<section class="ld-day" id="dzien" aria-labelledby="ld-day-title">
-    <div class="lp-container">
-        <div class="ld-head ld-head-dark">
-            <div class="lp-eyebrow">Jeden dzień z Hantly</div>
-            <h2 id="ld-day-title">Od pierwszej wizyty do ostatniej wpłaty</h2>
-            <p>Zobacz, jak przygotować się do sesji, rozliczyć trening i wypełnić lukę w grafiku.</p>
-        </div>
-        <div class="ld-day-grid" data-ld-story>
-            <ol class="ld-steps">
-                @for (var i = 0; i < _day.Length; i++)
-                {
-                    var step = _day[i];
-                    <li class="ld-step @(i == 0 ? "is-active" : "")" data-ld-step="@i">
-                        <div class="ld-step-time" aria-hidden="true"><i class="bi @step.Icon"></i></div>
-                        <h3><span class="ld-step-clock">@step.Time</span>@step.Title</h3>
-                        <p>@step.Text</p>
-                        <div class="ld-step-media">@DayMedia(step, false)</div>
-                    </li>
-                }
-            </ol>
-            <div class="ld-stage" aria-hidden="true">
-                <div class="ld-stage-inner">
-                    @for (var i = 0; i < _day.Length; i++)
-                    {
-                        <div class="ld-stage-item @(i == 0 ? "is-active" : "")" data-ld-stage="@i">@DayMedia(_day[i], true)</div>
-                    }
-                </div>
-            </div>
-        </div>
-    </div>
-</section>
-
-@if (DemoOn)
-{
-    <!-- KONTO TESTOWE: wejście jako trener albo klient, bez rejestracji -->
-    <DemoBand ResetHour="_demoHour" Id="home" />
-}
-
-<!-- FUNKCJE: zakładki z prawdziwymi ekranami -->
-<section class="ld-section" id="funkcje">
-    <div class="lp-container">
-        <div class="ld-head">
-            <div class="lp-eyebrow">Funkcje</div>
-            <h2>Co chcesz dziś zrobić?</h2>
-            <p>Wybierz zadanie i zobacz, jak wykonasz je w Hantly.</p>
-        </div>
-        <div class="ld-tabs" data-ld-tabs>
-            <div class="ld-tablist" role="tablist" aria-label="Funkcje aplikacji">
-                @for (var i = 0; i < _features.Length; i++)
-                {
-                    var f = _features[i];
-                    <button type="button" role="tab" id="@($"ld-tab-{i}")" aria-controls="@($"ld-panel-{i}")" aria-selected="@(i == 0 ? "true" : "false")" tabindex="@(i == 0 ? 0 : -1)" class="ld-tab">
-                        <i class="bi @f.Icon"></i>@f.Name
-                    </button>
-                }
-            </div>
-            @for (var i = 0; i < _features.Length; i++)
-            {
-                var f = _features[i];
-                <div class="ld-panel" role="tabpanel" id="@($"ld-panel-{i}")" aria-labelledby="@($"ld-tab-{i}")" hidden="@(i != 0)">
-                    <div class="ld-panel-copy">
-                        <h3>@f.Title</h3>
-                        <ul>
-                            @foreach (var point in f.Points)
-                            {
-                                <li><i class="bi bi-check2"></i>@point</li>
-                            }
-                        </ul>
-                    </div>
-                    <div class="ld-scene-box">
-                        <HomeScene Name="@f.Scene" Alt="@f.Alt" AssistantName="@_look.Name" Mascot="@Mascot" />
-                    </div>
-                </div>
-            }
-        </div>
-    </div>
-</section>
-
-<!-- ASYSTENT AI -->
-<section class="ld-ai" id="ai" aria-labelledby="ld-ai-title">
-    <div class="lp-container ld-ai-grid">
-        <div class="ld-ai-copy">
-            <div class="ld-ai-who">
-                <span class="ld-ai-mascot">@Mascot("think")</span>
-                <div class="lp-eyebrow">Asystent AI w Twojej aplikacji</div>
-            </div>
-            <h2 id="ld-ai-title">@_look.Name mówi Ci, co jest ważne dziś. <span class="ld-grad">Zanim o to zapytasz.</span></h2>
-            <p>Asystent sam przegląda grafik, płatności, ankiety i treningi klientów. Każda podpowiedź ma przycisk, który od razu prowadzi do działania, a wiadomość do klienta asystent napisze w Twoim stylu.</p>
-
-            <ul class="ld-ai-trust">
-                <li><i class="bi bi-calculator"></i><span><b>AI nie zmyśla liczb.</b> Liczy je aplikacja, a każda liczba w tekście jest sprawdzana.</span></li>
-                <li><i class="bi bi-incognito"></i><span><b>Imiona klientów zostają u Ciebie.</b> Do AI trafiają same liczby i fakty.</span></li>
-                <li><i class="bi bi-hand-index-thumb"></i><span><b>AI podpowiada, Ty decydujesz.</b> Wszystko działa też bez AI — wyciszysz je jednym kliknięciem.</span></li>
-            </ul>
-        </div>
-        <div class="ld-ai-media">
-            <HomeScene Name="risk" Alt="Asystent pokazuje klientów, którzy mogą odejść, i pisze do nich wiadomość w stylu trenera" AssistantName="@_look.Name" Mascot="@Mascot" />
-            <div class="ld-ai-media-2">
-                <HomeScene Name="stats" Alt="„Co się zmieniło” w biznesie: retencja, przychód i prognoza na 30 dni" AssistantName="@_look.Name" Mascot="@Mascot" />
-            </div>
-        </div>
-    </div>
-</section>
-
-<!-- APLIKACJA KLIENTA -->
-<section class="ld-section ld-client" id="klienci">
-    <div class="lp-container ld-client-grid">
-        <figure class="ld-phone ld-client-phone">
-            <video data-ld-video muted loop playsinline preload="none" poster="/img/lp/film-klient-aplikacja.webp" aria-label="Nagranie: aplikacja klienta — start, medale i postępy">
-                <source src="/img/lp/film-klient-aplikacja.mp4" type="video/mp4" />
-                <source src="/img/lp/film-klient-aplikacja.webm" type="video/webm" />
-            </video>
-        </figure>
-        <div class="ld-client-copy">
-            <div class="lp-eyebrow">Aplikacja dla Twoich klientów</div>
-            <h2>Trening kończy się na sali. Plan zostaje w telefonie.</h2>
-            <ul class="ld-checks">
-                <li><i class="bi bi-phone"></i><span><b>Bez sklepu z aplikacjami.</b> Link w wiadomości, ikona na ekranie telefonu, powiadomienia — jak zwykła aplikacja.</span></li>
-                <li><i class="bi bi-clipboard2-pulse"></i><span><b>Plan na dziś w kieszeni.</b> Ciężary z poprzedniego razu, filmy ćwiczeń, odhaczanie serii także bez internetu.</span></li>
-                <li><i class="bi bi-trophy"></i><span><b>Motywacja, która przychodzi sama.</b> Rekordy po treningu, medale za regularność i podsumowanie „Twój miesiąc”.</span></li>
-                <li><i class="bi bi-wallet2"></i><span><b>Rezerwacje i płatności w jednym miejscu.</b> Pakiety, karnety, BLIK i karta — klient wie, ile treningów mu zostało.</span></li>
-            </ul>
-        </div>
-    </div>
-    <div class="ld-screens" aria-label="Ekrany aplikacji klienta">
-        <div class="ld-screens-track">
-            @foreach (var copy in new[] { false, true })
-            {
-                @foreach (var (img, label) in _clientScreens)
-                {
-                    <figure class="ld-screen" aria-hidden="@(copy ? "true" : null)">
-                        <img src="@($"/img/lp/{img}.webp")" srcset="@($"/img/lp/{img}.webp 600w, /img/lp/{img}@3x.webp 1170w")"
-                             sizes="(min-width: 1200px) 240px, (max-width: 640px) 160px, 200px" width="1170" height="2532" alt="@(copy ? "" : label)" loading="lazy" decoding="async" />
-                        <figcaption>@label</figcaption>
-                    </figure>
-                }
-            }
-        </div>
-    </div>
-</section>
-
-@if (_garmin && _plans.Any(p => p.Wearables))
-{
-    <!-- ZEGARKI KLIENTÓW: Garmin -->
-    <section class="ld-section ld-garmin" id="garmin" aria-labelledby="ld-garmin-title">
-        <div class="lp-container ld-garmin-grid">
-            <div class="ld-garmin-copy">
-                <div class="ld-garmin-app-row">
-                    <img src="/brand/garmin-connect-app.png" alt="" width="40" height="40" class="ld-garmin-app" />
-                    <div class="lp-eyebrow">Zegarki klientów · Garmin Connect™</div>
-                </div>
-                <h2 id="ld-garmin-title">Wiesz, w jakiej formie klient przyjdzie, <span class="ld-grad">zanim wejdzie na salę.</span></h2>
-                <p>Klient łączy swoje konto w aplikacji Garmin Connect™ jednym kliknięciem. Sen, tętno spoczynkowe, HRV i Body Battery trafiają do Twojej aplikacji — a ta przed treningiem podpowiada, czy to dzień na rekord, czy na lżejszą jednostkę.</p>
-                <ul class="ld-checks">
-                    <li><i class="bi bi-battery-half"></i><span><b>Gotowość na dziś przy każdej wizycie.</b> Na ekranie Dziś, w karcie przed treningiem i w porannym briefie — z powodami, np. „krótki sen, HRV poniżej normy”.</span></li>
-                    <li><i class="bi bi-heart-pulse"></i><span><b>Tętno z treningu przy wizycie.</b> Aktywność z zegarka sama dopina się do wizyty w aplikacji.</span></li>
-                    <li><i class="bi bi-graph-up-arrow"></i><span><b>Całość, nie tylko godzina w studiu.</b> Biegi, rower i kroki między treningami — w karcie klienta.</span></li>
-                    <li><i class="bi bi-bell"></i><span><b>Klient dostaje podsumowanie po treningu i raport tygodnia.</b> Czas, kalorie i tętno zaraz po wizycie, a w poniedziałek — sen, kroki i aktywność z porównaniem do poprzedniego tygodnia.</span></li>
-                    <li><i class="bi bi-emoji-smile"></i><span><b>Klient czuje, że ktoś o niego dba.</b> Trener pyta o krótką noc, zanim klient sam o niej wspomni — to buduje zaufanie i zostaje na dłużej.</span></li>
-                    <li><i class="bi bi-shield-check"></i><span><b>Za zgodą klienta, bez zgadywania.</b> Klient sam łączy i odłącza zegarek. AI to osobna, dobrowolna zgoda — trafiają do niego tylko liczby, nigdy imię.</span></li>
-                </ul>
-                @if (GarminPlans.Length > 0)
-                {
-                    <p class="ld-garmin-plans"><i class="bi bi-tags"></i>W planach: <b>@GarminPlans</b></p>
-                }
-                <p class="ld-garmin-app-note">Aplikacja Garmin Connect™ to centrum danych o zdrowiu i aktywności z zegarka Garmin — klient łączy ją z Twoją aplikacją w kilka sekund.</p>
-            </div>
-            <div class="ld-garmin-card" aria-hidden="true">
-                <div class="ld-garmin-head"><i class="bi bi-smartwatch"></i><span><small>Gotowość na dziś</small><b>Marta · niska</b></span><em>42/100</em></div>
-                <div class="ld-garmin-attr">Garmin Forerunner 265 · wnioski częściowo z danych z urządzenia Garmin</div>
-                <ul>
-                    <li>krótki sen (5 h 10 min)</li>
-                    <li>tętno spoczynkowe +7 względem normy</li>
-                    <li>HRV poniżej normy (38 ms, zwykle 52)</li>
-                </ul>
-                <p><i class="bi bi-lightbulb"></i>Rozważ lżejszy trening — na początku zapytaj o samopoczucie.</p>
-            </div>
-        </div>
-        <p class="lp-container ld-garmin-tm">Garmin i Garmin Connect są znakami towarowymi Garmin Ltd. lub jej spółek zależnych.</p>
-    </section>
-}
-
 <!-- TWOJA MARKA: szablony stron -->
 <section class="lp-section lp-section-alt" id="szablony">
     <div class="lp-container">
         <div class="ld-head">
             <div class="lp-eyebrow">Twoja marka, Twoja strona</div>
-            <h2>Strona, która sprzedaje treningi za Ciebie</h2>
-            <p>Wybierz szablon — oferta, opinie, wolne terminy i przycisk „Umów trening” pokazują się same, prosto z aplikacji.</p>
+            <h2>Wybierz styl swojej strony.</h2>
+            <p>Oferta i wolne terminy trafiają na stronę z Twojego grafiku. Klient może od razu umówić trening.</p>
         </div>
+        <div class="ha-stats"><span><b>18</b> szablonów</span><span><b>16</b> motywów</span><span><b>16</b> widgetów</span></div>
         <div class="lp-tpls">
             @foreach (var t in HomeShared.Templates.Take(6))
             {
@@ -342,7 +341,7 @@
                 </figure>
             }
         </div>
-        <p class="lp-tpls-more"><i class="bi bi-grid-1x2"></i>18 szablonów, 16 motywów kolorów i 16 widgetów, własne logo — a od planu Starter także własna domena z certyfikatem HTTPS.</p>
+        <p class="lp-tpls-more"><i class="bi bi-grid-1x2"></i>Dodaj własne logo. Od planu Starter możesz też podłączyć swoją domenę z certyfikatem HTTPS.</p>
     </div>
 </section>
 
@@ -353,7 +352,7 @@
         <div class="lp-container">
             <div class="ld-head">
                 <div class="lp-eyebrow">Opinie trenerów</div>
-                <h2>Co mówią trenerzy, którzy już pracują z Hantly</h2>
+                <h2>Hantly oczami trenerów</h2>
                 <p><span class="lp-stars">★★★★★</span> średnio @_ratingAvg.ToString("0.0", Pl) z @_ratingCount ocen w aplikacji</p>
             </div>
             <div class="lp-reviews-grid">
@@ -377,12 +376,12 @@
     <div class="lp-container">
         <div class="ld-head">
             <div class="lp-eyebrow">Jak zacząć</div>
-            <h2>Trzy kroki do pierwszej rezerwacji</h2>
+            <h2>Jak przyjąć pierwszy zapis?</h2>
         </div>
         <ol class="ld-howto">
-            <li data-ld-reveal><span class="ld-howto-n">1</span><h3>Zbuduj aplikację</h3><p>Nazwa, specjalizacja, kolory i oferta. Kreator pokazuje podgląd na żywo — publikujesz jednym kliknięciem.</p></li>
-            <li data-ld-reveal><span class="ld-howto-n">2</span><h3>Ustaw swoje zasady</h3><p>Godziny pracy, rodzaje treningów, pakiety i zasady odwołań. Klientów zaimportujesz z pliku.</p></li>
-            <li data-ld-reveal><span class="ld-howto-n">3</span><h3>Wyślij link klientom</h3><p>Rezerwują, płacą i trenują w Twojej aplikacji. Ty widzisz wszystko w jednym grafiku.</p></li>
+            <li data-ld-reveal><span class="ld-howto-n">01</span><h3>Zbuduj aplikację</h3><p>Nazwa, specjalizacja, kolory i oferta. Kreator pokazuje podgląd na żywo — publikujesz jednym kliknięciem.</p></li>
+            <li data-ld-reveal><span class="ld-howto-n">02</span><h3>Ustaw swoje zasady</h3><p>Godziny pracy, rodzaje treningów, pakiety i zasady odwołań. Klientów zaimportujesz z pliku.</p></li>
+            <li data-ld-reveal><span class="ld-howto-n">03</span><h3>Wyślij link klientom</h3><p>Rezerwują, płacą i trenują w Twojej aplikacji. Ty widzisz wszystko w jednym grafiku.</p></li>
         </ol>
         <div class="ld-center"><a href="#marka" class="lp-btn lp-btn-primary">Zobacz swoją aplikację <i class="bi bi-arrow-up"></i></a></div>
     </div>
@@ -393,8 +392,8 @@
     <div class="lp-container">
         <div class="ld-head">
             <div class="lp-eyebrow">Cennik</div>
-            <h2>Wybierz plan dla swojego studia</h2>
-            <p>Porównaj limity klientów i funkcje dostępne w każdym planie.</p>
+            <h2>Wybierz plan dla swojego studia.</h2>
+            <p>Zacznij od limitu klientów. W tabeli pod planami porównasz pozostałe funkcje.</p>
         </div>
         @{ var mainPlans = HomeShared.MainPlans(_plans); }
         <PromoPricing Info="_promo" />
@@ -406,7 +405,7 @@
                 <div class="lp-price @(plan.IsFeatured ? "featured" : "")">
                     @if (plan.IsFeatured)
                     {
-                        <div class="lp-price-badge">Najczęściej wybierany</div>
+                        <div class="lp-price-badge">Polecany</div>
                     }
                     <h3>@plan.Name</h3>
                     <p class="ld-price-for">@HomeShared.ForWhom(plan)</p>
@@ -480,7 +479,8 @@
     <div class="lp-container">
         <div class="ld-head">
             <div class="lp-eyebrow">Pytania</div>
-            <h2>Najczęstsze pytania</h2>
+            <h2>Zanim zaczniesz</h2>
+            <a class="ha-go" href="#cennik">Wróć do planów <i class="bi bi-arrow-up"></i></a>
         </div>
         <div class="lp-faq">
             @for (var i = 0; i < HomeShared.Faqs.Length; i++)
@@ -510,7 +510,7 @@
                 </div>
             }
 
-        <h2>@_s("cta_title", "Jak wyglądałby Twój dzień z Hantly?")</h2>
+        <h2>@_s("cta_title", "Pokaż klientom swoje studio.")</h2>
         <p>@_s("cta_subtitle", "Zacznij od grafiku, dodaj ofertę i udostępnij klientom własny link do zapisów.")</p>
         <div class="ld-ctas ld-cta-btns">
             @if (_lock.Closed)
@@ -574,11 +574,11 @@ else
 
     private static readonly DayStep[] _day =
     [
-        new("07:00", "bi-sunrise", "Poranny brief", "Zanim wypijesz kawę, wiesz wszystko: ile wizyt, kto ma uwagi zdrowotne, co czeka na Twoją decyzję. Plan dnia przychodzi też e-mailem i pushem.",
+        new("07:00", "bi-sunrise", "Przed pierwszym treningiem", "Sprawdź dzisiejsze wizyty, uwagi klientów i sprawy do załatwienia. Poranne podsumowanie możesz dostać też na telefon lub e-mail.",
             "brief", "Poranny brief: powiadomienie i karta „Na dziś” z czterema sprawami, każda z przyciskiem"),
-        new("13:00", "bi-cash-coin", "Pieniądze bez gonienia", "Wszystkie zaległości w jednym miejscu. Gotówka, przelew albo karta — jedno kliknięcie. Przypomnienie asystent napisze za Ciebie: uprzejmie i w Twoim stylu.",
+        new("13:00", "bi-cash-coin", "Kto już zapłacił?", "Oznacz wpłatę gotówką lub przelewem. Jeśli brakuje płatności, asystent przygotuje krótkie przypomnienie do klienta.",
             "debts", "Trener odhacza wpłatę gotówką, a asystent pisze uprzejme przypomnienie o płatności"),
-        new("16:00", "bi-calendar-plus", "Wolne okienko nie przepada", "Ktoś odwołał trening? Hantly podpowiada, kto zwykle trenuje o tej porze, i wysyła zaproszenie z linkiem do rezerwacji tego terminu.",
+        new("16:00", "bi-calendar-plus", "Zwolniła się godzina", "Hantly podpowiada, kto zwykle trenuje o tej porze. Zaproś te osoby do rezerwacji wolnego terminu.",
             "slots", "Odwołany trening zwalnia termin, asystent zaprasza trzy osoby i termin zajmuje nowa rezerwacja"),
     ];
 
@@ -609,10 +609,6 @@ else
         ("klient-statystyki", "Statystyki"), ("klient-pakiety", "Pakiety"), ("klient-pomiary", "Pomiary"),
     ];
 
-    private RenderFragment DayMedia(DayStep step, bool stage) => __builder =>
-    {
-        <HomeScene Name="@step.Scene" Alt="@step.Alt" AssistantName="@_look.Name" Mascot="@Mascot" />
-    };
 
     /// <summary>Na stronie: oczy za kursorem, sztuczki i reakcja na najechanie (o ile włączone w Panelu).</summary>
     private string PageFx => string.Join(",", _look.Effects.Split(',').Where(e => e is "look" or "tricks" or "hover"));
