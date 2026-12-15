@@ -1,3 +1,4 @@
+import { Story, storyBeat } from "./Story";
 import React, { useMemo } from "react";
 import { AbsoluteFill, Audio, Easing, Img, Sequence, interpolate, interpolateColors, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { EMOJI, Music, body, display, sceneLayout, useMouth } from "../common";
@@ -19,7 +20,7 @@ import { Hantelek, HantelekMood, MOODS } from "./Hantelek";
 type P = Record<string, any>;
 type Ctx = {
   p: P; f: number; frames: number; fps: number; accent: string; brand: string;
-  talk: number; shot: (file?: string) => string | undefined; size: (file?: string) => { w: number; h: number };
+  words?: Word[]; talk: number; shot: (file?: string) => string | undefined; size: (file?: string) => { w: number; h: number };
   brandName: string; website: string;
   /** pliki z katalogu odcinka (kroki poradnika tip-N.png) — tylko te z listy timeline.tipShots */
   asset: (file?: string) => string | undefined; assetSize: (file?: string) => { w: number; h: number };
@@ -44,6 +45,7 @@ const shake = (f: number, at: number, power = 14, len = 9) => (f < at || f > at 
 type Look = { bg: [string, string]; glow: [string, string] };
 const LOOKS: Record<string, Look> = {
   "ad-hook": { bg: ["#070A1C", "#1B1446"], glow: ["#3B82F6", "#6D28D9"] },
+  "ad-story": { bg: ["#120936", "#3B2698"], glow: ["#795AFF", "#0BCDA3"] },
   "ad-mascot": { bg: ["#140A33", "#5B21B6"], glow: ["#A78BFA", "#06D6A0"] },
   "ad-screen": { bg: ["#0F0A26", "#43188F"], glow: ["#7C3AED", "#06D6A0"] },
   "ad-assistant": { bg: ["#0B1022", "#3B1A86"], glow: ["#8B5CF6", "#38BDF8"] },
@@ -717,6 +719,8 @@ const TipDone: React.FC<Ctx> = ({ p, f, fps, accent, talk, brandName, website })
 };
 
 export const AD_TEMPLATES: Record<string, React.FC<Ctx>> = {
+  "ad-story": ({p, f, fps, frames, talk, words}) =>
+    <Story mode={p.mode} f={f} fps={fps} talk={talk} beat={storyBeat(words ?? [],p.cue,frames,fps)} />,
   "ad-hook": AdHook, "ad-screen": AdScreen, "ad-assistant": AdAssistant, "ad-compare": AdCompare,
   "ad-benefits": AdBenefits, "ad-mascot": AdMascot, "ad-cta": AdCta,
   "tip-intro": TipIntro, "tip-step": TipStep, "tip-done": TipDone,
@@ -874,7 +878,7 @@ const SceneShot: React.FC<{ tpl: string; p: P; frames: number; index: number; au
   const T = AD_TEMPLATES[tpl] ?? AdMascot;
   return (
     <Camera f={f} frames={frames} index={index}>
-      <T {...base} p={p} f={f} frames={frames} fps={fps} talk={talk} />
+      <T {...base} p={p} f={f} frames={frames} fps={fps} talk={talk} words={words} />
     </Camera>
   );
 };
@@ -912,7 +916,7 @@ export const AdShort: React.FC<{ episodeId: string; timeline?: Timeline; assetBa
         return (
           <Sequence key={i} from={from} durationInFrames={frames} name={`${i} ${p.template}`}>
             <Audio src={file} />
-            {adCues(String(p.template), p, i, frames).map((c) => ({ ...c, file: resolveCue(c, sfx) })).filter((c) => c.file).map((c, k) => (
+            {adCues(String(p.template), p, i, frames).concat(p.template === "ad-story" ? [{key:"ding", at:storyBeat(audio.words,p.cue,frames,FPS), volume:.3}] : []).map((c) => ({ ...c, file: resolveCue(c, sfx) })).filter((c) => c.file).map((c, k) => (
               <Sequence key={k} from={c.at} durationInFrames={Math.max(1, Math.min(90, frames - c.at))} layout="none">
                 <Audio src={`${libraryBase}sfx-${c.file}.mp3`} volume={c.volume} />
               </Sequence>
