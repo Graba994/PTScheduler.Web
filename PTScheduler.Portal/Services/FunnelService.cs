@@ -11,6 +11,22 @@ namespace PTScheduler.Portal.Services;
 /// </summary>
 public class FunnelService(IDbContextFactory<PortalDbContext> dbFactory, ILogger<FunnelService> logger)
 {
+    public static readonly IReadOnlyDictionary<string,string> Landing = new Dictionary<string,string>
+    {
+        ["hero"] = "Demo na początku strony", ["dock"] = "Demo z przycisku mobilnego", ["demo"] = "Pozostałe wejścia do demo",
+        ["tour"] = "Dzień trenera", ["zoom"] = "Powiększenie ekranu", ["brand"] = "Personalizacja", ["exercise"] = "Mapa mięśni",
+        ["assistant"] = "Pytania do AI", ["income"] = "Wartość terminów", ["booking"] = "Symulacja zapisu", ["film"] = "Film z Hantelkiem"
+    };
+
+    public async Task<Dictionary<string,int>> LandingAsync(int days)
+    {
+        var since = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1-days);
+        await using var db = await dbFactory.CreateDbContextAsync();
+        var counts = await db.FunnelCounters.AsNoTracking().Where(c => c.Day >= since && c.Kind.StartsWith("lp_"))
+            .GroupBy(c => c.Kind).Select(g => new { g.Key, N = g.Sum(c => c.Count) }).ToDictionaryAsync(x => x.Key, x => x.N);
+        return Landing.ToDictionary(x => x.Value, x => counts.GetValueOrDefault("lp_" + x.Key));
+    }
+
     public async Task TrackAsync(string kind)
     {
         try

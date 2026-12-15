@@ -220,7 +220,172 @@
         });
     }
 
+    function showcase(root) {
+        var dialog = root.querySelector('.hx-dialog');
+        if (!dialog) return;
+        var seen = new Set();
+        function track(key) {
+            if (seen.has(key)) return;
+            seen.add(key);
+            fetch('/api/landing/' + key, {method:'POST', credentials:'omit', keepalive:true}).catch(function () {});
+        }
+        root.querySelectorAll('a[href^="/demo"]').forEach(function (a) {
+            a.onclick = function () { track(a.classList.contains('hx-dock') ? 'dock' : a.closest('.hs-intro') ? 'hero' : 'demo'); };
+        });
+        root.querySelectorAll('[data-hx-zoom]').forEach(function (link) {
+            link.onclick = function (ev) {
+                if (!dialog.showModal || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+                ev.preventDefault();
+                var img = dialog.querySelector('img');
+                img.src = link.href;
+                img.alt = link.querySelector('img')?.alt || link.textContent;
+                dialog.showModal();
+                track('zoom');
+            };
+        });
+        dialog.onclick = function (e) { if (e.target === dialog) dialog.close(); };
+        var show = root.querySelector('.hx-show a');
+        var steps = root.querySelectorAll('[data-hx-step]');
+        steps.forEach(function (step) {
+            step.onclick = function (ev) {
+                if (ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+                ev.preventDefault();
+                steps.forEach(function (s) { s.setAttribute('aria-current', s === step ? 'step' : 'false'); });
+                show.href = step.href;
+                var img = show.querySelector('img');
+                img.src = step.href;
+                img.alt = step.dataset.alt;
+                show.querySelector('span').textContent = step.dataset.role;
+                if (!reduce && img.animate) img.animate([{opacity:.3,transform:'translateY(12px)'},{opacity:1,transform:'none'}],{duration:280});
+                if (window.innerWidth <= 760) show.scrollIntoView({block:'center',behavior:reduce?'instant':'smooth'});
+                track('tour');
+            };
+        });
+        var flight = root.querySelector('.hx-flight');
+        var logo = root.querySelector('#hx-logo'), name = root.querySelector('#hx-name');
+        var sample = root.querySelector('.hx-sample'), icon = sample.querySelector('img');
+        var note = root.querySelector('.hx-form small[role]');
+        function preview() {
+            var coach = root.querySelector('#hx-coach');
+            sample.querySelector('.hx-coach-name').textContent = coach.value.trim() || coach.placeholder;
+            var title = name.value.trim() || name.placeholder;
+            sample.querySelector('.hx-identity b').textContent = title;
+            sample.querySelector('.hx-identity span').textContent = title.split(/\s+/).slice(0,2).map(function (w) { return Array.from(w)[0]; }).join('').toUpperCase();
+            var tone = root.querySelector('.hx-form input:checked').dataset.color;
+            sample.style.setProperty('--tone',tone);
+            flight.style.backgroundColor = tone;
+        }
+        preview();
+        name.form.oninput = function () { preview(); track('brand'); };
+        if (!name.name) name.form.onsubmit = function (e) { e.preventDefault(); };
+        logo.onchange = function () {
+            var file = logo.files[0];
+            icon.hidden = true;
+            icon.removeAttribute('src');
+            note.textContent = 'Logo służy wyłącznie do podglądu na tym urządzeniu.';
+            if (!file) return;
+            function invalid() { note.textContent = 'Wybierz poprawny plik PNG lub JPG do 3 MB.'; logo.value = ''; }
+            if (!['image/png','image/jpeg'].includes(file.type) || file.size > 3*1024*1024) return invalid();
+            var reader = new FileReader();
+            reader.onload = function () {
+                if (logo.files[0] !== file) return;
+                icon.onload = function () { icon.hidden = false; };
+                icon.onerror = invalid;
+                icon.src = reader.result;
+            };
+            reader.onerror = invalid;
+            reader.readAsDataURL(file);
+        };
+        var questions = root.querySelectorAll('.hx-ask button');
+        questions.forEach(function (q) {
+            q.onclick = function () {
+                questions.forEach(function (b) { b.setAttribute('aria-pressed',String(b === q)); });
+                root.querySelector('.hx-ask p').textContent = q.dataset.answer;
+                track('assistant');
+            };
+        });
+        var income = root.querySelector('.hx-income');
+        var rate = income.querySelector('#hx-rate'), free = income.querySelector('#hx-free');
+        function cash() {
+            rate.previousElementSibling.querySelector('b').textContent = rate.value + ' zł';
+            free.previousElementSibling.querySelector('b').textContent = free.value;
+            income.querySelector('output').textContent = (rate.value * free.value * 4).toLocaleString('pl-PL') + ' zł';
+        }
+        cash();
+        income.oninput = function () { cash(); track('income'); };
+        var flow = root.querySelector('.hx-flow');
+        var target = flow.querySelector('.hx-next');
+        var frame = 0, visible = false;
+        function draw() {
+            frame = 0;
+            if (!visible || !flow.isConnected) return;
+            var slot = flow.querySelector('.hs-active');
+            var start = slot.getBoundingClientRect(), end = target.getBoundingClientRect();
+            if (start.width === 0 || end.width === 0) { flight.hidden = true; return; }
+            var sy = start.top + start.height / 2, ey = end.top + end.height / 2;
+            var progress = Math.min(1,Math.max(0,(innerHeight*.45-sy)/Math.max(1,ey-sy-innerHeight*.09)));
+            var t = progress*progress*(3-2*progress);
+            var arc = Math.sin(t*Math.PI);
+            var x = (start.left+start.width/2)*(1-t)+(end.left+end.width/2)*t;
+            var y = sy*(1-t)+ey*t;
+            flight.hidden = t <= 0 || t >= 1;
+            if (!flight.hidden) {
+                var bounded = Math.max(100, Math.min(innerWidth-100,x+arc*40));
+                flight.style.transform = 'translate3d('+bounded+'px,'+y+'px,0) translate(-50%,-50%) rotate('+(-6*arc)+'deg) scale('+(.56+t*.44+.23*arc)+')';
+                flight.style.opacity = Math.max(0,Math.min(1,t*12,(.91-t)*10));
+            }
+            sample.style.setProperty('--build',t);
+            sample.style.setProperty('--arrive',Math.max(0,(t-.91)/.09));
+            sample.style.setProperty('--plan',Math.min(1,Math.max(0,(innerHeight*.58-ey)/110)));
+        }
+        function schedule() { if (visible && !frame) frame = requestAnimationFrame(draw); }
+        if (!reduce && window.IntersectionObserver) {
+            var inView = new IntersectionObserver(function (entries) {
+                visible = entries[0].isIntersecting;
+                if (visible) schedule(); else flight.hidden = true;
+            });
+            inView.observe(flow);
+            flow.querySelector(".hr-slots").addEventListener("booking",schedule);
+            window.addEventListener('scroll',schedule,{passive:true});
+            window.addEventListener('resize',schedule);
+            observers.push({disconnect:function(){
+                visible = false;
+                inView.disconnect();
+                flow.querySelector(".hr-slots").removeEventListener("booking",schedule);
+                cancelAnimationFrame(frame);
+                window.removeEventListener('scroll',schedule);
+                window.removeEventListener('resize',schedule);
+            }});
+        }
+        var anatomy = root.querySelector('#hx-anatomy');
+        var lifts = root.querySelectorAll('.hx-lifts button');
+        lifts.forEach(function (btn) {
+            btn.onclick = function () {
+                lifts.forEach(function (b) { b.setAttribute('aria-pressed',String(b === btn)); });
+                anatomy.querySelector('img').src = btn.dataset.file;
+                anatomy.querySelector('h3').textContent = btn.firstElementChild.textContent;
+                anatomy.querySelector('b').textContent = btn.dataset.main;
+                anatomy.querySelector('span').textContent = btn.dataset.extra;
+                if (!reduce && anatomy.animate) anatomy.animate([{opacity:.55,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:240});
+                track('exercise');
+            };
+        });
+        root.querySelector('#hr-film').onplaying = function () { track('film'); };
+        flow.onclick = function (ev) { if (ev.target.closest('[data-hr-hour]')) track('booking'); };
+        var dock = root.querySelector('.hx-dock');
+        if (dock && root.querySelector('#cennik') && window.IntersectionObserver) {
+            var observer = new IntersectionObserver(function () {
+                dock.hidden = root.querySelector('.hs-intro').getBoundingClientRect().bottom > 0 ||
+                    root.querySelector('#cennik').getBoundingClientRect().top <= window.innerHeight;
+            });
+            observer.observe(root.querySelector('.hs-intro'));
+            observer.observe(root.querySelector('#cennik'));
+            observers.push(observer);
+        }
+    }
+
     function welcome(root) {
+        showcase(root);
         var slots = root.querySelector('.hr-slots');
         if (!slots) return;
         var card = root.querySelector('.hs-art');
@@ -238,6 +403,8 @@
             var booking = card.querySelector('.hs-active');
             booking.querySelector('small').textContent = hour + ':00';
             cell.appendChild(booking);
+            root.querySelectorAll('.hx-flight span,.hx-next strong span').forEach(function (v) { v.textContent = hour + ':00'; });
+            slots.dispatchEvent(new Event('booking'));
             notice.querySelector('span').textContent = 'Ola · czwartek, ' + hour + ':00';
             if (!reduce && booking.animate) {
                 booking.animate([{ transform:'scale(.7)', opacity:.25 }, { transform:'scale(1)' }], { duration:300 });
