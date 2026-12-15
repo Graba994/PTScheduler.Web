@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -162,6 +163,32 @@ public class PublicBookingServiceTests
         days[0].Slots.Select(s => s.Label).Should().BeEquivalentTo(["09:00", "11:00"]);
     }
 
+    [Theory]
+    [InlineData(-5)]
+    [InlineData(120)]
+    public async Task UnavailableSlot_RequestsNewTimeWithoutCreatingAccount(int minutes)
+    {
+        var (factory, db) = TestDb.CreateFresh();
+        var trainer = new ApplicationUser { Id = Guid.NewGuid().ToString() };
+        db.IntroSessionConfigs.Add(new IntroSessionConfig
+            { TrainerUserId = trainer.Id, DurationMinutes = 60, IsActive = true });
+        await db.SaveChangesAsync();
+        var users = MockUserManagerHelper.Create();
+        users.Setup(x => x.FindByIdAsync(trainer.Id)).ReturnsAsync(trainer);
+        users.Setup(x => x.IsInRoleAsync(trainer, PTScheduler.Domain.Constants.Roles.Trainer)).ReturnsAsync(true);
+        var now = new DateTime(2026, 12, 15, 10, 0, 0);
+        var service = MakeService(factory, users, clock: TestClock.AtWallClock(now));
+        var result = await service.CreateBookingAsync(new CreatePublicBookingDto
+        {
+            TrainerUserId = trainer.Id, FirstName = "Jan", LastName = "Test",
+            Email = "jan@example.org", AcceptedTerms = true, SlotStart = now.AddMinutes(minutes)
+        }, "https://example.org/");
+        result.SlotUnavailable.Should().BeTrue();
+        result.Success.Should().BeFalse();
+        users.Verify(x => x.CreateAsync(It.IsAny<ApplicationUser>(), It.IsAny<string>()), Times.Never);
+        db.Sessions.Should().BeEmpty();
+    }
+
     private static PublicBookingService MakeService(
         Microsoft.EntityFrameworkCore.IDbContextFactory<ApplicationDbContext> factory,
         Mock<Microsoft.AspNetCore.Identity.UserManager<ApplicationUser>>? userManager = null,
@@ -181,6 +208,8 @@ public class PublicBookingServiceTests
             emailService.Object,
             emailTemplateService.Object,
             clock,
-            NullLogger<PublicBookingService>.Instance);
+            NullLogger<PublicBookingService>.Instance,
+            new ServiceCollection().AddScoped(_ => factory.CreateDbContext())
+                .AddSingleton(userManager.Object).BuildServiceProvider().GetRequiredService<IServiceScopeFactory>());
     }
 }
