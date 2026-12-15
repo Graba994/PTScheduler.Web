@@ -103,15 +103,21 @@ public class StudioVideos(
             new JsonObject { ["template"] = "ad-cta", ["headline"] = "Ty trenujesz. *Hantly* prowadzi resztę.", ["price"] = "0 zł", ["button"] = "Zacznij za darmo", ["note"] = "plan startowy · bez karty" }),
     ];
 
-    public sealed record ShortStory(string Mode, string Title, string Question, string Hook, string Reply, string Action, string Cue, string Result);
+    public sealed record ShortStory(string Mode, string Title, string Question, string Hook, string Reply, string Action, string Cue, string Result, string Opening);
     public static readonly ShortStory[] Stories =
     [
+        new("snooze", "Nocna zmiana", "Jest wolny termin na jutro?", "Kto tu pracuje po dwudziestej trzeciej?",
+            "Ja? Mam już piżamę. A grafik wciąż przyjmuje zapisy.", "Hantly przyjmuje zapisy. Budzik? Ma dziś wolne!", "Ma", "Dobranoc, trenerze. Do rana!", "23:07"),
+        new("lift", "Dzień ciężarów", "Pamiętasz mój rekord?", "Najcięższy sprzęt na siłowni? Notes z wynikami.",
+            "Dlatego historię treningów trzymam w Hantly.", "Jeszcze pięć kilo i… rekord! Zapisuję wynik.", "rekord", "Pięćdziesiąt pięć kilo. Notes też może odpocząć.", "50 kg"),
+        new("send", "Wolny termin", "Dziś jednak nie dam rady.", "Odwołany trening? Niech ten termin nie leży odłogiem.",
+            "Hantly podpowiada, kto zwykle trenuje o tej porze.", "Zwolniła się godzina? Zaproszenie leci do klienta!", "leci", "Samolot papierowy. Rezerwacja online.", "16:00"),
         new("calendar", "Zapisy po godzinach", "Masz jutro coś wolnego?", "Jeszcze przed snem ustalasz z klientami godziny treningów?",
-            "Tu Hantelek! Pokażę ci, jak zostawić zapisy klientom.", "Ola otwiera twój grafik i rezerwuje czwartek na osiemnastą.", "rezerwuje", "Ty już odpoczywasz. Ola ma termin."),
+            "Tu Hantelek! Pokażę ci, jak zostawić zapisy klientom.", "Ola otwiera twój grafik i rezerwuje czwartek na osiemnastą.", "rezerwuje", "Ty już odpoczywasz. Ola ma termin.", "23:07"),
         new("pass", "Ile wejść zostało?", "To już ostatni trening?", "Ile treningów zostało Marcie? Też szukasz tego w wiadomościach?",
-            "Tu Hantelek! Zerknijmy razem do jej pakietu.", "Za nami szóste spotkanie z ośmiu. Zostają jeszcze dwa wejścia.", "Zostają", "Oboje wiecie, kiedy odnowić pakiet."),
+            "Tu Hantelek! Zerknijmy razem do jej pakietu.", "Za nami szóste spotkanie z ośmiu. Zostają jeszcze dwa wejścia.", "Zostają", "Oboje wiecie, kiedy odnowić pakiet.", "6 / 8"),
         new("strength", "Rekord w przysiadzie", "Ile było ostatnio?", "Pamiętasz, z jakim ciężarem twój klient robił ostatnio przysiady?",
-            "Tu Hantelek! Zobacz, co mówi historia treningów.", "Było pięćdziesiąt kilo. Dziś nowy rekord! Pięćdziesiąt pięć.", "nowy", "Pokaż klientowi jego postęp.")
+            "Tu Hantelek! Zobacz, co mówi historia treningów.", "Było pięćdziesiąt kilo. Dziś nowy rekord! Pięćdziesiąt pięć.", "nowy", "Pokaż klientowi jego postęp.", "50 kg")
     ];
 
     public static List<StudioScene> StoryScenes(ShortStory story, bool shortCut)
@@ -120,7 +126,7 @@ public class StudioVideos(
         scenes.Add(Scene(0, "hook", "Pytanie", "💬", story.Hook, new JsonObject
         {
             ["template"] = "ad-hook", ["messages"] = new JsonArray(story.Question),
-            ["big"] = story.Mode == "calendar" ? "23:07" : story.Mode == "pass" ? "6 / 8" : "50 kg",
+            ["big"] = story.Opening,
             ["line"] = story.Title, ["mood"] = "think"
         }));
         if (!shortCut) scenes.Add(Scene(scenes.Count, "fact", "Hantelek", "👋", story.Reply,
