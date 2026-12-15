@@ -6,7 +6,7 @@
 
 <PageTitle>Hantly — zapisy online i aplikacja dla trenerów personalnych</PageTitle>
 <SeoMeta Title="Hantly — zapisy online i aplikacja dla trenerów personalnych" Path="/" Organization="true"
-         Description="Udostępnij klientom wolne terminy. W Hantly poprowadzisz grafik, rozliczysz pakiety i ułożysz plany treningowe. Zobacz demo i porównaj ceny." />
+         Description="Zapisy online, pakiety i plany treningowe pod Twoją marką. Zobacz aplikację trenera i klienta, policz czas poświęcany na zapisy i porównaj ceny Hantly." />
 
 <div class="ld sales">
     <section class="hs-intro" id="rezerwacja" aria-labelledby="hs-title">
@@ -31,6 +31,7 @@
                     {
                         <a class="hs-primary" href="@_s("hero_cta_url", "/register")">@_s("hero_cta", "Zacznij za darmo") <i class="bi bi-arrow-right"></i></a>
                     }
+                    <a class="hs-link" href="#film"><i class="bi bi-play-circle"></i> Film · 28 s</a>
                     <a class="hs-link" href="#cennik">Zobacz ceny <i class="bi bi-arrow-down"></i></a>
                 </div>
                 @if (DemoOn)
@@ -38,7 +39,14 @@
                     <small>Demo bez rejestracji i karty. Pracujesz na przykładowych danych.</small>
                 }
             </div>
-            <div class="hs-art" role="img" aria-label="Przykład grafiku trenera. Ola zarezerwowała trening na czwartek o 18.00.">
+            <div class="hs-art" role="group" aria-label="Symulacja zapisu na trening">
+                <fieldset class="hr-slots" hidden>
+                    <legend>Wybierz termin dla Oli · czwartek</legend>
+                    @foreach (var hour in new[] { 15, 17, 18 })
+                    {
+                        <button type="button" data-hr-hour="@hour" aria-pressed="@(hour == 18 ? "true" : "false")">@(hour):00</button>
+                    }
+                </fieldset>
                 <div class="hs-window">
                     <div class="hs-top"><img src="/brand/hantly-logo.svg" width="82" height="27" alt="" /><span><i class="bi bi-bell"></i><b>AK</b></span></div>
                     <div class="hs-view">
@@ -55,14 +63,14 @@
                                 @for (int col = 0; col < 5; col++)
                                 {
                                     var name = Schedule[hour - 15, col];
-                                    <div>@if (name.Length > 0) { <b class="@(name == "Ola" ? "hs-active" : "")">@name<small>@(hour):00</small></b> }</div>
+                                    <div data-hr-cell="@(col == 3 && (name == "Ola" || name.Length == 0) ? hour.ToString() : null)">@if (name.Length > 0) { <b class="@(name == "Ola" ? "hs-active" : "")">@name<small>@(hour):00</small></b> }</div>
                                 }
                             }
                         </div>
                     </div>
                 </div>
-                <div class="hs-notice">
-                    <i class="bi bi-calendar-check"></i><div><b>Nowa rezerwacja</b><span>Ola · czwartek, 18:00</span></div><i class="bi bi-check-circle-fill"></i>
+                <div class="hs-notice" role="status">
+                    <i class="bi bi-calendar-check"></i><div><b>Przykładowa rezerwacja</b><span>Ola · czwartek, 18:00</span></div><i class="bi bi-check-circle-fill"></i>
                 </div>
             </div>
         </div>
@@ -72,6 +80,29 @@
         <div><i class="bi bi-calendar3"></i><h2>Jeden link do zapisów</h2><p>Ustalasz godziny pracy. Klient widzi wolne miejsca, wybiera termin i dostaje przypomnienie.</p></div>
         <div><i class="bi bi-wallet2"></i><h2>Pakiety pod kontrolą</h2><p>Przed sesją sprawdzasz, ile wejść zostało klientowi i czy opłacił trening.</p></div>
         <div><i class="bi bi-graph-up-arrow"></i><h2>Postępy po każdej sesji</h2><p>Masz pod ręką poprzednie ciężary, pomiary i notatki. Wiesz, od czego zacząć kolejny trening.</p></div>
+    </section>
+
+    <section class="hr-cinema" id="film" aria-labelledby="hr-title">
+        <div class="hs-wrap hr-stage">
+            <div class="hr-copy">
+                <div class="hs-kicker">Hantly w 28 sekund</div>
+                <h2 id="hr-title">Trening się kończy.<br /><em>Opieka trwa dalej.</em></h2>
+                <p>Od pierwszego zapisu po kolejny rekord. Zobacz, jak Hantly pomaga Ci prowadzić klientów między spotkaniami.</p>
+                <div class="hr-list" aria-label="Sceny filmu">
+                    @foreach (var scene in Chapters)
+                    {
+                        <button type="button" data-hr-start="@scene.Start" aria-controls="hr-film" disabled>
+                            <i class="bi bi-play-fill" aria-hidden="true"></i>
+                            <span><b>@scene.Title</b><small>@scene.Detail</small></span>
+                        </button>
+                    }
+                </div>
+            </div>
+            <div class="hr-screen">
+                <video id="hr-film" controls playsinline preload="none" poster="/img/shorts/snooze.jpeg" width="720" height="1280"
+                       aria-label="Sześć scen z Hantelkiem. Film z napisami i efektami dźwiękowymi." src="/img/lp/hantelek-pion.mp4"></video>
+            </div>
+        </div>
     </section>
 
     <section class="hs-wrap hs-proof" id="szablony">
@@ -120,6 +151,34 @@
             <HomeScene Name="brief" Alt="Przykładowe podsumowanie dnia trenera z zadaniami" AssistantName="@_look.Name" Mascot="@Mascot" />
         </div>
     </section>
+    <section class="hr-time" id="czas" aria-labelledby="hr-budget">
+        <div class="hs-wrap hr-stage">
+            <div>
+                <div class="hs-kicker">Policz swój czas</div>
+                <h2 id="hr-budget">Ile czasu poświęcasz na samo „pasuje Ci czwartek”?</h2>
+                <p>Jedna rozmowa o terminie trwa chwilę. Sprawdź, ile takich chwil zbiera się przez cztery tygodnie.</p>
+                <p>W Hantly ustawiasz dostępność i wysyłasz link. Klient sam wybiera wolną godzinę, a Ty widzisz rezerwację w grafiku.</p>
+                @if (DemoOn)
+                {
+                    <a class="hs-primary" href="/demo" data-enhance-nav="false">Przetestuj grafik trenera <i class="bi bi-arrow-up-right"></i></a>
+                }
+                else
+                {
+                    <a class="hs-primary" href="#cennik">Porównaj plany <i class="bi bi-arrow-down"></i></a>
+                }
+            </div>
+            <div class="hr-estimate">
+                <label for="hr-count">Ustalane terminy w tygodniu <b>20</b></label>
+                <input id="hr-count" type="range" min="1" max="100" value="20" disabled />
+                <label for="hr-min">Minuty na ustalenie terminu <b>3</b></label>
+                <input id="hr-min" type="range" min="1" max="15" value="3" disabled />
+                <div>Na rozmowy o terminach w 4 tygodnie</div>
+                <output for="hr-count hr-min">4 godz.</output>
+                <small>Szacunek na podstawie podanych wartości. Faktyczna oszczędność zależy od tego, ilu klientów skorzysta z zapisów online.</small>
+            </div>
+        </div>
+    </section>
+
 @if (_reviews.Count >= HomeShared.MinReviews)
 {
     <!-- OPINIE (tylko prawdziwe, z Panelu; sekcja włącza się sama od 3 opinii) -->
@@ -277,6 +336,17 @@
 </div>
 
 @code {
+    // Początki scen w milisekundach, 134 klatki na scenę przy 30 kl./s.
+    private static readonly (int Start, string Title, string Detail)[] Chapters =
+    [
+        (0, "Zapisy po godzinach", "Klient wybiera termin, kiedy Ty już śpisz."),
+        (4467, "Wyniki pod ręką", "Przed serią sprawdzasz ostatni ciężar."),
+        (8934, "Kto zajmie wolny termin?", "Gdy ktoś odwoła trening, możesz zaprosić inną osobę."),
+        (13400, "Jeden grafik", "Rezerwacja klienta trafia prosto do Twojego kalendarza."),
+        (17867, "Kiedy odnowić pakiet?", "Oboje widzicie, ile treningów zostało."),
+        (22334, "Postęp, który widać", "Pokazujesz klientowi, jak zmieniają się jego wyniki.")
+    ];
+
     private Dictionary<string, string> _settings = new();
     private RegistrationLockService.LockState _lock = RegistrationLockService.Evaluate(new Dictionary<string, string>(), DateTime.UtcNow);
     /// <summary>Garmin włączony globalnie w Portalu — wtedy sekcja o zegarkach i pozycja w cenniku.</summary>
@@ -344,7 +414,7 @@
             var custom = _s(SiteSettingsService.Keys.HeroSubtitle, "");
             const string oldDefault = "Grafik i rezerwacje online, karnety, płatności, czat z klientem i plany treningowe — w jednej aplikacji pod Twoją marką. Klienci instalują ją na telefonie jak zwykłą apkę.";
             return string.IsNullOrWhiteSpace(custom) || custom == oldDefault
-                ? "Zamiast ustalać godziny w wiadomościach, wyślij jeden link do grafiku. W Hantly rozliczysz też pakiety i ułożysz plany treningowe."
+                ? "Klient rezerwuje trening z Twojego linku, nawet kiedy prowadzisz zajęcia. Ty masz grafik, pakiety i wyniki klientów w jednej aplikacji pod własną marką."
                 : custom;
         }
     }
