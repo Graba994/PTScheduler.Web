@@ -29,7 +29,7 @@ public class HealthWatcher : BackgroundService
         {
             try
             {
-                var resp = await _http.GetAsync($"{_portalUrl}/health", ct);
+                using var resp = await _http.GetAsync($"{_portalUrl}/health", ct);
                 LastCheckedAt = DateTime.UtcNow;
 
                 if (resp.IsSuccessStatusCode)
@@ -48,9 +48,10 @@ public class HealthWatcher : BackgroundService
                     MarkUnhealthy($"HTTP {(int)resp.StatusCode}");
                 }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
+            catch (Exception ex)
             {
-                MarkUnhealthy(ex is HttpRequestException ? ex.Message : ex.GetType().Name);
+                MarkUnhealthy(ex is OperationCanceledException ? "Timeout /health (10 s)" : ex is HttpRequestException ? ex.Message : ex.GetType().Name);
             }
 
             await Task.Delay(30_000, ct);
@@ -59,6 +60,7 @@ public class HealthWatcher : BackgroundService
 
     private void MarkUnhealthy(string error)
     {
+        LastCheckedAt = DateTime.UtcNow;
         ConsecutiveFailures++;
         LastError = error;
         if (PortalHealthy)

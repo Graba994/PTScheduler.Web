@@ -139,7 +139,7 @@ public sealed partial class UpgradeOrchestrator
         // ── VERIFY ──────────────────────────────────────────────
         SetStage(job, UpgradeStage.Verifying);
         Log(job, "info", "Verifying", "Sprawdzam nowy renderer (max 120 s)...");
-        var (ok, how) = await WaitForReadyAsync(newId, RendererHealthUrl, TimeSpan.FromSeconds(120), started, allowLogFallback: false);
+        var (ok, how) = await WaitForReadyAsync(newId, RendererHealthUrl, TimeSpan.FromSeconds(120), started, includeStartupLogs: false);
         if (!ok)
         {
             var logs = await GetContainerLogs(newId, 50);
@@ -279,7 +279,7 @@ public sealed partial class UpgradeOrchestrator
             await SafeTagImage(RendererRepo + ":previous", RendererRepo, "latest");
             var restartedAt = DateTime.UtcNow;
             await _docker.Containers.StartContainerAsync(originalId, new ContainerStartParameters());
-            var (ok, how) = await WaitForReadyAsync(originalId, RendererHealthUrl, TimeSpan.FromSeconds(90), restartedAt, allowLogFallback: false);
+            var (ok, how) = await WaitForReadyAsync(originalId, RendererHealthUrl, TimeSpan.FromSeconds(90), restartedAt, includeStartupLogs: false);
             job.Status = ok ? UpgradeStatus.RolledBack : UpgradeStatus.Failed;
             job.Error = ok ? "Nowa wersja renderera nie wstała — przywrócono poprzednią." : $"Przywrócono poprzedni renderer, ale on też nie odpowiada ({how}).";
             Log(job, ok ? "warn" : "error", "Verifying", ok ? $"Poprzedni renderer działa ({how})." : job.Error);
