@@ -12,7 +12,7 @@ namespace PTScheduler.Portal.Services.Studio;
 /// </summary>
 public static class AdRules
 {
-    public static readonly string[] Templates = ["ad-hook", "ad-mascot", "ad-screen", "ad-assistant", "ad-compare", "ad-benefits", "ad-cta"];
+    public static readonly string[] Templates = ["ad-hook", "ad-story", "ad-mascot", "ad-screen", "ad-assistant", "ad-compare", "ad-benefits", "ad-cta"];
 
     /// <summary>Ujęcia poradników (Tips.json) — tylko z katalogu, nie dla scenarzysty AI.</summary>
     public static readonly string[] TipTemplates = ["tip-intro", "tip-step", "tip-done"];
@@ -27,6 +27,8 @@ public static class AdRules
     public const string Catalog = """
         - "ad-hook" – otwarcie jak ekran blokady: „big” widać od pierwszej klatki (miniatura filmu!), wiadomości od klientów wpadają z wibracją, potem puenta.
           {"template":"ad-hook","messages":["0–4 wiadomości od klientów, każda ≤ 38 znaków"],"big":"≤ 8 znaków, np. 23:07 albo 3 h","line":"≤ 48 znaków, z *wyróżnieniem*","mood":"think|remind|sleep"}
+        - "ad-story" – animowana historia z Hantelkiem, jedna z trzech dokładnych sytuacji. calendar: Ola rezerwuje czwartek 18:00. pass: Marcie po szóstym treningu z ośmiu zostają dwa wejścia. strength: rekord w przysiadzie z 50 na 55 kg. Dopasuj słowa lektora do obrazu. cue to jedno słowo z tekstu lektora, przy którym animacja pokaże efekt.
+          {"template":"ad-story","mode":"calendar|pass|strength","cue":"rezerwuje"}
         - "ad-mascot" – Hantelek duży na środku, mówi do widza dymkiem.
           {"template":"ad-mascot","bubble":"≤ 70 znaków","mood":"hello|happy","name":"podpis ≤ 30 znaków, np. Twój asystent AI w Hantly"}
         - "ad-screen" – PRAWDZIWY ekran aplikacji w telefonie (wjazd 3D, powolne przewijanie); kamera po kolei przybliża punkty (callouts) i pokazuje opis przy każdym.
@@ -226,6 +228,9 @@ public static class AdRules
     private static readonly HashSet<string> StopWords = ["hantl", "hantly", "hantel", "trener", "trenera", "klient", "klienc", "aplika", "który", "która", "które", "twoje", "twoja", "twoich", "jeszcz", "teraz", "tylko", "wszyst"];
 
     private static JsonNode? TryParse(string json) { try { return JsonNode.Parse(json); } catch (JsonException) { return null; } }
+
+    public static string Pace(JsonObject? story) =>
+        Str(story?["pace"]) is "calm" or "normal" or "brisk" ? Str(story?["pace"]) : "";
 
     public static string Template(JsonObject story) => Str(story["template"]);
 

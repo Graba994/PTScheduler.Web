@@ -14,6 +14,48 @@ namespace PTScheduler.Tests;
 /// <summary>Studio reklam — film 9:16: poprawianie szkicu od AI, wklejanie redakcji, pliki dla renderera, akceptacje.</summary>
 public class StudioAdTests
 {
+    [Theory]
+    [InlineData(true, 3)]
+    [InlineData(false, 5)]
+    public void HantelekStories_CueBelongsToNarration(bool shortCut, int count)
+    {
+        foreach (var story in StudioVideos.Stories)
+        {
+            var scenes = StudioVideos.StoryScenes(story, shortCut);
+            scenes.Select(s => s.Order).Should().Equal(Enumerable.Range(0, count));
+            scenes.Should().OnlyContain(s => s.NeedsVoice);
+            var shot = scenes.Single(s => s.StoryJson.Contains("ad-story"));
+            var data = JsonNode.Parse(shot.StoryJson)!;
+            data["mode"]!.ToString().Should().Be(story.Mode);
+            shot.Text.Should().Contain(data["cue"]!.ToString());
+            scenes.Last().StoryJson.Should().Contain("ad-cta");
+        }
+    }
+
+    [Fact]
+    public async Task HantelekStory_PaceRegeneratesOnlyOneSceneAndPreservesPronunciation()
+    {
+        var (sp, db) = Build();
+        var videos = sp.GetRequiredService<StudioVideos>();
+        var (id, _) = await videos.CreateAsync(1, "test", false, true, StudioVideos.Stories[0], true);
+        await using var ctx = await db.CreateDbContextAsync();
+        foreach (var scene in ctx.StudioScenes) { scene.NeedsVoice = false; scene.SpeechText = "wymowa"; }
+        await ctx.SaveChangesAsync();
+        var video = (await videos.GetAsync(id))!;
+        video.Status.Should().Be(StudioVideoStatus.ScriptReview);
+        var edits = video.Scenes.Select(s =>
+        {
+            var data = JsonNode.Parse(s.StoryJson)!.AsObject();
+            if (s.Order == 1) data["pace"] = "brisk";
+            else data["cue"] = "test";
+            return new StudioVideos.SceneEdit(s.Id, s.Headline, s.Icon, s.Text, data.ToJsonString());
+        }).ToList();
+        (await videos.SaveScenesAsync(id, "test", "", "", edits)).Should().BeNull();
+        var saved = (await videos.GetAsync(id))!;
+        saved.Scenes.Where(s => s.NeedsVoice).Select(s => s.Order).Should().Equal(1);
+        saved.Scenes.Should().OnlyContain(s => s.SpeechText == "wymowa");
+    }
+
     private static AdRules.Draft Draft(params string[] stories) => new()
     {
         Title = "Reklama", Scenes = stories.Select(s => new AdRules.DraftScene { Headline = "Scena", Text = "Tekst.", Story = (JsonObject)JsonNode.Parse(s)! }).ToList(),
