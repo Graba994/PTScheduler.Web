@@ -175,14 +175,14 @@
     <section class="hs-wrap hx-tour hx-ex" id="cwiczenia" aria-labelledby="hx-plans">
         <div>
             <div class="hs-kicker">Plany treningowe</div>
-            <h2 id="hx-plans">Od planu do konkretnego ćwiczenia.</h2>
+            <h2 id="hx-plans">Zobacz ćwiczenie w ruchu.</h2>
             <p>Wybierasz ćwiczenia z biblioteki lub dodajesz własne. Określasz serie i powtórzenia. Możesz też zapisać plan jako szablon i dopasować go do kolejnych klientów.</p>
-            <p><b>Przykładowy plan Oli · trening A</b><br />Przy każdym ćwiczeniu sprawdzisz na mapie, które mięśnie pracują. Wybierz jedno z poniższych.</p>
+            <p><b>Przykładowy plan Oli · trening A</b><br />Wybierz ćwiczenie i obróć sylwetkę. Możesz spowolnić ruch albo przełączyć się na mapę mięśni.</p>
             <div class="hx-lifts">
                 @foreach (var lift in Lifts)
                 {
                     <button type="button" aria-pressed="@(lift == Lifts[0] ? "true" : "false")" aria-controls="hx-anatomy"
-                            data-file="@lift.File" data-main="@lift.Main" data-extra="@lift.Extra">
+                            data-exercise="@System.IO.Path.GetFileNameWithoutExtension(lift.File)" data-file="@lift.File" data-main="@lift.Main" data-extra="@lift.Extra">
                         <span>@lift.Name</span><small>@lift.Sets</small><i class="bi bi-chevron-right"></i>
                     </button>
                 }
@@ -192,11 +192,26 @@
                 <a class="hs-link" href="/demo" data-enhance-nav="false">Otwórz demo trenera <i class="bi bi-arrow-up-right"></i></a>
             }
         </div>
-        <div id="hx-anatomy" aria-live="polite">
-            <h3>@Lifts[0].Name</h3>
-            <img src="@Lifts[0].File" width="424" height="420" loading="lazy" alt="Mapa mięśni · przód i tył" />
-            <div><small>Główne</small><b>@Lifts[0].Main</b></div>
-            <div><small>Pomocnicze</small><span>@Lifts[0].Extra</span></div>
+        <div id="hx-anatomy">
+            <h3 aria-live="polite">@Lifts[0].Name</h3>
+            <div class="mp-view">
+                <img class="mp-map" src="@Lifts[0].File" width="424" height="420" loading="lazy" alt="Mapa mięśni · przód i tył" />
+                <div class="mp-motion" hidden>
+                    <div class="mp-stage">
+                        <canvas tabindex="0" aria-label="Model 3D. Przeciągnij w bok lub użyj strzałek w lewo i w prawo, żeby obrócić sylwetkę."></canvas>
+                        <small class="mp-phase"></small>
+                        <button type="button" data-reset title="Przywróć kąt widzenia" aria-label="Przywróć kąt widzenia"><i class="bi bi-arrow-counterclockwise"></i></button>
+                    </div>
+                    <div class="mp-controls">
+                        <button type="button" data-play>Odtwórz</button>
+                        <input type="range" min="0" max="1000" value="0" aria-label="Pozycja w powtórzeniu" />
+                        <button type="button" data-speed aria-label="Połowa tempa" aria-pressed="false">1×</button>
+                    </div>
+                </div>
+                <button type="button" data-mode hidden>Pokaż mapę mięśni</button>
+            </div>
+            <div class="mp-info"><small>Główne</small><b>@Lifts[0].Main</b></div>
+            <div class="mp-info"><small>Pomocnicze</small><span>@Lifts[0].Extra</span></div>
         </div>
     </section>
     <section class="hs-wrap hs-proof" id="szablony">

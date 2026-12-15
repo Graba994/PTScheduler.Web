@@ -359,13 +359,32 @@
         }
         var anatomy = root.querySelector('#hx-anatomy');
         var lifts = root.querySelectorAll('.hx-lifts button');
+        let player, disposed = false;
+        let exercise = lifts[0].dataset.exercise;
+        if (window.IntersectionObserver && window.ResizeObserver) {
+            const lazy = new IntersectionObserver(entries => {
+                if (!entries[0].isIntersecting) return;
+                lazy.disconnect();
+                import('/motion/player.js').then(({ mountPlayer }) => {
+                    if (!disposed) player = mountPlayer(anatomy.querySelector('.mp-view'), exercise);
+                }).catch(() => { /* The muscle map remains available without the 3D module. */ });
+            }, { rootMargin: '350px' });
+            lazy.observe(anatomy);
+            observers.push({disconnect() {
+                disposed = true;
+                lazy.disconnect();
+                player?.dispose();
+            }});
+        }
         lifts.forEach(function (btn) {
             btn.onclick = function () {
                 lifts.forEach(function (b) { b.setAttribute('aria-pressed',String(b === btn)); });
+                exercise = btn.dataset.exercise;
+                player?.select(exercise);
                 anatomy.querySelector('img').src = btn.dataset.file;
                 anatomy.querySelector('h3').textContent = btn.firstElementChild.textContent;
                 anatomy.querySelector('b').textContent = btn.dataset.main;
-                anatomy.querySelector('span').textContent = btn.dataset.extra;
+                anatomy.querySelector('.mp-info span').textContent = btn.dataset.extra;
                 if (!reduce && anatomy.animate) anatomy.animate([{opacity:.55,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:240});
                 track('exercise');
             };

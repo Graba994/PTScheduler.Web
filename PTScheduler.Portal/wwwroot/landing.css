@@ -1104,7 +1104,7 @@ html:not(.ld-js) .sc :is(.sc-push, .sc-card, .sc-tips li, .sc-chips, .sc-note, .
 .hx-lifts i { color:var(--purple) }
 #hx-anatomy { padding:clamp(20px,3vw,40px); border-radius:30px; background:#f6f7fb; text-align:center }
 #hx-anatomy img { display:block; width:min(100%,360px); height:auto; margin:12px auto }
-#hx-anatomy div { display:grid; grid-template-columns:110px 1fr; text-align:left; align-items:baseline; gap:6px; padding-top:10px; border-top:1px solid #dfdee9; margin-top:9px }
+#hx-anatomy .mp-info { display:grid; grid-template-columns:110px 1fr; text-align:left; align-items:baseline; gap:6px; padding-top:10px; border-top:1px solid #dfdee9; margin-top:9px }
 #hx-anatomy small { color:#655f78 }
 .hx-ask { margin:20px 0 }
 .hx-ask b { display:block; margin-bottom:10px; font-size:.92rem }
@@ -1157,7 +1157,7 @@ html:not(.ld-js) .sc :is(.sc-push, .sc-card, .sc-tips li, .sc-chips, .sc-note, .
     .hx-form fieldset span { width:32px; height:32px }
     .hx-lifts button { padding:12px; font-size:.92rem }
     .hx-steps,.hx-lifts { margin-bottom:0 }
-    #hx-anatomy div { grid-template-columns:93px 1fr; font-size:.87rem }
+    #hx-anatomy .mp-info { grid-template-columns:93px 1fr; font-size:.87rem }
     .hx-ex .hs-link { margin-top:16px }
     .sales .hx-dock:not([hidden]) { display:flex; position:fixed; z-index:12; left:50%; transform:translateX(-50%); bottom:calc(10px + env(safe-area-inset-bottom)); width:max-content; max-width:95vw; font-size:.86rem }
     .sales:has(.hx-flow:focus-within,.hx-flow .hx-flight:not([hidden]),.hx-form:focus-within) .hx-dock { display:none }
@@ -1181,4 +1181,28 @@ html:not(.ld-js) .sc :is(.sc-push, .sc-card, .sc-tips li, .sc-chips, .sc-note, .
     .sales:has(.hx-flow:focus-within) .hx-dock { display:none }
     .hx-steps a { scroll-margin-block:85px }
     .hx-mobile { background:#f7f9fc }
+}
+#hx-anatomy { padding:clamp(14px,2.1vw,28px) }
+#hx-anatomy h3 { font-size:clamp(1.15rem,2vw,1.45rem); margin:4px 0 16px }
+.mp-view { text-align:center }
+.mp-motion { overflow:hidden; background:#15132c; border-radius:20px; color:white }
+.mp-stage { position:relative; isolation:isolate; height:clamp(345px,34vw,440px); background:radial-gradient(ellipse at 50% 40%,#393463,#1d1b3c 62%,#15132c) }
+.mp-stage::before { content:""; position:absolute; inset:0; z-index:-1; background:radial-gradient(#c4bbff32 1px,transparent 1px) 50% 50% / 22px 22px; mask-image:linear-gradient(to bottom,#000,transparent 95%) }
+.mp-stage canvas { display:block; width:100%; height:100%; cursor:grab; touch-action:pan-y pinch-zoom }
+.mp-stage canvas:active { cursor:grabbing }
+.mp-stage canvas:focus-visible { outline:3px solid #99f5dc; outline-offset:-4px }
+#hx-anatomy .mp-phase { position:absolute; bottom:10px; left:12px; color:#9cf3dd; font-size:.78rem; font-weight:700; pointer-events:none }
+.mp-view button { border:0; border-radius:10px; background:#ffffff16; color:white; padding:8px 11px; min-height:40px; font-size:.87rem; font-weight:700 }
+.mp-view button:hover,.mp-view button[aria-pressed=true] { background:#514389 }
+.mp-stage button { position:absolute; right:8px; bottom:6px; width:40px }
+.mp-controls { display:flex; align-items:center; gap:12px; padding:10px 12px 13px; border-top:1px solid #ffffff20 }
+.mp-controls [data-play] { width:104px; white-space:nowrap; padding-inline:4px }
+.mp-controls [data-speed] { width:53px; padding-inline:4px }
+.mp-controls input { flex:1; min-width:0; width:0; height:34px; accent-color:#87efd6; cursor:pointer }
+.mp-view [data-mode] { margin:7px auto 0; color:#5423b7; background:none }
+.mp-view [data-mode]:hover { background:#ede7ff }
+@media(max-width:760px) {
+    .mp-stage { height:min(95vw,390px) }
+    .hx-ex { gap:12px }
+    .mp-controls { padding-inline:8px; gap:6px }
 }
