@@ -1,9 +1,11 @@
-// Run with Node 22 in a directory containing the four MakeHuman data files listed in the asset notes.
+// Run with Node 22 in a directory containing the MakeHuman data files listed in the asset notes.
 import fs from 'node:fs';
 const read=f=>fs.readFileSync(f,'utf8');
 const source=read('base.obj');
 const v=source.split('\n').filter(l=>l.startsWith("v ")).map(l=>l.trim().split(/\s+/).slice(1).map(Number));
-for(const file of ['caucasian-male-young.target','universal-male-young-maxmuscle-averageweight.target']){
+const female=process.argv.includes('--female');
+const sex=female?'female':'male';
+for(const file of [`caucasian-${sex}-young.target`,`universal-${sex}-young-maxmuscle-averageweight.target`]){
  for(const l of read(file).split('\n')) if(/^\d/.test(l)){
     const [i,...d]=l.trim().split(/\s+/).map(Number);
     v[i]=v[i].map((x,j)=>x+d[j]);
@@ -27,6 +29,27 @@ for(const [k,rows] of Object.entries(JSON.parse(read('default_weights.mhw')).wei
  const b=bucket(k);
  for(const [i,w] of rows){
     if(i<count)weights[i].set(b,(weights[i].get(b)||0)+w);
+ }
+}
+// Register the female mesh to the shared bind pose using joint centres
+// from default.mhskel. Blend corrections across joints before generating normals.
+if(female){
+ const joints=[[0,.028,.173],[0,6.511,.407],[.955,.028,.173],[1.354,-3.694,.479],[1.661,-7.502,.297],[1.554,4.559,.209],[3.134,2.830,.248],[4.238,1.622,1.608]];
+ const bind=[[0,1.152,-.038],[0,7.828,.47],[1.098,1.152,-.038],[1.525,-3.109,.307],[1.964,-7.458,.189],[1.882,5.815,.214],[3.553,3.899,.192],[4.882,2.634,2.068]];
+ for(let i=0;i<count;i++){
+    const p=[0,0,0];
+    let sum=0;
+    for(const [id,w] of weights[i]){
+        const j=id>7?id-6:id;
+        const dest=bind[j],src=joints[j];
+        for(let k=0;k<3;k++){
+            const sign=k===0&&id>7?-1:1;
+            const scale=j===1?1.06:k===1?1.1:k===0&&j>=5?1.13:1.04;
+            p[k]+=w*(dest[k]*sign+(v[i][k]-src[k]*sign)*scale);
+        }
+        sum+=w;
+    }
+    v[i]=p.map(x=>x/sum);
  }
 }
 const indices=[];
@@ -53,5 +76,5 @@ for(let i=0;i<count;i++){
  w.forEach(([b,n],j)=>{raw[offset+10+j]=b;raw[offset+14+j]=Math.round(255*n/total);});
 }
 indices.forEach((value,i)=>raw.writeUInt16LE(value,4+count*18+i*2));
-fs.writeFileSync('trainer.bin',raw);
+fs.writeFileSync(female?'trainer-f.bin':'trainer.bin',raw);
 console.log(count,indices.length,raw.length);

@@ -6,12 +6,15 @@ The Portal viewer uses a locally hosted mesh. Exercise keys match the identifier
 
 The mesh, targets and skin weights are bundled MakeHuman assets, released under [CC0](https://github.com/makehumancommunity/makehuman/blob/master/LICENSE.md). Source revision [a8bc2d5](https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data).
 
-Place these files from makehuman/data in one working directory and run `node path/to/PTScheduler.Tests/bake-motion.mjs` there with Node 22. Copy the generated trainer.bin to PTScheduler.Portal/wwwroot/motion.
+Place these files from makehuman/data in one working directory and run `node path/to/PTScheduler.Tests/bake-motion.mjs` there with Node 22. Repeat with `--female` using the female targets below. Copy trainer.bin and trainer-f.bin to PTScheduler.Portal/wwwroot/motion.
 
 - 3dobjs/base.obj
 - rigs/default_weights.mhw
 - targets/macrodetails/caucasian-male-young.target
 - targets/macrodetails/universal-male-young-maxmuscle-averageweight.target
+
+- targets/macrodetails/caucasian-female-young.target
+- targets/macrodetails/universal-female-young-maxmuscle-averageweight.target
 
 The rig uses landmarks from rigs/default.mhskel. The baker applies the body targets, discards non-body helper geometry, merges skin influences into fourteen transforms and packs the four strongest per vertex.
 

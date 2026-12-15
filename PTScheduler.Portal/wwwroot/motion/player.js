@@ -13,14 +13,36 @@ export function mountPlayer(host,initial,geometry) {
     const on=(el,type,fn)=>el.addEventListener(type,fn,{signal:events.signal});
     let id=initial, yaw=exercises[id].yaw, t=0, rate=1, last=0, frame=0;
     let visible=false, playing=!reduced.matches, staticMode=false, pointer=null;
-    let renderer;
+    let renderer, female;
+    const models=host.querySelectorAll('[data-model]');
+    let selected='male';
+    for(const button of models) on(button,'click',async ()=>{
+        const choice=button.dataset.model;
+        if(!female && choice==='female'){
+            button.disabled=true;
+            button.textContent='Wczytywanie…';
+            try {
+                const response=await fetch('/motion/trainer-f.bin',{signal:events.signal});
+                if(!response.ok) throw Error();
+                female=await response.arrayBuffer();
+            } catch {
+                button.textContent='Ponów próbę';
+                return;
+            } finally { button.disabled=false; }
+            button.textContent='Kobieta';
+        }
+        if(events.signal.aborted||!renderer)return;
+        selected=choice;
+        models.forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+        sync();
+    });
     function label(){
         play.innerHTML=playing?'<i class="bi bi-pause-fill"></i> Pauza':'<i class="bi bi-play-fill"></i> Odtwórz';
         play.setAttribute('aria-label',playing?'Wstrzymaj animację':'Odtwórz animację');
     }
     function render(){
         if(!renderer||staticMode) return;
-        renderer.render(id,t,yaw);
+        renderer.render(id,t,yaw,selected==='female'?female:null);
         range.value=Math.round(t*1000);
         const text=id==='Barbell_Squat' && ((t>=.4&&t<.6)||t>=.8) ? 'Zatrzymanie' : exercises[id].phases[t<.5?0:1];
         if(phase.textContent!==text) phase.textContent=text;

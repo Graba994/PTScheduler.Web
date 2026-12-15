@@ -4,6 +4,7 @@ import {createSkin} from './skin.js';
 
 // Lathed equipment. Each ring specifies height, width and depth at that height.
 const shapes={
+    bun:[[-.5,0],[-.4,.65],[-.2,.95],[.1,1],[.35,.76],[.5,0]],
     shadow:[[0,0],[0,1]],
     tube:[[-.5,0],[-.5,.9],[-.46,1],[.46,1],[.5,.9],[.5,0]],
     trainer:[[-.5,0],[-.47,.67,.67],[-.38,.88,1.04],[-.20,.95,1.1],[.07,.92,.79],[.30,.98,.46],[.45,.73,.38],[.5,0]]
@@ -67,6 +68,7 @@ export function createRenderer(canvas,geometry) {
     const gl=canvas.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:true});
     if(!gl) return null;
     const skin=createSkin(gl,geometry);
+    let femaleSkin;
     const program=gl.createProgram();
     function attach(type,source) {
         const shader=gl.createShader(type);
@@ -123,7 +125,7 @@ export function createRenderer(canvas,geometry) {
         if(shadow){gl.depthMask(true);gl.disable(gl.BLEND);}
     }
     return {
-        render(id,t,yaw) {
+        render(id,t,yaw,female) {
             const ratio=Math.min(2,window.devicePixelRatio||1);
             const w=Math.round(canvas.clientWidth*ratio),h=Math.round(canvas.clientHeight*ratio);
             if(!w||!h) return;
@@ -139,12 +141,21 @@ export function createRenderer(canvas,geometry) {
             focus=e.center;
             gl.uniform2f(uniforms.size,height*w/h,height);
             athlete(id,t,draw);
+            const p=pose(id,t);
+            if(female){
+                femaleSkin??=createSkin(gl,female);
+                const angle=p.tilt*(p.squat?.30:p.push?.93:.54);
+                const up=[0,Math.cos(angle),Math.sin(angle)];
+                const back=[0,up[2],-up[1]];
+                const bun=p.body(0,.677,.022).map((a,i)=>a+.145*up[i]+.095*back[i]);
+                draw('bun',bun,up,[.057,.106,.056],'#26203f',back);
+            }
             gl.disableVertexAttribArray(pos);gl.disableVertexAttribArray(normal);
-            skin.draw(pose(id,t),view,height*w/h,height,focus);
+            (female?femaleSkin:skin).draw(p,view,height*w/h,height,focus);
         },
         dispose(){
             for(const m of Object.values(models)){gl.deleteBuffer(m.v);gl.deleteBuffer(m.i);}
-            skin.dispose();gl.deleteProgram(program);
+            femaleSkin?.dispose();skin.dispose();gl.deleteProgram(program);
         }
     };
 }

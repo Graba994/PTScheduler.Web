@@ -395,7 +395,6 @@
                 track('exercise');
             };
         });
-        root.querySelector('#hr-film').onplaying = function () { track('film'); };
         flow.onclick = function (ev) { if (ev.target.closest('[data-hr-hour]')) track('booking'); };
         var dock = root.querySelector('.hx-dock');
         if (dock && root.querySelector('#cennik') && window.IntersectionObserver) {
@@ -452,29 +451,6 @@
         calc.oninput = update;
         update();
 
-        var film = root.querySelector('#hr-film');
-        var chapters = Array.from(root.querySelectorAll('[data-hr-start]'));
-        function highlight() {
-            var current = chapters.filter(function (btn) { return Number(btn.dataset.hrStart) <= film.currentTime * 1000 + 1; }).pop();
-            chapters.forEach(function (btn) {
-                btn.setAttribute('aria-current', String(btn === current));
-                btn.querySelector('i').className = btn === current && !film.paused ? 'bi bi-pause-fill' : 'bi bi-play-fill';
-            });
-        }
-        film.ontimeupdate = film.onplay = film.onpause = highlight;
-        chapters.forEach(function (btn) {
-            btn.disabled = false;
-            btn.onclick = function () {
-                if (!film.paused && btn.getAttribute('aria-current') === 'true') {
-                    film.pause();
-                    return;
-                }
-                film.currentTime = Number(btn.dataset.hrStart) / 1000;
-                film.play().catch(function () { film.focus(); });
-                if (window.innerWidth <= 760) film.scrollIntoView({ block:'center', behavior:reduce ? 'instant' : 'smooth' });
-            };
-        });
-        highlight();
     }
 
     function init() {
