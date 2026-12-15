@@ -141,7 +141,7 @@ public class RendererClient(
 
     // ── Zadania ──────────────────────────────────────────────────────
 
-    public sealed record TtsScene(int Index, string Text, bool Regenerate);
+    public sealed record TtsScene(int Index, string Text, bool Regenerate, string Pace = "");
     public sealed record TtsResult(List<TtsSceneResult> Scenes);
     public sealed record TtsSceneResult(int DurationMs, int Words);
 

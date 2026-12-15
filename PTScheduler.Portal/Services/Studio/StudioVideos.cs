@@ -61,7 +61,7 @@ public class StudioVideos(
     // ── Nowy film ────────────────────────────────────────────────────
 
     /// <summary>Film z AI (zadanie „write”) albo ręczny (gotowy szablon scen do wypełnienia).</summary>
-    public async Task<(int VideoId, string? Error)> CreateAsync(int promotionId, string brief, bool garmin, bool manual)
+    public async Task<(int VideoId, string? Error)> CreateAsync(int promotionId, string brief, bool garmin, bool manual, ShortStory? story = null, bool shortCut = false)
     {
         if (!manual && await ai.UnavailableReasonAsync() is { } reason) return (0, $"{reason} Możesz napisać scenariusz sam.");
         await using var db = await dbFactory.CreateDbContextAsync();
@@ -71,7 +71,14 @@ public class StudioVideos(
             Status = manual ? StudioVideoStatus.ScriptReview : StudioVideoStatus.Writing,
             Title = manual ? "Reklama Hantly 💪" : "",
         };
-        if (manual) v.Scenes = ManualTemplate();
+        if (manual && story is not null)
+        {
+            v.Title = story.Title;
+            v.Description = $"{story.Hook} {story.Result} Zobacz Hantly na hantly.pl";
+            v.TagsJson = JsonSerializer.Serialize(new[] { "hantly", "trenerpersonalny", "treningpersonalny" });
+            v.Scenes = StoryScenes(story, shortCut);
+        }
+        else if (manual) v.Scenes = ManualTemplate();
         db.StudioVideos.Add(v);
         await db.SaveChangesAsync();
         if (!manual) await jobs.EnqueueAsync("write", v.Id);
@@ -95,6 +102,37 @@ public class StudioVideos(
         Scene(5, "outro", "Start", "🚀", "Zacznij za darmo na hantly.pl.",
             new JsonObject { ["template"] = "ad-cta", ["headline"] = "Ty trenujesz. *Hantly* prowadzi resztę.", ["price"] = "0 zł", ["button"] = "Zacznij za darmo", ["note"] = "plan startowy · bez karty" }),
     ];
+
+    public sealed record ShortStory(string Mode, string Title, string Question, string Hook, string Reply, string Action, string Cue, string Result);
+    public static readonly ShortStory[] Stories =
+    [
+        new("calendar", "Zapisy po godzinach", "Masz jutro coś wolnego?", "Jeszcze przed snem ustalasz z klientami godziny treningów?",
+            "Tu Hantelek! Pokażę ci, jak zostawić zapisy klientom.", "Ola otwiera twój grafik i rezerwuje czwartek na osiemnastą.", "rezerwuje", "Ty już odpoczywasz. Ola ma termin."),
+        new("pass", "Ile wejść zostało?", "To już ostatni trening?", "Ile treningów zostało Marcie? Też szukasz tego w wiadomościach?",
+            "Tu Hantelek! Zerknijmy razem do jej pakietu.", "Za nami szóste spotkanie z ośmiu. Zostają jeszcze dwa wejścia.", "Zostają", "Oboje wiecie, kiedy odnowić pakiet."),
+        new("strength", "Rekord w przysiadzie", "Ile było ostatnio?", "Pamiętasz, z jakim ciężarem twój klient robił ostatnio przysiady?",
+            "Tu Hantelek! Zobacz, co mówi historia treningów.", "Było pięćdziesiąt kilo. Dziś nowy rekord! Pięćdziesiąt pięć.", "nowy", "Pokaż klientowi jego postęp.")
+    ];
+
+    public static List<StudioScene> StoryScenes(ShortStory story, bool shortCut)
+    {
+        var scenes = new List<StudioScene>();
+        scenes.Add(Scene(0, "hook", "Pytanie", "💬", story.Hook, new JsonObject
+        {
+            ["template"] = "ad-hook", ["messages"] = new JsonArray(story.Question),
+            ["big"] = story.Mode == "calendar" ? "23:07" : story.Mode == "pass" ? "6 / 8" : "50 kg",
+            ["line"] = story.Title, ["mood"] = "think"
+        }));
+        if (!shortCut) scenes.Add(Scene(scenes.Count, "fact", "Hantelek", "👋", story.Reply,
+            new JsonObject { ["template"] = "ad-mascot", ["bubble"] = story.Reply, ["mood"] = "hello", ["name"] = "Hantelek" }));
+        scenes.Add(Scene(scenes.Count, "fact", story.Title, "🎬", story.Action,
+            new JsonObject { ["template"] = "ad-story", ["mode"] = story.Mode, ["cue"] = story.Cue }));
+        if (!shortCut) scenes.Add(Scene(scenes.Count, "fact", "Efekt", "💪", story.Result,
+            new JsonObject { ["template"] = "ad-mascot", ["bubble"] = story.Result, ["mood"] = "celebrate", ["name"] = "Hantelek" }));
+        scenes.Add(Scene(scenes.Count, "outro", "Hantly", "🚀", "Sprawdź, jak to działa na Hantly kropka pe el.",
+            new JsonObject { ["template"] = "ad-cta", ["headline"] = "Zobacz *Hantly* w akcji", ["button"] = "Sprawdź Hantly", ["note"] = "Dla trenerów personalnych" }));
+        return scenes;
+    }
 
     private static StudioScene Scene(int order, string kind, string headline, string icon, string text, JsonObject story) => new()
     {
@@ -232,6 +270,8 @@ public class StudioVideos(
         {
             if (v.Scenes.FirstOrDefault(s => s.Id == e.Id) is not { } s) continue;
             if (s.Text.Trim() != e.Text.Trim()) { s.Text = e.Text.Trim(); s.SpeechText = ""; s.NeedsVoice = true; }
+            if (AdRules.Pace(JsonNode.Parse(s.StoryJson) as JsonObject) != AdRules.Pace(JsonNode.Parse(e.StoryJson) as JsonObject))
+                s.NeedsVoice = true;
             s.Headline = AdRules.Cut(e.Headline.Trim(), 60);
             s.Icon = AdRules.Cut(e.Icon.Trim(), 8);
             s.StoryJson = JsonNode.Parse(e.StoryJson)!.ToJsonString(R.Json);
@@ -323,7 +363,8 @@ public class WriteVideoJobHandler(IDbContextFactory<PortalDbContext> dbFactory, 
         v.Scenes = draft.Scenes.Select((s, i) =>
         {
             // ten sam tekst w tym samym miejscu = głos zostaje
-            var same = i < old.Count && old[i].Text.Trim() == s.Text.Trim() && !old[i].NeedsVoice;
+            var same = i < old.Count && old[i].Text.Trim() == s.Text.Trim() && !old[i].NeedsVoice &&
+                AdRules.Pace(JsonNode.Parse(old[i].StoryJson) as JsonObject) == AdRules.Pace(s.Story);
             return new StudioScene
             {
                 Order = i, Kind = s.Kind, Number = s.Number, Headline = s.Headline, Icon = s.Icon, Text = s.Text,
@@ -381,7 +422,7 @@ public class VoiceJobHandler(IDbContextFactory<PortalDbContext> dbFactory, AdWri
         var scenes = v.Scenes.OrderBy(s => s.Order).ToList();
         if (scenes.Count == 0) throw new StudioJobFatalException("Film nie ma scen.");
 
-        var missing = scenes.Where(s => s.NeedsVoice || string.IsNullOrWhiteSpace(s.SpeechText)).ToList();
+        var missing = scenes.Where(s => string.IsNullOrWhiteSpace(s.SpeechText)).ToList();
         if (missing.Count > 0)
         {
             Dictionary<int, string> speech = [];
@@ -395,7 +436,7 @@ public class VoiceJobHandler(IDbContextFactory<PortalDbContext> dbFactory, AdWri
         var all = !File.Exists(Path.Combine(DirOf(v), "timeline.json")) || TimelineCount(DirOf(v)) != scenes.Count;
         var voice = StudioMedia.RendererVoice(await media.VoiceAsync());
         await renderer.TtsAsync(v.Slug, voice, await media.CredentialsAsync(),
-            scenes.Select((s, i) => new RendererClient.TtsScene(i, s.SpeechText, all || s.NeedsVoice)), ct);
+            scenes.Select((s, i) => new RendererClient.TtsScene(i, s.SpeechText, all || s.NeedsVoice, AdRules.Pace(JsonNode.Parse(s.StoryJson) as JsonObject))), ct);
 
         foreach (var s in scenes) s.NeedsVoice = false;
         v.Status = StudioVideoStatus.Rendering;
