@@ -11,6 +11,7 @@
 @inject IPermissionService Access
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
 @inject IAppClock Clock
+@inject NavigationManager Nav
 @inject EntitlementService Entitlements
 @inject ILogger<TodayOverviewCard> Log
 
@@ -18,7 +19,7 @@
     <div class="top">
         @if (Next is { } next)
         {
-            <a class="focus-link" href="@($"#v-{next.Id}")">
+            <a class="focus-link" href="@VisitLink(next.Id)">
                 <small>@(next.StartTime <= Now ? "Teraz" : "Najbliższa wizyta") · @next.StartTime.ToString("HH:mm")–@next.EndTime.ToString("HH:mm")</small>
                 <strong>@next.DisplayName <i class="bi bi-arrow-down-short"></i></strong>
                 <span>@next.SessionTypeName@if (Role == Roles.Admin) { <text> · @next.TrainerName</text> }</span>
@@ -55,7 +56,7 @@
                 @if (Unpaid.Count == 0) { <p>Brak płatności do pobrania na miejscu za dzisiejsze wizyty.</p> }
                 @foreach (var s in Unpaid)
                 {
-                    <a href="@($"#v-{s.Id}")"><b>@s.StartTime.ToString("HH:mm") · @s.DisplayName</b><span>Przejdź do wizyty →</span></a>
+                    <a href="@VisitLink(s.Id)"><b>@s.StartTime.ToString("HH:mm") · @s.DisplayName</b><span>Przejdź do wizyty →</span></a>
                 }
             }
             else if (_open == 4)
@@ -101,6 +102,8 @@
 </section>
 
 @code {
+    // Sam fragment przy <base href="/"> prowadzi do strony głównej. Zachowaj też wybrany dzień.
+    private string VisitLink(int id) => $"{Nav.Uri.Split('#')[0]}#v-{id}";
     [Parameter] public string UserId { get; set; } = "";
     [Parameter] public string Role { get; set; } = "";
     [Parameter] public DateTime Now { get; set; }
