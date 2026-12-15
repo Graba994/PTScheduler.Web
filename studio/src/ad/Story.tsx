@@ -1,3 +1,4 @@
+import { isAct, Sketch } from "./Sketch";
 import React from "react";
 import { AbsoluteFill, interpolate, spring } from "remotion";
 import { body, display } from "../common";
@@ -21,6 +22,7 @@ const palettes = {
 type Props = { mode: unknown; f: number; fps: number; beat: number; talk: number };
 
 export const Story: React.FC<Props> = ({mode,f,fps,beat,talk}) => {
+  if (isAct(mode)) return <Sketch {...{mode, f, fps, beat, talk}}/>;
   const kind = mode === "pass" || mode === "strength" ? mode : "calendar";
   const {label, caption, result} = palettes[kind];
   const landed = f >= beat;

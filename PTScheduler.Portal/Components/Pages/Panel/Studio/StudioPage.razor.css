@@ -1,0 +1,39 @@
+.episode-picker {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+    gap: .65rem;
+}
+
+.episode-card {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    overflow: hidden;
+    background: var(--bs-body-bg);
+    color: var(--bs-body-color);
+    border: 1px solid var(--bs-border-color);
+    border-radius: .8rem;
+}
+
+.episode-card img {
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: cover;
+    object-position: center 36%;
+}
+
+.episode-card span {
+    margin: auto;
+    padding: .5rem .3rem;
+    font-size: .82rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.episode-card:hover { border-color: var(--bs-primary); }
+.episode-card[aria-pressed="true"] {
+    box-shadow: 0 0 0 2px var(--bs-primary);
+    background: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+}
+.episode-card:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }

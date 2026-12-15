@@ -27,8 +27,8 @@ public static class AdRules
     public const string Catalog = """
         - "ad-hook" – otwarcie jak ekran blokady: „big” widać od pierwszej klatki (miniatura filmu!), wiadomości od klientów wpadają z wibracją, potem puenta.
           {"template":"ad-hook","messages":["0–4 wiadomości od klientów, każda ≤ 38 znaków"],"big":"≤ 8 znaków, np. 23:07 albo 3 h","line":"≤ 48 znaków, z *wyróżnieniem*","mood":"think|remind|sleep"}
-        - "ad-story" – animowana historia z Hantelkiem, jedna z trzech dokładnych sytuacji. calendar: Ola rezerwuje czwartek 18:00. pass: Marcie po szóstym treningu z ośmiu zostają dwa wejścia. strength: rekord w przysiadzie z 50 na 55 kg. Dopasuj słowa lektora do obrazu. cue to jedno słowo z tekstu lektora, przy którym animacja pokaże efekt.
-          {"template":"ad-story","mode":"calendar|pass|strength","cue":"rezerwuje"}
+        - "ad-story" – animowana historia z Hantelkiem, jedna z sześciu sytuacji. snooze: Hantelek ucisza budzik, gdy klienci sami się zapisują. lift: Hantelek podnosi sztangę i bije rekord 55 kg. send: zaproszenie na wolny termin leci papierowym samolotem. calendar: Ola rezerwuje czwartek 18:00. pass: Marcie po szóstym treningu z ośmiu zostają dwa wejścia. strength: rekord w przysiadzie z 50 na 55 kg. Dopasuj słowa lektora do obrazu. cue to jedno słowo z tekstu lektora, przy którym animacja pokaże efekt.
+          {"template":"ad-story","mode":"snooze|lift|send|calendar|pass|strength","cue":"rezerwuje"}
         - "ad-mascot" – Hantelek duży na środku, mówi do widza dymkiem.
           {"template":"ad-mascot","bubble":"≤ 70 znaków","mood":"hello|happy","name":"podpis ≤ 30 znaków, np. Twój asystent AI w Hantly"}
         - "ad-screen" – PRAWDZIWY ekran aplikacji w telefonie (wjazd 3D, powolne przewijanie); kamera po kolei przybliża punkty (callouts) i pokazuje opis przy każdym.
