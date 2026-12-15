@@ -14,9 +14,30 @@ namespace PTScheduler.Tests;
 /// <summary>Studio reklam — film 9:16: poprawianie szkicu od AI, wklejanie redakcji, pliki dla renderera, akceptacje.</summary>
 public class StudioAdTests
 {
+    [Fact]
+    public void FullSpots_ShowMatchingScreensAndOnlyUseAvailableShots()
+    {
+        foreach (var story in StudioVideos.Stories)
+        {
+            var screens = new StudioScreens.Screen[] {
+                new() { File = story.FirstFile, Highlights = [new() { Label = "Grafik", Y = .45 }] },
+                new() { File = story.SecondFile }
+            };
+            var scenes = StudioVideos.StoryScenes(story, false, screens);
+            AdRules.Length(scenes.Select(s => s.Text)).Seconds.Should().BeInRange(35, 48);
+            JsonNode At(int i) => JsonNode.Parse(scenes[i].StoryJson)!;
+            At(2)["screen"]!.ToString().Should().Be(story.FirstFile);
+            At(2)["callouts"]![0]!["text"]!.ToString().Should().Be("Grafik");
+            At(4)["screen"]!.ToString().Should().Be(story.SecondFile);
+            screens[0].Good = false;
+            scenes = StudioVideos.StoryScenes(story, false, screens.Take(1));
+            scenes.Should().NotContain(s => s.StoryJson.Contains("ad-screen"));
+        }
+    }
+
     [Theory]
     [InlineData(true, 3)]
-    [InlineData(false, 5)]
+    [InlineData(false, 7)]
     public void HantelekStories_CueBelongsToNarration(bool shortCut, int count)
     {
         StudioVideos.Stories.Select(s => s.Mode).Should().BeEquivalentTo(

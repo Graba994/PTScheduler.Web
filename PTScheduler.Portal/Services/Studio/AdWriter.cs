@@ -72,7 +72,7 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
          "tags":["5–10 tagów bez #"],"hooks":["3 alternatywne otwarcia (inne pomysły na scenę 0)"],
          "pinnedComment":"pytanie do trenerów o ich największą bolączkę + jak zacząć",
          "music":"klucz muzyki z biblioteki dźwięków (pasujący do nastroju filmu) albo pomiń",
-         "scenes":[{"kind":"hook|fact|outro","headline":"etykieta ≤ 22 znaki","icon":"1 emoji","text":"lektor: 1–2 zdania, ≤ ok. 14 słów","story":{"template":"…","…":"parametry ujęcia","sfx":[{"key":"efekt z biblioteki","at":0.5}]}}]}
+         "scenes":[{"kind":"hook|fact|outro","headline":"etykieta ≤ 22 znaki","icon":"1 emoji","text":"lektor: 1–3 zdania, zwykle 10–18 słów","story":{"template":"…","…":"parametry ujęcia","sfx":[{"key":"efekt z biblioteki","at":0.5}]}}]}
         """;
 
     private static string SystemPrompt(R.Knowledge k, bool garmin, List<StudioScreens.Screen> usable, string shortUrl, string brandVoice, IReadOnlySet<string> sounds) => $"""
@@ -83,13 +83,18 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
         Lektorem i bohaterem spotu jest Hantelek — asystent AI z aplikacji Hantly (fioletowa hantelka z miną, maskotka z aplikacji).
         Mówi do trenera na „ty”, energicznie i ciepło, z lekkim humorem, krótkimi zdaniami. Jak dobry spot, nie jak wykład.
 
-        ## Struktura (6–8 scen, łącznie 55–85 słów lektora, ok. 22–35 s)
-        1. Scena 0 (kind "hook", ujęcie "ad-hook"): bolączka trenera w 1–2 sekundy. Najwyżej 8 słów lektora, bez nazwy produktu.
-        2. Zwrot akcji: "ad-mascot" (Hantelek wchodzi: „Spokojnie, mam to.”) albo od razu pierwszy ekran.
-        3. Pokaz produktu: co najmniej 2 sceny "ad-screen" z PRAWDZIWYMI zrzutami z listy niżej (jeśli lista jest pusta — zamiast nich "ad-benefits" i "ad-compare")
-           i dokładnie 1 scena "ad-assistant" — asystent AI przy pracy na konkretnym przykładzie z wiedzy o produkcie (fikcyjne imiona).
-           Opcjonalnie "ad-compare" albo "ad-benefits" jako przyspieszenie.
-        4. Ostatnia scena (kind "outro", ujęcie "ad-cta"): wezwanie do działania z wiedzy o produkcie (darmowy start, cena, adres {shortUrl}).
+        ## Polska reklama mówiona. Domyślnie 7–9 scen, 95–120 słów lektora, ok. 37–46 s. Uszanuj długość podaną w briefie.
+        1. Zacznij w środku sytuacji z sali. W ad-hook pokaż SMS od klienta. Głos odpowiada na SMS albo ujawnia stawkę, maksymalnie 9 słów.
+        2. Prowadź jedną historię do końca. Ta sama osoba, godzina i liczby. Widz ma chcieć się dowiedzieć, co było dalej.
+        3. Pokaż dwie różne czynności w Hantly. Przy każdej daj ekranowi czas na przeczytanie, wybierz najwyżej dwa trafne zbliżenia z listy.
+           Użyj dwóch ad-screen, jeśli są pasujące zrzuty. Jeśli brak trafnego ekranu, wybierz ad-story, ad-compare lub ad-benefits.
+           Do ad-story wpisz jako cue dokładnie jedno słowo z narracji, przy którym ma nastąpić ruch. Dopasuj imię i wynik do animacji.
+           Jeśli pokazujesz AI, użyj ad-assistant z konkretną propozycją i decyzją trenera. Nie sugeruj samodzielnej wysyłki.
+        4. Wróć do pierwszej kwestii. Niech puenta pokaże, co zyskał trener. Na końcu ad-cta z jednym zadaniem do wykonania na {shortUrl}.
+        5. Pisz na ucho. Raz krótko, raz pełnym zdaniem. Zostaw miejsce na pauzę. Użyj słów z szatni, sali i rozmów z klientami.
+           Zamiast „zoptymalizuj zarządzanie grafikiem” powiedz np. „Zwolniła ci się czwarta. Kto chciał wpaść po pracy?”.
+           Unikaj „poznaj moc”, „zapomnij o chaosie”, „w jednym miejscu”, „na wyciągnięcie ręki”, „wskocz na wyższy poziom”.
+           Humor ma wynikać z sytuacji. Nie wyśmiewaj klientów. Za każdym razem wymyśl własny dialog, nie kopiuj przykładów.
         - Tekst lektora sceny MUSI pasować do tego, co widać w tej scenie.
         - Napisy na ekranie nie powtarzają lektora słowo w słowo — dopowiadają (lektor mówi emocję, ekran pokazuje konkret).
         - W scenariuszu liczby cyframi (lektor dostanie osobno wersję słowną).
@@ -142,6 +147,8 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
             1. FAKTY — tylko względem WIEDZY O PRODUKCIE (bez internetu): każda funkcja, liczba, cena i obietnica w lektorze i napisach
                musi z niej wynikać; zmyślone albo przesadzone popraw.
             2. POLSZCZYZNA — tekst ma brzmieć jak napisany od razu po polsku przez świetnego copywritera, nie jak tłumaczenie.
+            Przeczytaj spot jak do mikrofonu. Usuń kalki, sztuczne pytania, rymy na siłę i zbędne powtórzenia nazwy marki.
+            Sprawdź odmianę godzin i liczebników, zgodność imion oraz ciągłość historii. Zachowaj słowo cue w lektorze sceny ad-story.
             Nie zmieniaj kolejności scen ani sensu; długość każdej sceny podobna (±15%).
             Zmieniaj wyłącznie polskie teksty: lektor, etykiety, napisy i dymki w ujęciach. Nigdy szablonu, nazw plików, liczb sterujących
             (y, scroll), nastroju, strony ani dźwięków (sfx).
