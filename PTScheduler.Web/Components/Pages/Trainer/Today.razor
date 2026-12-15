@@ -52,7 +52,13 @@
         var active = _visits.Where(v => v.S.Status != SessionStatus.Cancelled).ToList();
         var cancelled = _visits.Where(v => v.S.Status == SessionStatus.Cancelled).ToList();
 
-        @if (_day == _today) { <FirstWeekCard UserId="@_userId" /> }
+        @if (_day == _today && _error is null)
+        {
+            <TodayOverviewCard @key="_userId" UserId="@_userId" Role="@_role" Now="_now" Revision="_revision"
+                Next="active.FirstOrDefault(v => v.S.Id == _nextId)?.S"
+                Unpaid="active.Select(v => v.S).Where(s => s.UnpaidAtTrainer && s.Status != SessionStatus.NoShow).ToList()" />
+            <FirstWeekCard UserId="@_userId" />
+        }
 
         <section class="td-sum" aria-live="polite">
             @if (_mascot is not null)
@@ -246,6 +252,8 @@
     private int? _nextId;
     private bool _loading = true, _cardsLoaded, _busy, _isAdmin, _plansOn;
     private string _userId = "";
+    private string _role = "";
+    private int _revision;
     private string? _daySummary, _mascot, _error, _noteText;
     private int? _noteFor;
     private readonly Dictionary<int, string> _flash = [];
@@ -263,6 +271,7 @@
         var user = (await AuthState.GetAuthenticationStateAsync()).User;
         _userId = user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "";
         _isAdmin = user.IsInRole(Roles.Admin);
+        _role = _isAdmin ? Roles.Admin : user.IsInRole(Roles.Trainer) ? Roles.Trainer : Roles.Subordinate;
         _plansOn = Entitlements.IsAllowed("TrainingPlansEnabled");
         _now = Clock.LocalNow;
         _today = DateOnly.FromDateTime(_now);
@@ -546,6 +555,8 @@
 
     private void OnVisitChanged(Visit v, (SessionDto Session, string Message) r)
     {
+        _now = Clock.LocalNow;
+        _revision++;
         v.S = r.Session;
         _flash[v.S.Id] = r.Message;
         _nextId = _day == _today
@@ -555,6 +566,8 @@
 
     private async Task RefreshAsync(int sessionId, string message)
     {
+        _now = Clock.LocalNow;
+        _revision++;
         if (await SessionService.GetSessionAsync(sessionId) is { } fresh && _visits.FirstOrDefault(v => v.S.Id == sessionId) is { } v)
             v.S = fresh;
         _nextId = _day == _today
