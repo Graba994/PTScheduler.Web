@@ -14,76 +14,73 @@
 
 <div class="ld">
 
-<!-- HERO -->
-<section class="ld-hero">
-    <div class="lp-container ld-hero-grid">
-        <div class="ld-hero-copy">
-            <a href="#ai" class="ld-pill">
-                <span class="ld-pill-mascot">@Mascot("hello")</span>
-                <span><b>Nowość:</b> @_look.Name — asystent AI, który pilnuje Twojego biznesu</span>
-                <i class="bi bi-arrow-right"></i>
-            </a>
-            @if (CustomTitle is { } title)
-            {
-                <h1>@title</h1>
-            }
-            else
-            {
-                <h1>Ty prowadzisz treningi.<br /><span class="ld-under">Hantly prowadzi resztę.</span></h1>
-            }
-            <p class="ld-sub">@HeroSubtitle</p>
-            @* Jedna główna ścieżka: przycisk zakupu. Demo i „zobacz, jak działa” to ciche linki pod nim. *@
-            @if (_lock.Closed)
-            {
-                @* Zapisy zamknięte (Panel → Strona publiczna → Zapisy): odliczanie i „powiadom mnie” zamiast kreatora. *@
-                <div class="ld-launch">
-                    <span class="ld-launch-k"><i class="bi bi-calendar-event"></i>@(_lock.OpensAt is DateTime o ? $"Zapisy ruszają {RegistrationLockService.Friendly(o)}" : "Zapisy ruszają wkrótce")</span>
-                    @if (_lock.OpensAt is DateTime t && t > DateTime.UtcNow)
-                    {
-                        <Countdown Target="t" Css="cd-sm" />
-                    }
-                </div>
-            }
-            <div class="ld-ctas">
+<section class="ha-cover" aria-labelledby="ha-title">
+    <img class="ha-photo" src="/img/lp/studio-hantly.jpg" width="1672" height="941" alt="" fetchpriority="high" />
+    <div class="lp-container ha-wrap">
+        <div class="ha-copy">
+            <div class="ha-kicker"><span></span> Dla trenerów personalnych i studiów</div>
+            <h1 id="ha-title">@if (CustomTitle is { } title)
+                {
+                    @title
+                }
+                else
+                {
+                    <text>Twoja marka.<br /><em>Twoja aplikacja.</em></text>
+                }
+            </h1>
+            <p>@HeroSubtitle</p>
+            <div class="ha-buttons">
+                @if (!_lock.Closed)
+                {
+                    <a class="ha-go" href="@_s("hero_cta_url", "/register")">@_s("hero_cta", "Zacznij za darmo") <i class="bi bi-arrow-up-right"></i></a>
+                }
+                @if (DemoOn)
+                {
+                    <a href="/demo" class="@(_lock.Closed ? "ha-go" : "ha-more")" data-enhance-nav="false"><i class="bi bi-play-circle"></i>Wypróbuj demo</a>
+                }
                 @if (_lock.Closed)
                 {
-                    <a href="/start" class="lp-btn lp-btn-energy"><i class="bi bi-bell"></i>Powiadom mnie o starcie</a>
-                }
-                else
-                {
-                    <a href="@_s("hero_cta_url", "/register")" class="lp-btn lp-btn-energy"><i class="bi bi-rocket-takeoff"></i>@_s("hero_cta", "Zbuduj swoją aplikację")</a>
-                }
-                @if (DemoOn)
-                {
-                    <a href="/demo" class="lp-btn lp-btn-ghost" data-enhance-nav="false"><i class="bi bi-play-circle"></i>Wypróbuj konto testowe</a>
+                    <a href="/start" class="@(DemoOn ? "ha-more" : "ha-go")"><i class="bi bi-bell"></i>Powiadom mnie o starcie</a>
                 }
             </div>
-            <p class="ld-demo-note">
+            <div class="ha-note">
                 @if (DemoOn)
                 {
-                    <span>Bez rejestracji — </span><a href="/demo?jako=klient" data-enhance-nav="false">zobacz też widok klienta</a><span aria-hidden="true"> · </span><a href="#demo">jak działa konto testowe</a>
+                    <span>Demo bez rejestracji</span><a href="/demo?jako=klient" data-enhance-nav="false">Zobacz widok klienta ↗</a>
                 }
                 else
                 {
-                    <a href="#dzien">Zobacz, jak działa</a>
+                    <a href="#dzien">Zobacz dzień trenera ↓</a>
                 }
-            </p>
-            @if (!_lock.Closed)
-            {
-                <LaterLink Sent="@LinkSent" Css="ld-later-hero" />
-            }
-            <ul class="ld-trust">
-                <li><i class="bi bi-check-circle-fill"></i>Okres próbny za 0 zł</li>
-                <li><i class="bi bi-check-circle-fill"></i>Bez umowy i wypowiedzenia</li>
-                <li><i class="bi bi-check-circle-fill"></i>Klienci nic nie instalują ze sklepu</li>
-                <li><i class="bi bi-check-circle-fill"></i>Dane na serwerach w Europie</li>
-                @if (_garmin && _plans.Any(p => p.Wearables))
-                {
-                    <li><a href="#garmin" class="ld-trust-garmin"><i class="bi bi-smartwatch"></i>Działa z zegarkami Garmin klientów</a></li>
-                }
-            </ul>
+            </div>
         </div>
+        <a class="ha-alert" href="#dzien" aria-label="Przykład rezerwacji. Zobacz dzień trenera">
+            <span class="ha-icon"><i class="bi bi-calendar2-check"></i></span>
+            <span><b>Nowa rezerwacja</b><small>Trening personalny · jutro, 17:00</small></span>
+            <span class="ha-paid"><i class="bi bi-check2"></i> Opłacono</span>
+        </a>
+    </div>
+</section>
+<nav class="ha-strip lp-container" aria-label="Poznaj Hantly">
+    <a href="#dzien"><i class="bi bi-calendar3"></i><span>Grafik i zapisy<small>Klienci rezerwują 24/7</small></span></a>
+    <a href="#funkcje"><i class="bi bi-wallet2"></i><span>Pakiety i płatności<small>Sprawdź, kto już zapłacił</small></span></a>
+    <a href="#marka"><i class="bi bi-phone"></i><span>Twoja aplikacja<small>Wypróbuj swoje kolory</small></span></a>
+    <a href="#ai"><i class="bi bi-stars"></i><span>Asystent AI<small>Sprawy na dziś w skrócie</small></span></a>
+</nav>
 
+<section id="marka" class="ha-brand">
+    <div class="lp-container ha-brand-grid">
+        <div class="ha-pitch">
+            <div class="lp-eyebrow">Podgląd na żywo</div>
+            <h2>Tak zobaczą Cię<br />Twoi klienci.</h2>
+            <p>Wpisz nazwę i wybierz kolor. Na ekranie telefonu od razu zobaczysz, jak może wyglądać aplikacja Twojego studia.</p>
+            <ul>
+                <li><i class="bi bi-check2"></i>Zapisy i pakiety dostępne przez jeden link</li>
+                <li><i class="bi bi-check2"></i>Plan treningowy i postępy zawsze pod ręką</li>
+                <li><i class="bi bi-check2"></i>Bez pobierania aplikacji ze sklepu</li>
+            </ul>
+            @if (DemoOn) { <a href="/demo?jako=klient" data-enhance-nav="false">Otwórz demo klienta <i class="bi bi-arrow-up-right"></i></a> }
+        </div>
         <div class="ld-hero-stage ldl" data-ld-live>
             <form class="ldl-form" action="@(_lock.Closed ? "/start" : "/register")" method="get" data-enhance="false">
                 <div class="ldl-form-k"><i class="bi bi-magic"></i>Sprawdź na żywo</div>
@@ -133,68 +130,6 @@
                     <div class="ldl-tabs"><span class="on"><i class="bi bi-house-door-fill"></i>Start</span><span><i class="bi bi-calendar3"></i>Wizyty</span><span><i class="bi bi-lightning-charge"></i>Trening</span><span><i class="bi bi-chat"></i>Czat</span></div>
                 </div>
             </div>
-            <div class="ld-toast ld-toast-1" aria-hidden="true"><span class="ld-toast-ic mint"><i class="bi bi-trophy-fill"></i></span><span><b>Nowy rekord klienta</b>Wiosłowanie hantlem — 29 kg</span></div>
-            <div class="ld-toast ld-toast-2" aria-hidden="true"><span class="ld-toast-ic violet"><i class="bi bi-cash-coin"></i></span><span><b>Wpłata odhaczona</b>150 zł · gotówka</span></div>
-            <div class="ld-toast ld-toast-3" aria-hidden="true"><span class="ld-toast-ic energy"><i class="bi bi-stars"></i></span><span><b>@_look.Name</b>3 osoby zwykle trenują o 16:00 — zaprosić?</span></div>
-        </div>
-    </div>
-
-    <div class="lp-container">
-        <ul class="ld-facts">
-            @if (_activeTrainers >= 20)
-            {
-                <li><b data-ld-count="@_activeTrainers">@_activeTrainers</b><span>trenerów już pracuje z Hantly</span></li>
-            }
-            else
-            {
-                <li><b>1</b><span>aplikacja zamiast Excela, WhatsAppa i zeszytu</span></li>
-            }
-            <li><b>0 zł</b><span>prowizji od płatności Twoich klientów</span></li>
-            <li><b>24/7</b><span>klienci zapisują się i płacą sami</span></li>
-            <li><b>5 min</b><span>do pierwszego zaproszenia klienta</span></li>
-        </ul>
-    </div>
-</section>
-
-@if (DemoOn)
-{
-    <!-- KONTO TESTOWE: wejście jako trener albo klient, bez rejestracji -->
-    <DemoBand ResetHour="_demoHour" Id="home" />
-}
-
-@if (_garmin && _plans.Any(p => p.Wearables))
-{
-    <!-- NOWOŚĆ: pasek o zegarkach Garmin -->
-    <section class="ld-garmin-band" aria-label="Nowość: zegarki Garmin">
-        <div class="lp-container">
-        <a href="#garmin" class="ld-garmin-band-in">
-            <img src="/brand/garmin-connect-app.png" alt="Aplikacja Garmin Connect™" class="ld-garmin-app" width="48" height="48" />
-            <span class="ld-garmin-band-txt">
-                <b>Nowość · zegarki Garmin Twoich klientów</b>
-                <small>Klient łączy aplikację Garmin Connect™ — a Ty widzisz gotowość przed treningiem, tętno z wizyty i raport tygodnia.</small>
-            </span>
-            <span class="ld-garmin-band-go">Zobacz <i class="bi bi-arrow-right"></i></span>
-        </a>
-        </div>
-    </section>
-}
-
-<!-- PROBLEM → ROZWIĄZANIE -->
-<section class="ld-section" id="problem">
-    <div class="lp-container">
-        <div class="ld-head">
-            <div class="lp-eyebrow">Brzmi znajomo?</div>
-            <h2>Każda z tych rzeczy zabiera czas, za który nikt Ci nie płaci</h2>
-        </div>
-        <div class="ld-pains">
-            @foreach (var p in _pains)
-            {
-                <article class="ld-pain" data-ld-reveal>
-                    <span class="ld-pain-ic"><i class="bi @p.Icon"></i></span>
-                    <p class="ld-pain-before"><s>@p.Before</s></p>
-                    <p class="ld-pain-after"><i class="bi bi-arrow-return-right"></i>@p.After</p>
-                </article>
-            }
         </div>
     </div>
 </section>
@@ -204,8 +139,8 @@
     <div class="lp-container">
         <div class="ld-head ld-head-dark">
             <div class="lp-eyebrow">Jeden dzień z Hantly</div>
-            <h2 id="ld-day-title">Tak wygląda Twój dzień, kiedy aplikacja pracuje razem z Tobą</h2>
-            <p>Trzy chwile z prawdziwego dnia trenera: poranek, pieniądze i wolne okienko w grafiku.</p>
+            <h2 id="ld-day-title">Od pierwszej wizyty do ostatniej wpłaty</h2>
+            <p>Zobacz, jak przygotować się do sesji, rozliczyć trening i wypełnić lukę w grafiku.</p>
         </div>
         <div class="ld-day-grid" data-ld-story>
             <ol class="ld-steps">
@@ -232,13 +167,19 @@
     </div>
 </section>
 
+@if (DemoOn)
+{
+    <!-- KONTO TESTOWE: wejście jako trener albo klient, bez rejestracji -->
+    <DemoBand ResetHour="_demoHour" Id="home" />
+}
+
 <!-- FUNKCJE: zakładki z prawdziwymi ekranami -->
 <section class="ld-section" id="funkcje">
     <div class="lp-container">
         <div class="ld-head">
             <div class="lp-eyebrow">Funkcje</div>
-            <h2>Wszystko, czego potrzebuje trener — w jednej aplikacji</h2>
-            <p>Grafik, klienci, plany, pieniądze i statystyki rozmawiają ze sobą. Nic nie przepisujesz dwa razy.</p>
+            <h2>Co chcesz dziś zrobić?</h2>
+            <p>Wybierz zadanie i zobacz, jak wykonasz je w Hantly.</p>
         </div>
         <div class="ld-tabs" data-ld-tabs>
             <div class="ld-tablist" role="tablist" aria-label="Funkcje aplikacji">
@@ -309,7 +250,7 @@
         </figure>
         <div class="ld-client-copy">
             <div class="lp-eyebrow">Aplikacja dla Twoich klientów</div>
-            <h2>Klienci dostają aplikację z Twoim logo. I naprawdę do niej wracają.</h2>
+            <h2>Trening kończy się na sali. Plan zostaje w telefonie.</h2>
             <ul class="ld-checks">
                 <li><i class="bi bi-phone"></i><span><b>Bez sklepu z aplikacjami.</b> Link w wiadomości, ikona na ekranie telefonu, powiadomienia — jak zwykła aplikacja.</span></li>
                 <li><i class="bi bi-clipboard2-pulse"></i><span><b>Plan na dziś w kieszeni.</b> Ciężary z poprzedniego razu, filmy ćwiczeń, odhaczanie serii także bez internetu.</span></li>
@@ -436,14 +377,14 @@
     <div class="lp-container">
         <div class="ld-head">
             <div class="lp-eyebrow">Jak zacząć</div>
-            <h2>Pierwszego klienta zaprosisz jeszcze dziś</h2>
+            <h2>Trzy kroki do pierwszej rezerwacji</h2>
         </div>
         <ol class="ld-howto">
             <li data-ld-reveal><span class="ld-howto-n">1</span><h3>Zbuduj aplikację</h3><p>Nazwa, specjalizacja, kolory i oferta. Kreator pokazuje podgląd na żywo — publikujesz jednym kliknięciem.</p></li>
             <li data-ld-reveal><span class="ld-howto-n">2</span><h3>Ustaw swoje zasady</h3><p>Godziny pracy, rodzaje treningów, pakiety i zasady odwołań. Klientów zaimportujesz z pliku.</p></li>
             <li data-ld-reveal><span class="ld-howto-n">3</span><h3>Wyślij link klientom</h3><p>Rezerwują, płacą i trenują w Twojej aplikacji. Ty widzisz wszystko w jednym grafiku.</p></li>
         </ol>
-        <div class="ld-center"><a href="/register" class="lp-btn lp-btn-primary"><i class="bi bi-play-fill"></i>Zaczynam — krok 1</a></div>
+        <div class="ld-center"><a href="#marka" class="lp-btn lp-btn-primary">Zobacz swoją aplikację <i class="bi bi-arrow-up"></i></a></div>
     </div>
 </section>
 
@@ -452,8 +393,8 @@
     <div class="lp-container">
         <div class="ld-head">
             <div class="lp-eyebrow">Cennik</div>
-            <h2>Płacisz za to, czego używasz. Bez umów.</h2>
-            <p>Zacznij za darmo i przejdź na wyższy plan, gdy przybędzie klientów. Zmiana planu zajmuje minutę.</p>
+            <h2>Wybierz plan dla swojego studia</h2>
+            <p>Porównaj limity klientów i funkcje dostępne w każdym planie.</p>
         </div>
         @{ var mainPlans = HomeShared.MainPlans(_plans); }
         <PromoPricing Info="_promo" />
@@ -481,8 +422,8 @@
                             <li><i class="bi bi-check-circle-fill"></i>@label</li>
                         }
                     </ul>
-                    <a href="/register?plan=@plan.Id" class="lp-btn @(plan.IsFeatured ? "lp-btn-primary" : "lp-btn-ghost")">
-                        @(plan.MonthlyPrice == 0 ? "Zacznij za darmo" : $"Wybieram {plan.Name}")
+                    <a href="@(_lock.Closed ? "/start" : $"/register?plan={plan.Id}")" class="lp-btn @(plan.IsFeatured ? "lp-btn-primary" : "lp-btn-ghost")">
+                        @(_lock.Closed ? "Powiadom mnie" : plan.MonthlyPrice == 0 ? "Zacznij za darmo" : $"Wybieram {plan.Name}")
                     </a>
                 </div>
             }
@@ -518,7 +459,7 @@
                                 <th scope="row"></th>
                                 @foreach (var plan in _plans)
                                 {
-                                    <td class="@(plan.IsFeatured ? "is-featured" : "")"><a href="/register?plan=@plan.Id">@(plan.MonthlyPrice == 0 ? "Zacznij" : "Wybieram")</a></td>
+                                    <td class="@(plan.IsFeatured ? "is-featured" : "")"><a href="@(_lock.Closed ? "/start" : $"/register?plan={plan.Id}")">@(_lock.Closed ? "Powiadom mnie" : plan.MonthlyPrice == 0 ? "Zacznij" : "Wybieram")</a></td>
                                 }
                             </tr>
                         </tbody>
@@ -557,9 +498,20 @@
 <!-- CTA -->
 <section class="ld-cta">
     <div class="lp-container ld-cta-inner">
-        <span class="ld-cta-mascot">@Mascot("celebrate")</span>
-        <h2>@_s("cta_title", "Oddaj papierologię aplikacji. Wróć do trenowania.")</h2>
-        <p>@_s("cta_subtitle", "Zbuduj aplikację w kilka minut i zaproś pierwszych klientów jeszcze dziś. Okres próbny jest za darmo.")</p>
+            @if (_lock.Closed)
+            {
+                @* Zapisy zamknięte (Panel → Strona publiczna → Zapisy): odliczanie i „powiadom mnie” zamiast kreatora. *@
+                <div class="ld-launch">
+                    <span class="ld-launch-k"><i class="bi bi-calendar-event"></i>@(_lock.OpensAt is DateTime o ? $"Zapisy ruszają {RegistrationLockService.Friendly(o)}" : "Zapisy ruszają wkrótce")</span>
+                    @if (_lock.OpensAt is DateTime t && t > DateTime.UtcNow)
+                    {
+                        <Countdown Target="t" Css="cd-sm" />
+                    }
+                </div>
+            }
+
+        <h2>@_s("cta_title", "Jak wyglądałby Twój dzień z Hantly?")</h2>
+        <p>@_s("cta_subtitle", "Zacznij od grafiku, dodaj ofertę i udostępnij klientom własny link do zapisów.")</p>
         <div class="ld-ctas ld-cta-btns">
             @if (_lock.Closed)
             {
@@ -609,7 +561,6 @@ else
     /// <summary>Średnia i liczba wszystkich ocen w aplikacjach (nie tylko tych na stronie).</summary>
     private double _ratingAvg;
     private int _ratingCount;
-    private int _activeTrainers;
     private AssistantService.PublicLook _look = new(AssistantService.DefaultName, "live", null, m => $"/assistant/mascot/{m}.png");
 
     /// <summary>Kolory do wyboru w podglądzie hero (klucze jak w kreatorze — przechodzą do /register?kolor=).</summary>
@@ -617,16 +568,6 @@ else
         new[] { "lavender", "ocean", "forest", "rose", "sunset", "slate" }.Select(AppBuilderCatalog.ColorOf).ToArray();
 
     private static readonly System.Globalization.CultureInfo Pl = System.Globalization.CultureInfo.GetCultureInfo("pl-PL");
-
-    private record Pain(string Icon, string Before, string After);
-
-    private static readonly Pain[] _pains =
-    [
-        new("bi-whatsapp", "Zapisy na WhatsAppie o 23:00", "Klienci rezerwują sami — o każdej porze, w Twojej aplikacji."),
-        new("bi-journal-x", "Zeszyt z tym, kto ile zapłacił", "Zaległości w jednym miejscu. Wpłatę odhaczasz jednym kliknięciem."),
-        new("bi-person-dash", "Klient, który znika bez słowa", "Asystent widzi przerwy i spadek formy, zanim klient odejdzie."),
-        new("bi-file-earmark-pdf", "Plany w PDF-ach i notatkach", "Plan w telefonie klienta, a ciężary zapisują się same."),
-    ];
 
     /// <param name="Scene">Nazwa sceny w HomeScene.</param>
     private record DayStep(string Time, string Icon, string Title, string Text, string Scene, string Alt);
@@ -703,7 +644,7 @@ else
             var custom = _s(SiteSettingsService.Keys.HeroSubtitle, "");
             const string oldDefault = "Grafik i rezerwacje online, karnety, płatności, czat z klientem i plany treningowe — w jednej aplikacji pod Twoją marką. Klienci instalują ją na telefonie jak zwykłą apkę.";
             return string.IsNullOrWhiteSpace(custom) || custom == oldDefault
-                ? $"Grafik i zapisy online, płatności, plany treningowe i aplikacja dla Twoich klientów — wszystko pod Twoją marką. A asystent AI {_look.Name} codziennie mówi, kto czeka, kto zalega i kto może odejść."
+                ? "Klienci sami rezerwują treningi, płacą i sprawdzają plany. Ty masz grafik, pakiety i postępy całego studia w jednym miejscu."
                 : custom;
         }
     }
@@ -744,6 +685,5 @@ else
         _ratingCount = await db.AppFeedbacks.CountAsync();
         _ratingAvg = _ratingCount > 0 ? await db.AppFeedbacks.AverageAsync(f => f.Rating) : 0;
         _plans = await db.Plans.AsNoTracking().Where(p => p.IsActive).OrderBy(p => p.SortOrder).ToListAsync();
-        _activeTrainers = await db.Tenants.CountAsync(t => t.Status == TenantStatus.Active);
     }
 }
