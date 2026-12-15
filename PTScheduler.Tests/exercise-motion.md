@@ -1,0 +1,23 @@
+# Hantly exercise player
+
+The Portal viewer uses a locally hosted mesh. Exercise keys match the identifiers in the exercise catalog. Each sampled pose is generated procedurally. No motion capture clips or third-party workout videos are distributed. Muscle highlights are illustrative.
+
+## Rebuilding the athlete
+
+The mesh, targets and skin weights are bundled MakeHuman assets, released under [CC0](https://github.com/makehumancommunity/makehuman/blob/master/LICENSE.md). Source revision [a8bc2d5](https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data).
+
+Place these files from makehuman/data in one working directory and run `node path/to/PTScheduler.Tests/bake-motion.mjs` there with Node 22. Copy the generated trainer.bin to PTScheduler.Portal/wwwroot/motion.
+
+- 3dobjs/base.obj
+- rigs/default_weights.mhw
+- targets/macrodetails/caucasian-male-young.target
+- targets/macrodetails/universal-male-young-maxmuscle-averageweight.target
+
+The rig uses landmarks from rigs/default.mhskel. The baker applies the body targets, discards non-body helper geometry, merges skin influences into fourteen transforms and packs the four strongest per vertex.
+
+## Timing references
+
+- [Back squat protocol](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0248031) uses two seconds down followed by one second each at depth, ascending and at the top.
+- [Push-up protocol](https://pmc.ncbi.nlm.nih.gov/articles/PMC3867095/) and [pronated pull-up protocol](https://www.academia.edu/63349324/Differences_in_muscle_activity_during_the_chin_up_versus_lat_pulldown_exercise_An_electromyographic_study) use two seconds per phase.
+
+These references inform cadence only. The skeleton and poses are not clinically validated. Run `node --test PTScheduler.Tests/exercise-motion.test.mjs` to check animated joint geometry.

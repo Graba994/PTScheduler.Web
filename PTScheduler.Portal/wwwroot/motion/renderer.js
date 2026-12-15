@@ -1,17 +1,12 @@
-import {athlete,exercises,unit,cross} from './athlete.js';
+import {athlete,pose,exercises,unit,cross} from './athlete.js';
 
-// Lathed anatomical segments. Each ring specifies height, width and depth at that height.
+import {createSkin} from './skin.js';
+
+// Lathed equipment. Each ring specifies height, width and depth at that height.
 const shapes={
     shadow:[[0,0],[0,1]],
     tube:[[-.5,0],[-.5,.9],[-.46,1],[.46,1],[.5,.9],[.5,0]],
-    head:[[-.5,0],[-.48,.46,.54,.34],[-.39,.68,.78,.17],[-.17,.92,.99],[.06,1,1],[.3,.97,.94],[.43,.68,.74],[.5,0]],
-    torso:[[-.5,.48,.56],[-.4,.74,.85],[-.28,.70,.85],[-.18,.66,.82],[.02,.76,.92],[.18,.90,1],[.32,.99,.96],[.41,.94,.79],[.5,.29,.45]],
-    thigh:[[-.5,.65],[-.36,.79],[-.22,.91],[.05,1],[.27,1.08],[.43,1.02],[.5,.77]],
-    shorts:[[-.5,.91,.94],[-.27,.97,.97],[.12,1,1],[.4,.93,.91],[.5,.64,.65]],
-    calf:[[-.5,.54],[-.29,.58],[-.06,.78],[.12,1],[.25,1.02],[.4,.85],[.5,.82]],
-    upper:[[-.5,.73],[-.33,.87],[0,1.02],[.38,1.1],[.5,.8]],
-    forearm:[[-.5,.62],[-.26,.69],[.04,.93],[.21,1.08],[.36,1.07],[.5,.84]],
-    oval:Array.from({length:19},(_,i)=>[-.5*Math.cos(Math.PI*i/18),Math.sin(Math.PI*i/18)])
+    trainer:[[-.5,0],[-.47,.67,.67],[-.38,.88,1.04],[-.20,.95,1.1],[.07,.92,.79],[.30,.98,.46],[.45,.73,.38],[.5,0]]
 };
 function surface(rings) {
     const data=[], indices=[], n=26;
@@ -68,9 +63,10 @@ void main(){
     gl_FragColor=vec4(c,1.);
 }`;
 
-export function createRenderer(canvas) {
+export function createRenderer(canvas,geometry) {
     const gl=canvas.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:true});
     if(!gl) return null;
+    const skin=createSkin(gl,geometry);
     const program=gl.createProgram();
     function attach(type,source) {
         const shader=gl.createShader(type);
@@ -132,19 +128,23 @@ export function createRenderer(canvas) {
             const w=Math.round(canvas.clientWidth*ratio),h=Math.round(canvas.clientHeight*ratio);
             if(!w||!h) return;
             if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+            gl.useProgram(program);gl.enableVertexAttribArray(pos);gl.enableVertexAttribArray(normal);
             gl.viewport(0,0,w,h);
             gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
             const pitch=id==='Pushups'?.24:.105;
             const c=Math.cos(yaw),s=Math.sin(yaw),v=Math.sin(pitch),u=Math.cos(pitch);
-            gl.uniformMatrix3fv(uniforms.view,false,[c,-s*v,s*u,0,u,v,-s,-c*v,c*u]);
+            const view=[c,-s*v,s*u,0,u,v,-s,-c*v,c*u];
+            gl.uniformMatrix3fv(uniforms.view,false,view);
             const e=exercises[id], height=Math.max(e.height,(id==='Pullups'?1.56:id==='Pushups'?1.63+.4*Math.abs(s):2.08)*h/w);
             focus=e.center;
             gl.uniform2f(uniforms.size,height*w/h,height);
             athlete(id,t,draw);
+            gl.disableVertexAttribArray(pos);gl.disableVertexAttribArray(normal);
+            skin.draw(pose(id,t),view,height*w/h,height,focus);
         },
         dispose(){
             for(const m of Object.values(models)){gl.deleteBuffer(m.v);gl.deleteBuffer(m.i);}
-            gl.deleteProgram(program);
+            skin.dispose();gl.deleteProgram(program);
         }
     };
 }

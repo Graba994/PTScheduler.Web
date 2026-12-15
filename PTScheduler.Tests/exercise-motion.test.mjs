@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {pose,exercises,sub,athlete} from '../PTScheduler.Portal/wwwroot/motion/athlete.js';
 
+import {bones} from '../PTScheduler.Portal/wwwroot/motion/skin.js';
+
 const distance=(a,b)=>Math.hypot(...sub(a,b));
 for(const id in exercises){
     test(id + ' repeats, maintains contacts and keeps bone lengths stable',()=>{
@@ -10,6 +12,9 @@ for(const id in exercises){
         for(let i=0;i<=120;i++){
             const t=i/120;
             const p=pose(id,t);
+            const skin=bones(p);
+            assert.equal(skin.length,14*16);
+            assert.ok(skin.every(Number.isFinite));
             for(const [index,side] of p.sides.entries()){
                 const first=start.sides[index];
                 assert.ok(Math.abs(distance(side.shoulder,side.elbow)-.308)<.00001);
@@ -27,3 +32,7 @@ for(const id in exercises){
         }
     });
 }
+
+test('squat holds depth and returns to a stand on the planned beats',()=>{
+    for(const [t,u] of [[0,0],[.4,1],[.5,1],[.6,1],[.8,0],[1,0]]) assert.equal(pose('Barbell_Squat',t).u,u);
+});

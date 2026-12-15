@@ -2,7 +2,7 @@ import {createRenderer} from './renderer.js';
 import {exercises} from './athlete.js';
 
 // One player per visible exercise viewer. dispose() is also used on enhanced navigation.
-export function mountPlayer(host,initial) {
+export function mountPlayer(host,initial,geometry) {
     const canvas=host.querySelector('canvas'), stage=host.querySelector('.mp-stage');
     const play=host.querySelector('[data-play]'), speed=host.querySelector('[data-speed]');
     const range=host.querySelector('input'), phase=host.querySelector('.mp-phase');
@@ -22,7 +22,7 @@ export function mountPlayer(host,initial) {
         if(!renderer||staticMode) return;
         renderer.render(id,t,yaw);
         range.value=Math.round(t*1000);
-        const text=exercises[id].phases[t<.5?0:1];
+        const text=id==='Barbell_Squat' && ((t>=.4&&t<.6)||t>=.8) ? 'Zatrzymanie' : exercises[id].phases[t<.5?0:1];
         if(phase.textContent!==text) phase.textContent=text;
     }
     function tick(now){
@@ -57,7 +57,7 @@ export function mountPlayer(host,initial) {
     const observer=new IntersectionObserver(entries=>{
         visible=entries[0].isIntersecting;
         if(visible&&!renderer){
-            try { renderer=createRenderer(canvas); } catch { renderer=null; }
+            try { renderer=createRenderer(canvas,geometry); } catch { renderer=null; }
             if(!renderer){fallback();observer.disconnect();return;}
             mode.hidden=false;
             setMap(false);
@@ -71,7 +71,7 @@ export function mountPlayer(host,initial) {
     on(reduced,'change',()=>{playing=!reduced.matches;label();sync();});
     on(canvas,'webglcontextlost',event=>{event.preventDefault();fallback();});
     on(canvas,'webglcontextrestored',()=>{
-        renderer=createRenderer(canvas);
+        renderer=createRenderer(canvas,geometry);
         if(renderer){mode.hidden=false;setMap(false);}
     });
     on(play,'click',()=>{playing=!playing;label();sync();});

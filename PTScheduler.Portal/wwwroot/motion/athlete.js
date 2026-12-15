@@ -1,8 +1,8 @@
 // Metres, +Y up, +Z forward. Pose sampling is independent of the UI and frame rate.
 export const exercises = {
-    Barbell_Squat: {period:4.5, yaw:1.04, height:2.16, center:0.93, phases:['Zejście','Powrót']},
-    Pushups: {period:3.6, yaw:1.03, height:1.48, center:0.32, phases:['Opuszczanie','Powrót']},
-    Pullups: {period:4.2, yaw:2.55, height:2.68, center:1.41, phases:['Podciąganie','Opuszczanie']}
+    Barbell_Squat: {period:5, yaw:1.04, height:2.16, center:0.93, phases:['Zejście','Powrót']},
+    Pushups: {period:4, yaw:1.03, height:1.48, center:0.32, phases:['Opuszczanie','Powrót']},
+    Pullups: {period:4, yaw:2.55, height:2.68, center:1.41, phases:['Podciąganie','Opuszczanie']}
 };
 export const add=(a,b)=>a.map((v,i)=>v+b[i]);
 export const sub=(a,b)=>a.map((v,i)=>v-b[i]);
@@ -22,10 +22,13 @@ function elbow(a,b,hint) {
 
 export function pose(id,phase) {
     const squat=id==='Barbell_Squat', push=id==='Pushups';
-    const u=.5-.5*Math.cos(phase*Math.PI*2);
+    // 2-1-1-1 squat and two-second controlled phases for the other drills.
+    const time=phase*exercises[id].period;
+    const drive=squat ? Math.min(1,time/2,Math.max(0,4-time)) : Math.min(time,4-time)/2;
+    const u=drive*drive*(3-2*drive);
     let tilt, hip, ankle, knee, bar;
     if(squat) {
-        const a=.06+.50*u, b=.09+1.49*u;
+        const a=.055+.50*u+.056*Math.sin(Math.PI*u), b=.065+1.45*u;
         // Project bones onto the sagittal plane as the knees move outwards.
         const lateralKnee=.164+.064*u;
         const tibia=Math.sqrt(.432**2-(lateralKnee-.18)**2);
@@ -53,7 +56,7 @@ export function pose(id,phase) {
     const body=(x,y,z)=>add(add(hip,[x,0,0]),add(mul(up,y),mul(front,z)));
     if(squat) bar=body(0,.555,-.088);
     const sides=[-1,1].map(s=>{
-        const shoulder=body(.203*s,.554,0);
+        const shoulder=body(.203*s,.554, push?-.009*(1-u):0);
         const wrist=push ? [s*.294,.071,.556] : add(bar,[s*(squat?.365:.352),-.031,squat?-.021:0]);
         const joint=elbow(shoulder,wrist,push?[s*.62,0,-1]:squat?[s*.1,-1,-.38]:[s*.66,-1,-.69]);
         return {s,shoulder,wrist,elbow:joint,hip:body(.093*s,0,0),
@@ -65,13 +68,13 @@ export function pose(id,phase) {
 
 // Each shape has a local vertical axis and a forward direction.
 export function athlete(id,phase,draw) {
-    const {squat,push,bar,body,up,front,tilt,hip,sides,u}=pose(id,phase);
+    const {squat,push,bar,front,sides}=pose(id,phase);
     const pull=!push&&!squat;
-    const skin='#d7deee', dark='#26263e', shoe='#444864', light='#fcfcff';
+    const dark='#26263e', shoe='#444864', light='#fcfcff';
     const active=squat?'#22daca':push?'#ff526e':'#ac78ff';
     const aux=squat?'#e495bd':push?'#ffa878':'#6aaaff';
     const part=(type,center,axis,width,length,depth,color,face=front)=>draw(type,center,axis,[width,length,depth],color,face);
-    const oval=(center,w,h,d,c,axis=up,face=front)=>part('oval',center,axis,w,2*h,d,c,face);
+
     const bone=(type,a,b,w,d,color,face=front)=>part(type,mix(a,b,.5),sub(b,a),w,Math.hypot(...sub(b,a)),d,color,face);
     const rod=(a,b,r,c)=>bone('tube',a,b,r,r,c,Z);
     // Soft contact shadows in world space, beneath hand and foot placements.
@@ -102,59 +105,17 @@ export function athlete(id,phase,draw) {
             }
         }
     }
-    // Rib cage, pelvis, neck and head.
-    part('torso',body(0,.308,0),up,.207,.635,.122,skin);
-    oval(body(0,.022,-.007),.168,.147,.117,dark);
-    part('tube',body(0,.115,0),up,.149,.044,.108,dark);
-    part('tube',body(0,.133,0),up,.148,.009,.108,'#8975ff');
-    bone('oval',body(0,.538,0),body(0,.725,.028),.063,.066,skin);
-    const headAngle=tilt*(squat?.34:push?.93:.54);
-    const headUp=[0,Math.cos(headAngle),Math.sin(headAngle)],headFront=[0,-Math.sin(headAngle),Math.cos(headAngle)];
-    const skull=add(body(0,.645,.019),mul(headUp,.115));
-    const head=(x,y,z)=>add(add(skull,[x,0,0]),add(mul(headUp,y),mul(headFront,z)));
-    part('head',skull,headUp,.092,.245,.109,skin,headFront);
-    oval(head(0,.063,-.015),.096,.064,.110,dark,headUp,headFront);
-    oval(head(0,-.02,.099),.016,.031,.019,skin,headUp,headFront);
-    for(const {s,shoulder,wrist,elbow,hip:leg,knee,ankle} of sides){
-        oval(head(s*.088,-.011,-.01),.014,.028,.018,skin,headUp,headFront);
-        bone('oval',body(s*.012,.604,-.012),body(s*.215,.529,-.012),.057,.078,skin);
-        oval(body(s*.092,.474,.083),.098,.074,.047,push?active:skin);
-        oval(body(s*.125,.378,-.063),.071,.161,.057,pull?active:skin,add(up,[s*.22,0,0]));
-        oval(body(s*.081,.489,-.081),.093,.105,.054,pull?aux:skin);
-        for(let i=0;i<3;i++) oval(body(s*.041,.346-.066*i,.092-i*.004),.044,.037,.019,skin);
-        // Deltoids, biceps, triceps and tapered forearm.
-        const upper=sub(elbow,shoulder);
-        bone('upper',elbow,shoulder,.059,.059,skin);
-        oval(shoulder,.078,.091,.081,push?aux:skin,upper);
-        oval(mix(shoulder,elbow,.53),.064,.124,.068,pull?aux:push?'#ffad8b':skin,upper);
-        oval(elbow,.049,.051,.049,skin);
-        bone('forearm',wrist,elbow,.051,.051,skin);
-        bone('tube',mix(wrist,elbow,.08),mix(wrist,elbow,.175),.039,.038,dark);
-        if(push){
-            oval(add(wrist,[0,-.028,.041]),.049,.037,.082,skin,Y,Z);
-            for(let f=-1;f<=2;f++) oval(add(wrist,[f*.021-.011,-.055,.122]),.011,.013,.047,skin,Y,Z);
-        }else{
-            oval(add(wrist,[0,.026,0]),.055,.059,.048,skin,Y,Z);
-            oval(add(wrist,[-s*.03,.005,.033]),.026,.03,.022,skin,Y,Z);
-        }
-        // Thigh, shorts, patella and calf.
-        const thigh=sub(leg,knee), shin=sub(knee,ankle);
-        const thighFront=unit(cross(X,thigh)), calfFront=unit(cross(X,shin));
-        bone('thigh',knee,leg,.088,.096,skin,thighFront);
-        oval(add(mix(knee,leg,.48),mul(thighFront,.048)),.084,.192,.065,squat?active:skin,thigh,thighFront);
-        oval(add(mix(knee,leg,.54),mul(thighFront,-.061)),.071,.168,.042,squat?aux:skin,thigh,thighFront);
-        oval(add(leg,mul(front,-.036)),.095,.10,.10,squat?'#73517d':dark);
-        bone('shorts',mix(knee,leg,.64),add(leg,mul(unit(thigh),.058)),.104,.126,dark,thighFront);
-        bone('tube',mix(knee,leg,.64),mix(knee,leg,.67),.097,.12,'#927aff',thighFront);
-        oval(knee,.065,.067,.067,skin);
-        bone('calf',ankle,knee,.064,.064,skin,calfFront);
-        oval(add(mix(ankle,knee,.62),mul(calfFront,-.033)),.053,.125,.043,squat?'#84c7e4':skin,shin,calfFront);
-        bone('tube',ankle,mix(ankle,knee,.24),.041,.042,light,calfFront);
+    for(const {s,ankle,knee} of sides){
+        const shin=sub(knee,ankle);
+        bone('tube',ankle,add(ankle,mul(shin,.135)),.043,.044,dark,Z);
         const shoeUp=push?[0,.15,-.989]:pull?[0,.82,.57]:Y;
         const toe=push?[0,-.989,-.15]:pull?[0,-.57,.82]:[s*.23,0,.973];
         const foot=(h,d)=>add(ankle,add(mul(shoeUp,h),mul(toe,d)));
-        oval(foot(-.028,.04),.058,.061,push?.093:.143,shoe,shoeUp,toe);
-        oval(foot(-.069,.04),.061,.022,push?.093:.147,light,shoeUp,toe);
-        oval(foot(.005,.072),.049,.024,.048,'#9581fb',shoeUp,toe);
+        const length=push?.216:.28;
+        const center=push?.018:.052;
+        part('trainer',foot(-.029,center),toe,.059,length,.066,shoe,shoeUp);
+        part('tube',foot(-.077,center),shoeUp,.061,.029,length*.51,light,toe);
+        part('tube',foot(-.060,center),shoeUp,.06,.008,length*.51,'#8e71ff',toe);
+        for(let i=0;i<3;i++)part('tube',foot(.01-i*.008,.036+i*.019),shoeUp,.037,.008,.005,light,toe);
     }
 }

@@ -365,8 +365,14 @@
             const lazy = new IntersectionObserver(entries => {
                 if (!entries[0].isIntersecting) return;
                 lazy.disconnect();
-                import('/motion/player.js').then(({ mountPlayer }) => {
-                    if (!disposed) player = mountPlayer(anatomy.querySelector('.mp-view'), exercise);
+                Promise.all([
+                    import('/motion/player.js'),
+                    fetch('/motion/trainer.bin').then(response => {
+                        if (!response.ok) throw Error('Missing athlete model');
+                        return response.arrayBuffer();
+                    })
+                ]).then(([{ mountPlayer }, geometry]) => {
+                    if (!disposed) player = mountPlayer(anatomy.querySelector('.mp-view'), exercise, geometry);
                 }).catch(() => { /* The muscle map remains available without the 3D module. */ });
             }, { rootMargin: '350px' });
             lazy.observe(anatomy);
