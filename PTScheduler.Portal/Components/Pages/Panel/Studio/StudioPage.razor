@@ -115,13 +115,16 @@
                 <div class="p-3 rounded-3 bg-body-tertiary mb-3">
                     <div class="d-flex align-items-center gap-2 mb-2">
                         <img src="/assistant/mascot/hello.png" width="46" height="46" alt="" />
-                        <div><b>Historie z Hantelkiem</b><div class="small text-muted">Gotowe animacje 9:16 · scenariusze do edycji</div></div>
+                        <div><b>Historie z Hantelkiem</b><div class="small text-muted">Wybierz odcinek i dopasuj tekst lektora w szkicu.</div></div>
                     </div>
-                    <div class="d-flex gap-2 flex-wrap mb-3">
+                    <div class="episode-picker mb-3">
                         @foreach (var option in StudioVideos.Stories)
                         {
-                            <button type="button" class="btn btn-sm @(_story == option ? "btn-primary" : "btn-outline-secondary")"
-                                    aria-pressed="@(_story == option ? "true" : "false")" @onclick="() => _story = option">@option.Title</button>
+                            <button type="button" class="episode-card"
+                                    aria-pressed="@(_story == option ? "true" : "false")" @onclick="() => _story = option">
+                                <img src="@($"/img/shorts/{option.Mode}.jpeg")" loading="lazy" alt="" />
+                                <span>@option.Title</span>
+                            </button>
                         }
                     </div>
                     <label class="form-check">

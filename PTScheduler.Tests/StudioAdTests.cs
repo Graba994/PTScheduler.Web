@@ -19,6 +19,8 @@ public class StudioAdTests
     [InlineData(false, 5)]
     public void HantelekStories_CueBelongsToNarration(bool shortCut, int count)
     {
+        StudioVideos.Stories.Select(s => s.Mode).Should().BeEquivalentTo(
+            new[] { "snooze", "lift", "send", "calendar", "pass", "strength" });
         foreach (var story in StudioVideos.Stories)
         {
             var scenes = StudioVideos.StoryScenes(story, shortCut);
