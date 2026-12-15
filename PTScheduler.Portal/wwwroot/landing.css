@@ -834,7 +834,7 @@ html:not(.ld-js) .sc :is(.sc-push, .sc-card, .sc-tips li, .sc-chips, .sc-note, .
 .sales { --ink:#19152a; --purple:#6434d5; --muted:#56546b; background:white; color:var(--ink); margin-top:64px }
 .sales [id] { scroll-margin-top:86px }
 .sales .hs-wrap { width:min(1190px,100%); padding-inline:clamp(20px,3vw,40px); margin-inline:auto }
-.sales :is(h1,h2,h3) { font-family:var(--pts-font-display); font-weight:750; letter-spacing:-.05em; text-wrap:balance; margin:0 }
+.sales :is(h1,h2,h3) { font-family:var(--pts-font-display); font-weight:750; letter-spacing:-.035em; text-wrap:balance; margin:0 }
 .sales h2 { font-size:clamp(2rem,3.55vw,3rem); line-height:1.1 }
 .sales :is(.hs-lead,#klienci,#dzien,.hs-prices>.hs-wrap,.hs-benefits>div)>p { color:var(--muted); line-height:1.65; font-size:1.07rem; margin:18px 0 }
 .hs-kicker { font-size:.76rem; font-weight:800; letter-spacing:.11em; text-transform:uppercase; color:var(--purple); margin-bottom:20px; display:flex; align-items:center; gap:10px }
@@ -843,7 +843,7 @@ html:not(.ld-js) .sc :is(.sc-push, .sc-card, .sc-tips li, .sc-chips, .sc-note, .
 .hs-grid,.hs-proof,.hs-work,.hs-faq { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(36px,6vw,92px); align-items:center }
 .hs-grid { grid-template-columns:minmax(0,.96fr) minmax(0,1.04fr); gap:4%; padding-block:clamp(70px,7vw,105px) }
 .hs-lead { z-index:1 }
-.hs-lead h1 { font-size:clamp(2.8rem,4.55vw,3.95rem); line-height:1.075; font-weight:800; letter-spacing:-.064em; text-wrap:initial }
+.hs-lead h1 { font-size:clamp(2.8rem,4.3vw,3.7rem); line-height:1.12; font-weight:750; letter-spacing:-.044em; text-wrap:initial }
 .hs-lead em { font-style:normal; color:var(--purple) }
 .sales .hs-lead>p { font-size:clamp(1.05rem,1.4vw,1.18rem); max-width:475px; margin:24px 0 30px }
 .hs-actions { display:flex; gap:24px; align-items:center; flex-wrap:wrap }
@@ -875,7 +875,7 @@ html:not(.ld-js) .sc :is(.sc-push, .sc-card, .sc-tips li, .sc-chips, .sc-note, .
 .hs-week>div:nth-child(3n) b { background:#daf7ef; color:#186753 }
 .hs-week>div:nth-child(7n) b { background:#ffeddc; color:#8d431a }
 .hs-week>div b.hs-active { background:#6933db; color:white }
-.hs-notice { position:absolute; bottom:-5%; right:2%; gap:2.3cqw; padding:2.3cqw 3cqw; background:white; border:1px solid #eeebf7; border-radius:2.8cqw; box-shadow:0 16px 46px #2c126337; font-size:2.7cqw }
+.hs-notice { position:absolute; bottom:-8%; right:0; gap:2.3cqw; padding:2.3cqw 3cqw; background:white; border:1px solid #eeebf7; border-radius:2.8cqw; box-shadow:0 16px 46px #2c126337; font-size:2.7cqw }
 .hs-notice span { display:block; font-size:2.3cqw; color:var(--muted); margin-top:.4cqw }
 .hs-notice i { font-size:3.6cqw; color:#138061; margin-left:3cqw }
 .hs-notice i:first-child { margin:0; background:#dcf7ee; border-radius:2cqw; padding:1.2cqw 2cqw }
@@ -926,7 +926,7 @@ html:not(.ld-js) .sc :is(.sc-push, .sc-card, .sc-tips li, .sc-chips, .sc-note, .
 @media(max-width:760px) {
     .hs-grid { padding-block:42px 62px; gap:54px }
     .hs-kicker { font-size:.65rem; margin-bottom:14px }
-    .hs-lead h1 { font-size:clamp(2rem,9vw,3rem) }
+    .hs-lead h1 { font-size:clamp(1.9rem,8.9vw,3rem) }
     .sales .hs-lead>p { margin:18px auto 22px; font-size:1rem }
     .hs-lead>small { font-size:.74rem; margin:12px auto 0; max-width:295px }
     .hs-actions { gap:14px; font-size:.9rem }
