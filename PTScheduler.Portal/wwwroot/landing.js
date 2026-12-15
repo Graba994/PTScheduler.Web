@@ -359,18 +359,42 @@
         }
         var anatomy = root.querySelector('#hx-anatomy');
         var lifts = root.querySelectorAll('.hx-lifts button');
+        let player, disposed = false;
+        let exercise = lifts[0].dataset.exercise;
+        if (window.IntersectionObserver && window.ResizeObserver) {
+            const lazy = new IntersectionObserver(entries => {
+                if (!entries[0].isIntersecting) return;
+                lazy.disconnect();
+                Promise.all([
+                    import('/motion/player.js'),
+                    fetch('/motion/trainer.bin').then(response => {
+                        if (!response.ok) throw Error('Missing athlete model');
+                        return response.arrayBuffer();
+                    })
+                ]).then(([{ mountPlayer }, geometry]) => {
+                    if (!disposed) player = mountPlayer(anatomy.querySelector('.mp-view'), exercise, geometry);
+                }).catch(() => { /* The muscle map remains available without the 3D module. */ });
+            }, { rootMargin: '350px' });
+            lazy.observe(anatomy);
+            observers.push({disconnect() {
+                disposed = true;
+                lazy.disconnect();
+                player?.dispose();
+            }});
+        }
         lifts.forEach(function (btn) {
             btn.onclick = function () {
                 lifts.forEach(function (b) { b.setAttribute('aria-pressed',String(b === btn)); });
+                exercise = btn.dataset.exercise;
+                player?.select(exercise);
                 anatomy.querySelector('img').src = btn.dataset.file;
                 anatomy.querySelector('h3').textContent = btn.firstElementChild.textContent;
                 anatomy.querySelector('b').textContent = btn.dataset.main;
-                anatomy.querySelector('span').textContent = btn.dataset.extra;
+                anatomy.querySelector('.mp-info span').textContent = btn.dataset.extra;
                 if (!reduce && anatomy.animate) anatomy.animate([{opacity:.55,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:240});
                 track('exercise');
             };
         });
-        root.querySelector('#hr-film').onplaying = function () { track('film'); };
         flow.onclick = function (ev) { if (ev.target.closest('[data-hr-hour]')) track('booking'); };
         var dock = root.querySelector('.hx-dock');
         if (dock && root.querySelector('#cennik') && window.IntersectionObserver) {
@@ -427,29 +451,6 @@
         calc.oninput = update;
         update();
 
-        var film = root.querySelector('#hr-film');
-        var chapters = Array.from(root.querySelectorAll('[data-hr-start]'));
-        function highlight() {
-            var current = chapters.filter(function (btn) { return Number(btn.dataset.hrStart) <= film.currentTime * 1000 + 1; }).pop();
-            chapters.forEach(function (btn) {
-                btn.setAttribute('aria-current', String(btn === current));
-                btn.querySelector('i').className = btn === current && !film.paused ? 'bi bi-pause-fill' : 'bi bi-play-fill';
-            });
-        }
-        film.ontimeupdate = film.onplay = film.onpause = highlight;
-        chapters.forEach(function (btn) {
-            btn.disabled = false;
-            btn.onclick = function () {
-                if (!film.paused && btn.getAttribute('aria-current') === 'true') {
-                    film.pause();
-                    return;
-                }
-                film.currentTime = Number(btn.dataset.hrStart) / 1000;
-                film.play().catch(function () { film.focus(); });
-                if (window.innerWidth <= 760) film.scrollIntoView({ block:'center', behavior:reduce ? 'instant' : 'smooth' });
-            };
-        });
-        highlight();
     }
 
     function init() {
