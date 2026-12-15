@@ -2,7 +2,6 @@
 //  - podgląd aplikacji w hero: wpisana nazwa i kolor od razu na telefonie (bez wpisywania — przykładowe marki po kolei),
 //  - sceny (HomeScene.razor): oś czasu z data-at / data-count / data-type / kursorem („-” chowa kursor), grają tylko na ekranie,
 //  - filmy z aplikacji grają tylko, gdy są na ekranie (i nie przy „ogranicz ruch”),
-//  - oś „dzień z Hantly”: aktywny krok wg przewijania, obok przyklejony ekran,
 //  - zakładki funkcji (klawiatura: strzałki, Home, End),
 //  - wejście elementów przy przewijaniu.
 // Działa po zwykłym wczytaniu i po nawigacji Blazora (enhancedload).
@@ -38,30 +37,6 @@
         if (reduce) list.forEach(function (v) { v.setAttribute('controls', ''); });
     }
 
-    function story(root) {
-        var grid = root.querySelector('[data-ld-story]');
-        if (!grid || !('IntersectionObserver' in window)) return;
-        var steps = grid.querySelectorAll('[data-ld-step]');
-        var stage = grid.querySelectorAll('[data-ld-stage]');
-        function activate(i) {
-            steps.forEach(function (s) { s.classList.toggle('is-active', s.getAttribute('data-ld-step') === String(i)); });
-            stage.forEach(function (s) {
-                var on = s.getAttribute('data-ld-stage') === String(i);
-                s.classList.toggle('is-active', on);
-                var v = s.querySelector('video');
-                if (v) {
-                    if (on && !reduce) { v.preload = 'auto'; try { v.currentTime = 0; } catch (e) { } var p = v.play(); if (p && p.catch) p.catch(function () { }); }
-                    else { v.pause(); }
-                }
-            });
-            syncScenes();
-        }
-        var io = new IntersectionObserver(function (entries) {
-            entries.forEach(function (e) { if (e.isIntersecting) activate(e.target.getAttribute('data-ld-step')); });
-        }, { rootMargin: '-45% 0px -45% 0px', threshold: 0 });
-        steps.forEach(function (s) { io.observe(s); });
-        observers.push(io);
-    }
 
     // ── Podgląd aplikacji w hero ──
     function monogram(name) {
@@ -137,8 +112,7 @@
 
         function sync() {
             list.forEach(function (sc) {
-                var item = sc.closest('[data-ld-stage]');
-                var want = sc.__ld.vis && (!item || item.classList.contains('is-active'));
+                var want = sc.__ld.vis && !sc.closest('[hidden]');
                 if (want && !sc.__ld.run) play(sc);
                 else if (!want && sc.__ld.run) stop(sc);
             });
@@ -240,6 +214,15 @@
                     if (panel) panel.hidden = !on;
                 });
                 if (focus) t.focus();
+                syncScenes();
+            }
+            if (box.querySelector('[data-scene]')) {
+                root.querySelectorAll('[data-feature]').forEach(function (link) {
+                    link.addEventListener('click', function () {
+                        var tab = list.find(function (t) { return t.dataset.scene === link.dataset.feature; });
+                        if (tab) select(tab, false);
+                    });
+                });
             }
             list.forEach(function (t, i) {
                 t.addEventListener('click', function () { select(t, false); });
@@ -293,7 +276,7 @@
         var root = document.querySelector('.ld');
         if (!root) return;
         document.documentElement.classList.add('ld-js');
-        live(root); scenes(root); videos(root); story(root); tabs(root); reveal(root); laterLink(root); snap(root);
+        live(root); scenes(root); videos(root); tabs(root); reveal(root); laterLink(root); snap(root);
     }
 
     // Dla stron interaktywnych (np. prezentacja w Panelu): ponowne uruchomienie scen po renderze Blazora,

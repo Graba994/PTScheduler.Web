@@ -912,3 +912,87 @@ html:not(.ld-js) .sc :is(.sc-push, .sc-card, .sc-tips li, .sc-chips, .sc-note, .
     .ha-alert { animation:ld-rise .55s .3s both; }
     .ha-buttons a:hover { transform:translateY(-2px); }
 }
+
+/* Publiczna prezentacja produktu */
+.ld :is(.ld-head,.ld-client-copy,.ld-ai-copy,.ld-garmin-copy,.ld-cta-inner) h2 {
+    font-size:clamp(2rem,4vw,3.55rem); letter-spacing:-.052em; line-height:1.07; text-wrap:balance;
+}
+.ld :is(#funkcje,#szablony,#cennik,#opinie,.ld-start) .ld-head {
+    max-width:none; text-align:left; margin:0 0 32px;
+}
+.ld :is(#funkcje,#szablony,#cennik,#opinie,.ld-start) .ld-head p { max-width:640px }
+.ld #funkcje { background:#f6f5fc; padding-block:clamp(45px,6vw,88px) }
+#funkcje .ld-tabs { background:white; padding:clamp(14px,3vw,40px); border-radius:30px; box-shadow:0 20px 60px #2b17510d }
+#funkcje .ld-tablist { justify-content:flex-start; border-bottom:1px solid #ebe8f1; padding-bottom:18px; margin-bottom:24px }
+#funkcje .ld-tab { border-radius:12px }
+#funkcje .ld-tab[aria-selected=true] { background:#211632; color:white }
+#funkcje .ld-tab[aria-selected=true] i { color:#74f4ce }
+#funkcje .ld-scene-box { background:linear-gradient(130deg,#d9ceff,#e6fff6); padding:clamp(8px,2vw,28px); border-radius:20px }
+#funkcje .ld-panel-copy h3,.ha-moment h3 { font-size:clamp(1.5rem,2.4vw,2.15rem); letter-spacing:-.04em; font-weight:800; line-height:1.12 }
+#dzien { background:radial-gradient(ellipse at 86% 85%,#40246a,transparent 58%),#151120; padding-block:clamp(52px,7vw,100px) }
+.ha-day .ld-head { text-align:left; margin:0 }
+.ha-hours { display:flex; gap:8px; margin:28px 0 }
+.ha-hours button { display:flex; align-items:center; justify-content:center; gap:8px; color:white; background:#ffffff0d; border:1px solid #ffffff36; padding:12px clamp(8px,2vw,24px); font-weight:700; border-radius:14px }
+.ha-hours button[aria-selected=true] { background:#71f2c8; color:#152721 }
+.ha-hours button:hover { border-color:#71f2c8 }
+.ha-moment:not([hidden]) { display:grid; gap:clamp(22px,6vw,96px); align-items:center }
+.ha-moment h3 { color:white }
+.ha-moment p { color:#ddd6ed; font-size:1.06rem; line-height:1.7; margin:16px 0 24px }
+.ha-moment a { color:#79f4ce; font-weight:700 }
+.ha-moment .sc { max-width:620px; color:var(--pts-text) }
+.ld-client-copy .ha-go,#faq .ha-go { display:inline-flex; gap:14px; align-items:center; font-weight:700; padding:14px 20px; border-radius:14px; text-decoration:none; margin-top:24px }
+#klienci { background:radial-gradient(ellipse 32% 42% at 24% 32%,#c0f8e6,transparent),white }
+#klienci .ld-checks li { flex-direction:column; gap:10px; padding:16px 0; border-top:1px solid #e6e2ec }
+#klienci .ld-checks b { display:block; margin-bottom:5px }
+#garmin { background:#e9fbf6 }
+#garmin .ld-garmin-card { transform:rotate(2deg); box-shadow:0 24px 60px #184d4326 }
+#ai { background:linear-gradient(120deg,#ede5ff,#f9f8ff); padding-block:clamp(54px,7vw,104px) }
+#ai .ld-ai-trust li { background:#ffffffba; padding:16px; border-radius:16px }
+.ld #demo { background:#191226; color:white }
+.ld #demo .dm-copy :is(h2,p,li,.dm-eyebrow) { color:white }
+.ld #demo .dm-card { background:white; color:#211632; border-radius:20px }
+.ld #demo .dm-card:nth-child(2) { background:#ceffef }
+#marka { background:linear-gradient(130deg,#fffcff,#e9e1ff) }
+#marka .ha-pitch h2 { letter-spacing:-.055em }
+#szablony { background:#191426; color:#fff }
+#szablony :is(h2,.lp-tpl b) { color:white }
+#szablony :is(.ld-head p,.lp-tpls-more,.lp-tpl small) { color:#ddd6ec }
+#szablony .lp-eyebrow { color:#76f6d2 }
+.ha-stats { display:flex; gap:clamp(16px,5vw,70px); margin-bottom:36px }
+.ha-stats span { display:flex; flex-wrap:wrap; gap:6px; align-items:baseline; color:#e7dff7; font-size:clamp(.8rem,1.4vw,1rem) }
+.ha-stats b { font-size:clamp(1.6rem,3vw,2.6rem); color:#c8a9ff; line-height:1 }
+#szablony .lp-tpl { background:#282038; padding:12px; border-radius:20px }
+#szablony .lp-tpl figcaption { padding:6px }
+#opinie .lp-review { background:#f5f2ff; border:none; border-radius:22px }
+.ld .ld-start { background:white }
+.ld-start .ld-howto li { border:none; border-radius:24px; padding:28px; background:#efe9ff }
+.ld-start .ld-howto li:nth-child(2) { background:#d7faee }
+.ld-start .ld-howto li:last-child { background:#231937 }
+.ld-start .ld-howto li:last-child :is(h3,p,.ld-howto-n) { color:white }
+.ld-start .ld-howto-n { display:block; width:auto; height:auto; background:none; color:#2a1c43; font-size:2.9rem; line-height:1; letter-spacing:-.07em; margin-bottom:32px }
+#cennik { background:#f5f4fa }
+#cennik .lp-price { border-radius:24px; border:1px solid #e4dff0; box-shadow:none }
+#cennik .lp-price.featured { background:linear-gradient(#e9defe,white 280px); border:2px solid #7240d1; box-shadow:0 16px 45px #562d9a1a }
+#cennik .lp-price-badge { background:#211735; color:white }
+#cennik .ld-compare { background:white; border-radius:18px }
+#faq .ld-head { text-align:left; margin:0 0 28px }
+#faq .lp-faq { width:100%; margin:0 }
+#faq details { border:none; border-radius:16px; margin-bottom:8px; background:#f6f5fa; padding:0 18px; display:flow-root }
+#faq details[open] { background:#eee8ff }
+.ld .ld-cta { background:radial-gradient(ellipse at 0% 115%,#214849,transparent 48%),radial-gradient(ellipse at 94% 0%,#52377b,transparent 58%),#171222; padding-block:clamp(58px,8vw,116px) }
+@media(min-width:992px) {
+    .ha-moment:not([hidden]) { grid-template-columns:minmax(0,2fr) minmax(0,3fr); min-height:380px }
+    #klienci .ld-checks { display:grid; grid-template-columns:repeat(2,1fr); gap:8px 24px }
+    #faq .lp-container { display:grid; grid-template-columns:1fr 1.65fr; gap:60px; align-items:start }
+    #faq .ld-head { position:sticky; top:110px }
+    #szablony .lp-tpls { gap:18px }
+    .ld #demo .dm-cards { display:grid; grid-template-columns:1fr; gap:12px }
+}
+@media(max-width:600px) {
+    .ha-hours button { flex:1; gap:5px; font-size:.92rem }
+    #funkcje .ld-tablist { flex-wrap:wrap; gap:5px; margin-inline:0; padding-inline:0; overflow:visible }
+    #funkcje .ld-tab { padding:9px; font-size:.82rem }
+    #klienci .ld-checks li { flex-direction:row }
+    #garmin .ld-garmin-card { transform:none }
+    #szablony .lp-tpl { padding:8px }
+}
