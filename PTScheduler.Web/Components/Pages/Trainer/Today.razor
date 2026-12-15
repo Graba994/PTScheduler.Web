@@ -1,4 +1,5 @@
 @page "/dzis"
+@implements IDisposable
 @using System.Globalization
 @using Microsoft.AspNetCore.Authorization
 @using PTScheduler.Application.DTOs
@@ -254,6 +255,27 @@
     private string _userId = "";
     private string _role = "";
     private int _revision;
+    private Timer? _timer;
+
+    protected override void OnInitialized() =>
+        _timer = new Timer(_ => InvokeAsync(Tick), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
+
+    private void Tick()
+    {
+        if (_loading || _day != _today) return;
+        var now = Clock.LocalNow;
+        if (DateOnly.FromDateTime(now) != _today)
+        {
+            if (!_busy && _noteFor is null) Nav.Refresh();
+            return;
+        }
+        _now = now;
+        _nextId = _visits.FirstOrDefault(x => x.S.Status is SessionStatus.Scheduled or SessionStatus.AwaitingPackage
+            && x.S.EndTime > _now)?.S.Id;
+        StateHasChanged();
+    }
+
+    public void Dispose() => _timer?.Dispose();
     private string? _daySummary, _mascot, _error, _noteText;
     private int? _noteFor;
     private readonly Dictionary<int, string> _flash = [];

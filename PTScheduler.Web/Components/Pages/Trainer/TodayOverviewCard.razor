@@ -109,7 +109,7 @@
     [Parameter] public int Revision { get; set; }
 
     private static readonly CultureInfo Pl = CultureInfo.GetCultureInfo("pl-PL");
-    private bool CanBook => Role is Roles.Trainer or Roles.Admin;
+    private bool CanBook => Role is Roles.Trainer or Roles.Admin or Roles.Subordinate;
     private List<TodayOverview.TaskRow>? _packages, _contacts;
     private List<DateTime>? _starts;
     private SessionTypeDto? _type;
@@ -128,6 +128,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        _starts?.RemoveAll(s => s <= Now);
         if (string.IsNullOrEmpty(UserId) || _loaded == Revision) return;
         var revision = _loaded = Revision;
         _loading = true;
