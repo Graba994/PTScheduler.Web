@@ -1106,3 +1106,8 @@ body:has(.wx) .pts-footer { background:radial-gradient(ellipse at 18% 0,#31224a,
     .wx-calc label { font-size:.85rem }
     .wx-story p { font-size:1rem }
 }
+
+.wx-versus { border-block:1px solid #ffffff36; width:100%; padding:14px 0; margin-bottom:8px }
+.wx-versus summary { cursor:pointer; font-weight:700 }
+.wx-versus p { margin:12px 0 0 }
+.wx-versus p b { display:block; font-size:.95rem; color:#88f5d2 }

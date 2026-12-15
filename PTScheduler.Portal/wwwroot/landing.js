@@ -288,9 +288,10 @@
             const valid = fields.every(f => f.value && f.validity.valid);
             const match = valid && all('.wx-fit [data-cap]').find(p =>
                 (+p.dataset.cap >= 9999 || +p.dataset.cap >= +fields[0].value) &&
-                (+p.dataset.team >= 9999 || +p.dataset.team >= +fields[1].value));
+                (+p.dataset.team >= 9999 || Math.max(1, +p.dataset.team) >= +fields[1].value));
+            const listed = match && all('[data-package]').some(p => p.dataset.package === match.textContent);
             el('.wx-fit strong').textContent = !valid ? 'Podaj dodatnie liczby całkowite' :
-                match ? match.textContent : 'Zapytaj o większe limity';
+                match ? match.textContent + (listed ? "" : " • w tabeli porównawczej") : 'Zapytaj o większe limity';
             all('[data-package]').forEach(p => p.classList.toggle('wx-picked',!!match && p.dataset.package === match.textContent));
         }
         function calculate() {

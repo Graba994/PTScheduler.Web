@@ -443,10 +443,10 @@
             <div class="lp-eyebrow">Kalkulator czasu</div>
             <h2 id="wx-gain">Ile czasu zajmują Ci zapisy?</h2>
             <p>Wiadomości, potwierdzenia, poprawki w kalendarzu. Policz, co by się zmieniło, gdyby klienci sami wybierali terminy.</p>
-            <label>Klienci <output>30</output><input type="range" min="1" max="200" value="30" /></label>
-            <label>Wizyty na osobę w miesiącu <output>8</output><input type="range" min="1" max="30" value="8" /></label>
-            <label>Minuty zaoszczędzone na wizycie <output>3</output><input type="range" min="0" max="15" value="3" /></label>
-            <label>Cena godzinnego treningu <output>150 zł</output><input type="range" min="50" max="500" step="10" value="150" /></label>
+            <label>Klienci <output>30</output><input aria-label="Klienci" type="range" min="1" max="200" value="30" /></label>
+            <label>Wizyty na osobę w miesiącu <output>8</output><input aria-label="Wizyty na osobę w miesiącu" type="range" min="1" max="30" value="8" /></label>
+            <label>Minuty zaoszczędzone na wizycie <output>3</output><input aria-label="Minuty zaoszczędzone na wizycie" type="range" min="0" max="15" value="3" /></label>
+            <label>Cena godzinnego treningu <output>150 zł</output><input aria-label="Cena godzinnego treningu" type="range" min="50" max="500" step="10" value="150" /></label>
         </div>
         <div class="wx-yield">
             <i class="bi bi-hourglass-split"></i>
@@ -454,6 +454,11 @@
             <strong>12 godz.</strong>
             <b>1 800 zł</b>
             <p>Wartość czasu przy Twojej stawce. To szacunek na podstawie suwaków. Faktyczny przychód zależy od sprzedaży dodatkowych treningów.</p>
+            <details class="wx-versus">
+                <summary>Co zmienia się przy zapisach?</summary>
+                <p><b>Ręcznie</b> Ustalasz termin w wiadomościach, wpisujesz wizytę do kalendarza i sprawdzasz przelew.</p>
+                <p><b>Z Hantly</b> Klient wybiera wolną godzinę, a wizyta trafia do grafiku. Jeśli masz płatności online, widzisz też status wpłaty.</p>
+            </details>
             <a href="#cennik">Porównaj z ceną Hantly ↓</a>
         </div>
     </div>
@@ -472,7 +477,7 @@
         {
             <div class="wx-fit">
                 <label>Liczba klientów <input type="number" min="1" max="99999" value="30" /></label>
-                <label>Trenerzy <input type="number" min="1" max="9999" value="1" /></label>
+                <label>Trenerzy (razem z Tobą) <input type="number" min="1" max="9999" value="1" /></label>
                 <div><small>Najtańszy plan według limitów i cen regularnych</small>
                     <strong aria-live="polite"></strong>
                 </div>
