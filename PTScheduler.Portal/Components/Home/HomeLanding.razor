@@ -54,7 +54,7 @@
         <form method="dialog"><button aria-label="Zamknij podgląd"><i class="bi bi-x-lg"></i></button></form>
         <img alt="" />
     </dialog>
-    <nav class="hx-nav hs-wrap" aria-label="Poznaj aplikację"><a href="#funkcje">Dzień trenera</a><a href="#marka">Twoja marka</a><a href="#cwiczenia">Plany i mięśnie</a><a href="#ai">Asystent AI</a><a href="#film">Film · 28 s</a><a href="#czas">Kalkulator</a></nav>
+    <nav class="hx-nav hs-wrap" aria-label="Poznaj aplikację"><a href="#funkcje">Dzień trenera</a><a href="#marka">Twoja marka</a><a href="#cwiczenia">Plany i mięśnie</a><a href="#ai">Asystent AI</a><a href="#czas">Kalkulator</a></nav>
     <section class="hs-wrap hx-tour" id="funkcje" aria-labelledby="hx-day">
         <div>
             <div class="hs-kicker">Dzień z Hantly</div>
@@ -175,14 +175,14 @@
     <section class="hs-wrap hx-tour hx-ex" id="cwiczenia" aria-labelledby="hx-plans">
         <div>
             <div class="hs-kicker">Plany treningowe</div>
-            <h2 id="hx-plans">Od planu do konkretnego ćwiczenia.</h2>
+            <h2 id="hx-plans">Zobacz ćwiczenie w ruchu.</h2>
             <p>Wybierasz ćwiczenia z biblioteki lub dodajesz własne. Określasz serie i powtórzenia. Możesz też zapisać plan jako szablon i dopasować go do kolejnych klientów.</p>
-            <p><b>Przykładowy plan Oli · trening A</b><br />Przy każdym ćwiczeniu sprawdzisz na mapie, które mięśnie pracują. Wybierz jedno z poniższych.</p>
+            <p><b>Przykładowy plan Oli · trening A</b><br />Wybierz ćwiczenie i obróć sylwetkę. Możesz spowolnić ruch albo przełączyć się na mapę mięśni.</p>
             <div class="hx-lifts">
                 @foreach (var lift in Lifts)
                 {
                     <button type="button" aria-pressed="@(lift == Lifts[0] ? "true" : "false")" aria-controls="hx-anatomy"
-                            data-file="@lift.File" data-main="@lift.Main" data-extra="@lift.Extra">
+                            data-exercise="@System.IO.Path.GetFileNameWithoutExtension(lift.File)" data-file="@lift.File" data-main="@lift.Main" data-extra="@lift.Extra">
                         <span>@lift.Name</span><small>@lift.Sets</small><i class="bi bi-chevron-right"></i>
                     </button>
                 }
@@ -192,27 +192,43 @@
                 <a class="hs-link" href="/demo" data-enhance-nav="false">Otwórz demo trenera <i class="bi bi-arrow-up-right"></i></a>
             }
         </div>
-        <div id="hx-anatomy" aria-live="polite">
-            <h3>@Lifts[0].Name</h3>
-            <img src="@Lifts[0].File" width="424" height="420" loading="lazy" alt="Mapa mięśni · przód i tył" />
-            <div><small>Główne</small><b>@Lifts[0].Main</b></div>
-            <div><small>Pomocnicze</small><span>@Lifts[0].Extra</span></div>
+        <div id="hx-anatomy">
+            <h3 aria-live="polite">@Lifts[0].Name</h3>
+            <div class="mp-view">
+                <img class="mp-map" src="@Lifts[0].File" width="424" height="420" loading="lazy" alt="Mapa mięśni · przód i tył" />
+                <div class="mp-motion" hidden>
+                    <div class="mp-model" role="group" aria-label="Wybierz sylwetkę">
+                        <button type="button" data-model="female" aria-pressed="false">Kobieta</button>
+                        <button type="button" data-model="male" aria-pressed="true">Mężczyzna</button>
+                    </div>
+                    <div class="mp-stage">
+                        <canvas tabindex="0" aria-label="Model 3D. Przeciągnij w bok lub użyj strzałek w lewo i w prawo, żeby obrócić sylwetkę."></canvas>
+                        <small class="mp-phase"></small>
+                        <button type="button" data-reset title="Przywróć kąt widzenia" aria-label="Przywróć kąt widzenia"><i class="bi bi-arrow-counterclockwise"></i></button>
+                    </div>
+                    <div class="mp-controls">
+                        <button type="button" data-play>Odtwórz</button>
+                        <input type="range" min="0" max="1000" value="0" aria-label="Pozycja w powtórzeniu" />
+                        <button type="button" data-speed aria-label="Połowa tempa" aria-pressed="false">1×</button>
+                    </div>
+                </div>
+                <button type="button" data-mode hidden>Pokaż mapę mięśni</button>
+            </div>
+            <div class="mp-info"><small>Główne</small><b>@Lifts[0].Main</b></div>
+            <div class="mp-info"><small>Pomocnicze</small><span>@Lifts[0].Extra</span></div>
         </div>
     </section>
     <section class="hs-wrap hs-proof" id="szablony">
         <div class="hs-visual">
             <img class="hs-training" src="/img/lp/studio-hantly.jpg" width="1672" height="941" loading="lazy" alt="" />
             <div class="hs-handset">
-                <video muted controls playsinline preload="none" poster="/img/lp/film-klient-aplikacja.webp" aria-label="Film z aplikacji klienta. Plan dnia, medale i postępy.">
-                    <source src="/img/lp/film-klient-aplikacja.mp4" type="video/mp4" />
-                    <source src="/img/lp/film-klient-aplikacja.webm" type="video/webm" />
-                </video>
+                <img src="/img/lp/klient-trening@3x.webp" loading="lazy" alt="Trening w aplikacji klienta" />
             </div>
         </div>
         <div id="klienci">
             <div class="hs-kicker">Aplikacja klienta</div>
             <h2>Tak wygląda aplikacja klienta.</h2>
-            <p>Klient otwiera Twój link i dodaje aplikację do ekranu telefonu bez pobierania jej ze sklepu. Na nagraniu zobaczysz, jak wygląda jego konto.</p>
+            <p>Klient otwiera Twój link i dodaje aplikację do ekranu telefonu bez pobierania jej ze sklepu.</p>
             <p>Po treningu wraca do planu, sprawdza ćwiczenia i zapisuje wyniki. Na kolejnym spotkaniu oboje widzicie, co się zmieniło.</p>
             <a class="hs-link" href="#marka">Wypróbuj własne logo i kolory <i class="bi bi-arrow-down"></i></a>
             <details class="hs-styles">
@@ -251,28 +267,6 @@
         </div>
         <div class="hs-brief">
             <HomeScene Name="brief" Alt="Przykładowe podsumowanie dnia trenera z zadaniami" AssistantName="@_look.Name" Mascot="@Mascot" />
-        </div>
-    </section>
-    <section class="hr-cinema" id="film" aria-labelledby="hr-title">
-        <div class="hs-wrap hr-stage">
-            <div class="hr-copy">
-                <div class="hs-kicker">Hantly w 28 sekund</div>
-                <h2 id="hr-title">Trening się kończy.<br /><em>Opieka trwa dalej.</em></h2>
-                <p>Od pierwszego zapisu po kolejny rekord. Zobacz, jak Hantly pomaga Ci prowadzić klientów między spotkaniami.</p>
-                <div class="hr-list" aria-label="Sceny filmu">
-                    @foreach (var scene in Chapters)
-                    {
-                        <button type="button" data-hr-start="@scene.Start" aria-controls="hr-film" disabled>
-                            <i class="bi bi-play-fill" aria-hidden="true"></i>
-                            <span><b>@scene.Title</b><small>@scene.Detail</small></span>
-                        </button>
-                    }
-                </div>
-            </div>
-            <div class="hr-screen">
-                <video id="hr-film" controls playsinline preload="none" poster="/img/shorts/snooze.jpeg" width="720" height="1280"
-                       aria-label="Sześć scen z Hantelkiem. Film z napisami i efektami dźwiękowymi." src="/img/lp/hantelek-pion.mp4"></video>
-            </div>
         </div>
     </section>
 
@@ -499,15 +493,7 @@
         ("Jak zaprosić Martę?", "„Cześć, Marta! Zwolniła mi się dziś szesnasta. Chcesz wpaść wcześniej czy zostajemy przy piątku?”")
     ];
     // Początki scen w milisekundach, 134 klatki na scenę przy 30 kl./s.
-    private static readonly (int Start, string Title, string Detail)[] Chapters =
-    [
-        (0, "Zapisy po godzinach", "Klient wybiera termin, kiedy Ty już śpisz."),
-        (4467, "Wyniki pod ręką", "Przed serią sprawdzasz ostatni ciężar."),
-        (8934, "Kto zajmie wolny termin?", "Gdy ktoś odwoła trening, możesz zaprosić inną osobę."),
-        (13400, "Jeden grafik", "Rezerwacja klienta trafia prosto do Twojego kalendarza."),
-        (17867, "Kiedy odnowić pakiet?", "Oboje widzicie, ile treningów zostało."),
-        (22334, "Postęp, który widać", "Pokazujesz klientowi, jak zmieniają się jego wyniki.")
-    ];
+
 
     private Dictionary<string, string> _settings = new();
     private RegistrationLockService.LockState _lock = RegistrationLockService.Evaluate(new Dictionary<string, string>(), DateTime.UtcNow);
