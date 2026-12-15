@@ -996,3 +996,113 @@ html:not(.ld-js) .sc :is(.sc-push, .sc-card, .sc-tips li, .sc-chips, .sc-note, .
     #garmin .ld-garmin-card { transform:none }
     #szablony .lp-tpl { padding:8px }
 }
+
+/* Interactive dual-screen walkthrough */
+body:has(.wx) .pts-nav { background:#fffeffed; backdrop-filter:blur(20px); box-shadow:0 6px 26px #20123e0c }
+body:has(.wx) .pts-footer { background:radial-gradient(ellipse at 18% 0,#31224a,transparent 58%),#120f1b; border-top:1px solid #ffffff24 }
+.wx { position:relative; isolation:isolate; overflow:hidden; background:#141021; color:#fff; padding:clamp(54px,7vw,100px) 0 }
+.wx::before,.wx::after { content:""; position:absolute; inset:0; z-index:-1; pointer-events:none }
+.wx::before { background:radial-gradient(ellipse 40% 68% at 63% 55%,#8b51ef99,transparent),radial-gradient(ellipse 27% 62% at 92% 70%,#1bd6b54d,transparent); inset:-12% }
+.wx::after { background-image:radial-gradient(#ffffff35 1px,transparent 1px); background-size:21px 21px; mask-image:linear-gradient(90deg,transparent 16%,black) }
+.wx-stage { display:grid; grid-template-columns:minmax(0,1fr) 300px 295px; align-items:center; gap:24px }
+.wx-tag { color:#82f4d0; text-transform:uppercase; font-weight:800; letter-spacing:.14em; font-size:.75rem; display:flex; gap:12px; align-items:center }
+.wx-tag span { width:8px; height:8px; background:currentColor; border-radius:50%; box-shadow:0 0 0 5px #76f1c820,0 0 18px currentColor }
+.wx-story h2,.wx-calc h2 { font-size:clamp(2.35rem,4.4vw,4.35rem); font-weight:800; line-height:1.04; letter-spacing:-.06em; margin:24px 0 18px; color:inherit }
+.wx-story em { font-style:normal; color:#c6a5ff }
+.wx-story p,.wx-calc p { line-height:1.65; max-width:32em; margin:0 0 24px }
+.wx-story p { color:#e4ddf4; font-size:1.05rem }
+.wx-story small { color:#beb4d2; font-size:.8rem }
+.wx button,.wx-ask button { cursor:pointer; font-weight:700; transition:background .2s,box-shadow .2s }
+.wx .wx-play { display:inline-flex; align-items:center; gap:9px; color:#122b25; border:none; background:#71f3c9; border-radius:50px; padding:12px 22px }
+.wx-play i { font-size:1.3rem }
+.wx .wx-play:hover { box-shadow:0 0 36px #69eeca59 }
+.wx-rail { display:flex; gap:6px; margin:26px 0 10px; max-width:260px }
+.wx-rail i { flex:1; height:3px; border-radius:5px; background:#ffffff33 }
+.wx-rail .on { background:#7cecc8 }
+.wx-device { color:#1e1632; background:white; border:7px solid #10101a; border-radius:42px; box-shadow:0 0 0 2px #91889e,0 32px 80px #06021199; overflow:hidden; width:min(300px,100%); justify-self:center }
+.wx-top,.wx-line { display:flex; justify-content:space-between; align-items:center }
+.wx-top { padding:9px 22px; font-size:.8rem }
+.wx-top span { background:#10101a; width:80px; height:21px; border-radius:30px }
+.wx-top i { font-size:1rem }
+.wx-photo { background:linear-gradient(0deg,#150c29ec,transparent 82%),url(/img/lp/studio-hantly.jpg) 86% 30%/cover; margin:0 9px; border-radius:22px; height:165px; display:flex; align-items:end; padding:16px; color:white }
+.wx-photo strong { display:block; font-size:1.42rem; letter-spacing:-.04em; line-height:1.05 }
+.wx-photo small { font-size:.62rem; letter-spacing:.14em; font-weight:700; color:#96ffe0 }
+.wx-content { padding:14px 17px 8px; font-size:.9rem }
+.wx-content .wx-line { border-bottom:1px solid #e8e4ef; margin-bottom:16px; padding-bottom:12px }
+.wx-options { display:flex; gap:6px; margin:12px 0 }
+.wx-options button { flex:1; padding:10px 0; background:white; border:1px solid #e0dbea; border-radius:12px; font-size:.87rem; color:#231a33 }
+.wx-options button:disabled { cursor:default; opacity:.5 }
+.wx-options button[aria-pressed=true],.wx-ask button[aria-pressed=true] { color:#602db5; background:#efe6ff; border-color:#8541ed; opacity:1 }
+.wx-status { text-align:center; font-size:.8rem; color:#513b70; margin:16px 0 }
+.wx-next { color:white; background:#6d37db; width:100%; padding:13px 5px; border-radius:14px; border:0 }
+.wx-next:hover { background:#5624bb }
+.wx-home { width:86px; height:4px; background:#1b1721; margin:16px auto 0; border-radius:4px }
+.wx-desk { background:linear-gradient(145deg,#322845f5,#201d34e8); border:1px solid #ffffff36; padding:20px; border-radius:24px; box-shadow:0 24px 52px #0f092859; font-size:.92rem }
+.wx-desk .wx-line { padding:4px 0 18px; border-bottom:1px solid #ffffff29 }
+.wx-desk .wx-line i { margin-right:6px; color:#c1a7ff }
+.wx-entry { display:flex; gap:14px; align-items:center; padding:17px 11px; font-weight:700 }
+.wx-entry time,.wx-entry small { font-size:.79rem; font-weight:500; color:#c6bed8; display:block }
+.wx-current { border:1px dashed #c4a4ff; border-radius:15px; color:#e1cfff }
+.wx-current i { margin-left:auto }
+.wx-stage:not([data-step="0"]) .wx-current { background:#b8ffe6; border-color:transparent; color:#13382e }
+.wx-stage:not([data-step="0"]) .wx-current :is(time,small) { color:#195945 }
+.wx-toast { padding:12px; background:#ffffff10; border-radius:12px; font-size:.8rem; display:flex; gap:9px; align-items:center }
+.wx-toast i { color:#7ff6cf }
+.wx-ask { background:white; padding:20px; border-radius:20px; margin:24px 0; box-shadow:0 12px 34px #5f37870e }
+.wx-ask small { font-weight:700; color:#624798 }
+.wx-ask div { display:flex; flex-wrap:wrap; gap:6px; margin:14px 0 }
+.wx-ask button { border:1px solid #ddd6ed; font-size:.84rem; background:white; color:#241d35; padding:9px 12px; border-radius:20px }
+#ai .wx-ask p { color:#27223a; background:#e2fbf2; font-size:.95rem; line-height:1.5; margin:0; padding:16px; border-radius:4px 18px 18px }
+.wx-logo { cursor:pointer; display:flex; align-items:center; gap:8px; justify-content:center; color:#5d35aa; font-size:.88rem; font-weight:700; border:1px dashed #ac92d7; padding:10px; border-radius:12px }
+.wx-logo:focus-within { outline:3px solid #7539cf }
+.wx-mark { border-radius:10px; object-fit:contain; background:white }
+.ldl-mono[hidden],.wx-mark[hidden] { display:none }
+#wx-gain { font-size:clamp(2.1rem,3.8vw,3.4rem); margin:0 0 16px }
+#kalkulator { background:#f5f4fa; padding-top:clamp(40px,6vw,90px) }
+.wx-calc { display:grid; grid-template-columns:1.2fr 1fr; align-items:center; gap:clamp(30px,6vw,86px) }
+.wx-calc label { display:block; font-weight:650; font-size:.95rem; padding:8px 0 }
+.wx-calc output { color:#6d33cd; float:right; font-weight:800 }
+.wx-calc input { display:block; width:100%; height:24px; cursor:pointer; accent-color:#713dda; margin:6px 0 0 }
+.wx-yield { display:flex; flex-direction:column; gap:12px; align-items:start; border-radius:32px; padding:clamp(26px,4vw,58px); background:radial-gradient(ellipse at 90% 0%,#59359e,transparent 70%),#1b142b; color:white }
+.wx-yield i { font-size:2rem; color:#b79afa }
+.wx-yield strong { font-size:clamp(2.3rem,4.2vw,4rem); line-height:1.05; letter-spacing:-.055em; color:#77f5cb }
+.wx-yield b { font-size:1.65rem }
+.wx-yield p { font-size:.9rem; color:#e6dff3; margin-bottom:8px }
+.wx-yield a { color:white; font-weight:700 }
+.wx-fit { display:flex; align-items:center; flex-wrap:wrap; gap:20px; margin-bottom:35px; background:white; border-radius:20px; padding:22px }
+.wx-fit label { display:flex; flex-wrap:wrap; align-items:center; gap:10px; font-weight:650 }
+.wx-fit input { width:100px; border:1px solid #d5cbe6; border-radius:12px; padding:10px; font-size:1rem }
+.wx-fit div { margin-left:auto }
+.wx-fit strong { display:block; color:#6735c7; font-size:1.18rem }
+#cennik .wx-picked { outline:3px solid #26b28b; outline-offset:3px }
+@media(min-width:1051px) and (prefers-reduced-motion:no-preference) {
+    .wx::before { animation:wx-light 9s ease-in-out infinite alternate }
+    @keyframes wx-light { to { transform:translateX(-10%) scale(1.12) } }
+    @supports (animation-timeline:view()) {
+        .wx-device,.wx-desk,.wx-yield,.ld-client-phone { animation:wx-in linear both; animation-timeline:view(); animation-range:entry 0% entry 75% }
+        .wx-desk { animation-range:entry 0% entry 95% }
+        @keyframes wx-in { from { opacity:.35; transform:translateY(45px) scale(.96) } to { opacity:1; transform:none } }
+    }
+}
+@media(max-width:1050px) {
+    .wx-stage { grid-template-columns:repeat(2,minmax(0,1fr)); max-width:750px }
+    .wx-story { grid-column:1/-1; text-align:center }
+    .wx-tag { justify-content:center }
+    .wx-story p,.wx-rail { margin-inline:auto }
+    .wx-story h2 br { display:none }
+    .wx-story h2 em::before { content:" " }
+    .wx-fit div { margin-left:0 }
+}
+@media(max-width:760px) {
+    .wx-calc,.wx-stage { grid-template-columns:minmax(0,1fr) }
+    .wx-stage { max-width:440px }
+    .wx-desk { width:min(100%,330px); justify-self:center; padding:14px }
+    .wx-desk .wx-line { padding-bottom:10px }
+    .wx-entry:not(.wx-current) { display:none }
+    .wx-current { margin:8px 0; padding:10px 14px }
+    .wx-photo { height:128px }
+    .wx-story h2 br { display:block }
+    .wx-fit label { width:100%; justify-content:space-between }
+    .wx-calc label { font-size:.85rem }
+    .wx-story p { font-size:1rem }
+}

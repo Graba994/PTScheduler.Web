@@ -46,7 +46,7 @@
             <div class="ha-note">
                 @if (DemoOn)
                 {
-                    <span>Demo bez rejestracji</span><a href="/demo?jako=klient" data-enhance-nav="false">Zobacz widok klienta ↗</a>
+                    <span>Demo bez rejestracji</span><a href="#rezerwacja">Zobacz pokaz rezerwacji ↓</a>
                 }
                 else
                 {
@@ -54,7 +54,7 @@
                 }
             </div>
         </div>
-        <a class="ha-alert" href="#dzien" aria-label="Przykład rezerwacji. Zobacz dzień trenera">
+        <a class="ha-alert" href="#rezerwacja" aria-label="Wypróbuj rezerwację">
             <span class="ha-icon"><i class="bi bi-calendar2-check"></i></span>
             <span><b>Nowa rezerwacja</b><small>Trening personalny · jutro, 17:00</small></span>
             <span class="ha-paid"><i class="bi bi-check2"></i> Opłacono</span>
@@ -67,6 +67,43 @@
     <a href="#marka"><i class="bi bi-phone"></i><span>Twoja aplikacja<small>Wypróbuj swoje kolory</small></span></a>
     <a href="#ai"><i class="bi bi-stars"></i><span>Asystent AI<small>Sprawy na dziś w skrócie</small></span></a>
 </nav>
+
+<section id="rezerwacja" aria-labelledby="wx-title" class="wx">
+    <div class="lp-container wx-stage">
+        <div class="wx-story">
+            <div class="wx-tag"><span></span> Interaktywne demo</div>
+            <h2 id="wx-title">Jeden termin.<br /><em>Dwa ekrany.</em></h2>
+            <p>Wybierz godzinę na telefonie Marty. Zobacz, jak rezerwacja trafia do grafiku trenera.</p>
+            <button type="button" class="wx-play"><i class="bi bi-play-fill"></i> <span>Odtwórz pokaz</span></button>
+            <div class="wx-rail" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+            <small>Symulacja bez prawdziwych rezerwacji i opłat.</small>
+        </div>
+        <div class="wx-device">
+            <div class="wx-top"><b>9:41</b><span></span><i class="bi bi-battery-full"></i></div>
+            <div class="wx-photo"><div><small>STUDIO FORMA</small><strong>Trening<br />personalny</strong></div></div>
+            <div class="wx-content">
+                <div class="wx-line"><span><i class="bi bi-clock"></i> 60 min</span><b>150 zł</b></div>
+                <strong>Czwartek • wybierz porę</strong>
+                <div class="wx-options" role="group" aria-label="Godzina treningu">
+                    @foreach (var time in new[] { "08:00", "15:00", "18:00" })
+                    {
+                        <button type="button" aria-pressed="@(time == "18:00" ? "true" : "false")">@time</button>
+                    }
+                </div>
+                <div class="wx-status" aria-live="polite">Wybrano 18:00 • 1 osoba</div>
+                <button type="button" class="wx-next">Zarezerwuj →</button>
+                <div class="wx-home"></div>
+            </div>
+        </div>
+        <div class="wx-desk">
+            <div class="wx-line"><b><i class="bi bi-calendar3"></i> Grafik trenera</b><small>Czw.</small></div>
+            <div class="wx-entry"><time>17:00</time><span>Ola K.<small>Trening siłowy</small></span></div>
+            <div class="wx-entry wx-current"><time>18:00</time><span><b>Wolny termin</b><small>60 minut</small></span><i class="bi bi-plus-circle"></i></div>
+            <div class="wx-entry"><time>19:00</time><span>Adam P.<small>Mobilność</small></span></div>
+            <div class="wx-toast"><i class="bi bi-bell"></i> <span>Oczekiwanie na zapis</span></div>
+        </div>
+    </div>
+</section>
 
 <!-- FUNKCJE: zakładki z prawdziwymi ekranami -->
 <section class="ld-section" id="funkcje">
@@ -228,6 +265,15 @@
             <h2 id="ld-ai-title">@_look.Name porządkuje Twój dzień.</h2>
             <p>Kto czeka na odpowiedź? Komu kończy się pakiet? Przejdź z podsumowania do sprawy klienta i skorzystaj z gotowej propozycji wiadomości.</p>
 
+            <div class="wx-ask">
+                <small>Przykładowa rozmowa • wybierz pytanie</small>
+                <div>
+                    <button type="button" aria-pressed="true" data-answer="Marta ma ostatni trening w czwartek. Przygotować wiadomość z propozycją kolejnego pakietu?">Kto kończy pakiet?</button>
+                    <button type="button" aria-pressed="false" data-answer="W czwartek o 15:00 masz wolną godzinę. Ola i Adam zwykle ćwiczą o tej porze. Możesz wysłać im link do zapisów.">Gdzie jest luka?</button>
+                    <button type="button" aria-pressed="false" data-answer="Cześć Marta! W czwartek mamy ostatni trening z pakietu. Chcesz zachować tę samą godzinę na kolejny miesiąc?">Zaproponuj wiadomość</button>
+                </div>
+                <p aria-live="polite">Marta ma ostatni trening w czwartek. Przygotować wiadomość z propozycją kolejnego pakietu?</p>
+            </div>
             <ul class="ld-ai-trust">
                 <li><i class="bi bi-calculator"></i><span><b>Liczby pochodzą z aplikacji.</b> Liczy je aplikacja, a każda liczba w tekście jest sprawdzana.</span></li>
                 <li><i class="bi bi-incognito"></i><span><b>Imiona klientów zostają u Ciebie.</b> Do AI trafiają same liczby i fakty.</span></li>
@@ -267,6 +313,10 @@
                 <div class="ldl-form-k"><i class="bi bi-magic"></i>Sprawdź na żywo</div>
                 <label for="ldl-name">Jak nazywa się Twoje studio?</label>
                 <input id="ldl-name" name="nazwa" maxlength="40" autocomplete="organization" placeholder="np. Kasia Fit Studio" />
+                <label class="wx-logo"><i class="bi bi-image"></i> Dodaj logo do podglądu
+                    <input type="file" accept="image/png,image/jpeg,image/webp" class="visually-hidden" />
+                </label>
+                <small class="wx-file" role="status">Tylko na tym urządzeniu • do 2 MB</small>
                 <div class="ldl-sw" role="radiogroup" aria-label="Kolor aplikacji">
                     @foreach (var c in _heroColors)
                     {
@@ -291,7 +341,7 @@
                 <div class="ldl-scr">
                     <div class="ldl-bar"><span>9:41</span><span><i class="bi bi-reception-4"></i><i class="bi bi-wifi"></i><i class="bi bi-battery-full"></i></span></div>
                     <div class="ldl-head">
-                        <span class="ldl-mono" data-ldl-mono>KF</span>
+                        <span class="ldl-mono" data-ldl-mono>KF</span><img hidden class="wx-mark" width="38" height="38" alt="Logo studia" />
                         <span class="ldl-id"><b data-ldl-name>Kasia Fit Studio</b><small>Twoja aplikacja</small></span>
                         <i class="bi bi-bell"></i>
                     </div>
@@ -387,6 +437,28 @@
     </div>
 </section>
 
+<section id="kalkulator" aria-labelledby="wx-gain">
+    <div class="lp-container wx-calc">
+        <div>
+            <div class="lp-eyebrow">Kalkulator czasu</div>
+            <h2 id="wx-gain">Ile czasu zajmują Ci zapisy?</h2>
+            <p>Wiadomości, potwierdzenia, poprawki w kalendarzu. Policz, co by się zmieniło, gdyby klienci sami wybierali terminy.</p>
+            <label>Klienci <output>30</output><input type="range" min="1" max="200" value="30" /></label>
+            <label>Wizyty na osobę w miesiącu <output>8</output><input type="range" min="1" max="30" value="8" /></label>
+            <label>Minuty zaoszczędzone na wizycie <output>3</output><input type="range" min="0" max="15" value="3" /></label>
+            <label>Cena godzinnego treningu <output>150 zł</output><input type="range" min="50" max="500" step="10" value="150" /></label>
+        </div>
+        <div class="wx-yield">
+            <i class="bi bi-hourglass-split"></i>
+            <span>W skali miesiąca</span>
+            <strong>12 godz.</strong>
+            <b>1 800 zł</b>
+            <p>Wartość czasu przy Twojej stawce. To szacunek na podstawie suwaków. Faktyczny przychód zależy od sprzedaży dodatkowych treningów.</p>
+            <a href="#cennik">Porównaj z ceną Hantly ↓</a>
+        </div>
+    </div>
+</section>
+
 <!-- CENNIK -->
 <section class="lp-section lp-section-alt" id="cennik">
     <div class="lp-container">
@@ -396,13 +468,27 @@
             <p>Zacznij od limitu klientów. W tabeli pod planami porównasz pozostałe funkcje.</p>
         </div>
         @{ var mainPlans = HomeShared.MainPlans(_plans); }
+        @if (_plans.Count > 0)
+        {
+            <div class="wx-fit">
+                <label>Liczba klientów <input type="number" min="1" max="99999" value="30" /></label>
+                <label>Trenerzy <input type="number" min="1" max="9999" value="1" /></label>
+                <div><small>Najtańszy plan według limitów i cen regularnych</small>
+                    <strong aria-live="polite"></strong>
+                </div>
+                @foreach (var offer in _plans.OrderBy(p => p.MonthlyPrice))
+                {
+                    <span hidden data-cap="@offer.MaxClients" data-team="@offer.MaxTrainers">@offer.Name</span>
+                }
+            </div>
+        }
         <PromoPricing Info="_promo" />
         <div class="lp-pricing ld-pricing" data-ld-snap>
             @for (var i = 0; i < mainPlans.Count; i++)
             {
                 var plan = mainPlans[i];
                 var (lead, points) = HomeShared.Highlights(plan, i == 0 ? null : mainPlans[i - 1], garmin: _garmin, sms: _sms);
-                <div class="lp-price @(plan.IsFeatured ? "featured" : "")">
+                <div data-package="@plan.Name" class="lp-price @(plan.IsFeatured ? "featured" : "")">
                     @if (plan.IsFeatured)
                     {
                         <div class="lp-price-badge">Polecany</div>
