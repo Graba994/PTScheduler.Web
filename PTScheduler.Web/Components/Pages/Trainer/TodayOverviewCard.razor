@@ -1,0 +1,202 @@
+@using System.Globalization
+@using Microsoft.EntityFrameworkCore
+@using PTScheduler.Application.DTOs
+@using PTScheduler.Application.Interfaces
+@using PTScheduler.Domain.Constants
+@using PTScheduler.Domain.Enums
+@inject IClientAttentionService Attention
+@inject ITrainerAvailabilityService Availability
+@inject ISessionService Sessions
+@inject IFinanceService Finance
+@inject IPermissionService Access
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject IAppClock Clock
+@inject EntitlementService Entitlements
+@inject ILogger<TodayOverviewCard> Log
+
+<section class="overview" aria-label="Plan na dziś">
+    <div class="top">
+        @if (Next is { } next)
+        {
+            <a class="focus-link" href="@($"#v-{next.Id}")">
+                <small>@(next.StartTime <= Now ? "Teraz" : "Najbliższa wizyta") · @next.StartTime.ToString("HH:mm")–@next.EndTime.ToString("HH:mm")</small>
+                <strong>@next.DisplayName <i class="bi bi-arrow-down-short"></i></strong>
+                <span>@next.SessionTypeName@if (Role == Roles.Admin) { <text> · @next.TrainerName</text> }</span>
+            </a>
+        }
+        else
+        {
+            <div class="focus-link">
+                <small>Plan dnia</small>
+                <strong>Brak kolejnych wizyt</strong>
+                <a href="/calendar">Otwórz kalendarz →</a>
+            </div>
+        }
+        @if (_receipts is decimal amount)
+        {
+            <a class="receipts" href="/finance" title="Pakiety i pojedyncze wizyty rozliczone ręcznie, bez płatności online i karnetów">
+                <small>Wpłaty ręczne</small>
+                <strong>@amount.ToString("N2", Pl) zł</strong>
+                <span>Bez online i karnetów</span>
+            </a>
+        }
+    </div>
+    <div class="actions">
+        @Tile(1, "cash-coin", "Do pobrania", Unpaid.Count)
+        @Tile(2, "box-seam", "Pakiety", _packages?.Count)
+        @Tile(3, "chat-dots", "Do kontaktu", _contacts?.Count)
+        @if (CanBook) { @Tile(4, "clock", "Moje godziny", _starts?.Count) }
+    </div>
+    @if (_open != 0)
+    {
+        <div class="items" id="today-items">
+            @if (_open == 1)
+            {
+                @if (Unpaid.Count == 0) { <p>Brak płatności do pobrania na miejscu za dzisiejsze wizyty.</p> }
+                @foreach (var s in Unpaid)
+                {
+                    <a href="@($"#v-{s.Id}")"><b>@s.StartTime.ToString("HH:mm") · @s.DisplayName</b><span>Przejdź do wizyty →</span></a>
+                }
+            }
+            else if (_open == 4)
+            {
+                @if (_types.Count > 0)
+                {
+                    <select class="form-select my-2" aria-label="Rodzaj treningu" value="@_type?.Id" @onchange="ChangeType" disabled="@_slotsLoading">
+                        @foreach (var type in _types)
+                        {
+                            <option value="@type.Id">@type.Name · @type.DurationMinutes min</option>
+                        }
+                    </select>
+                }
+                @if (_slotsLoading) { <p>Sprawdzam dostępność…</p> }
+                else if (_starts is null) { <p>@Unavailable</p> }
+                else if (_starts.Count == 0) { <p>Brak wolnych godzin na dziś.</p> }
+                else
+                {
+                    <p>Wybierz godzinę rozpoczęcia.</p>
+                    <div class="hours">
+                        @foreach (var start in _starts)
+                        {
+                            <a href="@($"/calendar?nowa=1&start={start:yyyyMMddHHmm}&typ={_type!.Id}")">@start.ToString("HH:mm")</a>
+                        }
+                    </div>
+                }
+            }
+            else
+            {
+                var rows = _open == 2 ? _packages : _contacts;
+                @if (rows is null) { <p>@Unavailable</p> }
+                else if (rows.Count == 0) { <p>@(_open == 2 ? "Żaden pakiet nie wymaga uwagi." : "Nikt nie wymaga teraz przypomnienia.")</p> }
+                else
+                {
+                    @foreach (var row in rows)
+                    {
+                        <a href="@($"/clients/{row.ClientId}")"><b>@row.Name</b><span>@row.Reason</span></a>
+                    }
+                }
+            }
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter] public string UserId { get; set; } = "";
+    [Parameter] public string Role { get; set; } = "";
+    [Parameter] public DateTime Now { get; set; }
+    [Parameter] public SessionDto? Next { get; set; }
+    [Parameter] public List<SessionDto> Unpaid { get; set; } = [];
+    [Parameter] public int Revision { get; set; }
+
+    private static readonly CultureInfo Pl = CultureInfo.GetCultureInfo("pl-PL");
+    private bool CanBook => Role is Roles.Trainer or Roles.Admin or Roles.Subordinate;
+    private List<TodayOverview.TaskRow>? _packages, _contacts;
+    private List<DateTime>? _starts;
+    private SessionTypeDto? _type;
+    private List<SessionTypeDto> _types = [];
+    private bool _slotsLoading;
+    private decimal? _receipts;
+    private int _open;
+    private int _loaded = -1;
+    private bool _loading;
+    private string Unavailable => _loading ? "Wczytuję…" : "Dane chwilowo niedostępne. Odśwież dzień.";
+
+    private RenderFragment Tile(int id, string icon, string label, int? count) => @<button type="button"
+        aria-expanded="@(_open == id ? "true" : "false")" @onclick="() => _open = _open == id ? 0 : id">
+        <i class="bi bi-@icon"></i><span>@label</span><b>@(count?.ToString() ?? (_loading ? "…" : "—"))</b>
+    </button>;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _starts?.RemoveAll(s => s <= Now);
+        if (string.IsNullOrEmpty(UserId) || _loaded == Revision) return;
+        var revision = _loaded = Revision;
+        _loading = true;
+        var day = DateOnly.FromDateTime(Now);
+        var trainer = Role == Roles.Admin ? null : UserId;
+        _receipts = null;
+        _starts = null;
+        _packages = _contacts = null;
+        await Task.WhenAll(LoadAttention(), LoadSlots(), LoadReceipts());
+        if (revision == _loaded) _loading = false;
+
+        async Task LoadAttention()
+        {
+            try
+            {
+                var clients = await Attention.GetAsync(trainer, Entitlements.IsAllowed("TrainingPlansEnabled"));
+                if (revision != _loaded) return;
+                _packages = TodayOverview.Clients(clients, AttentionKind.PackageExpiring, AttentionKind.LowCredits, AttentionKind.PackageEmpty);
+                _contacts = TodayOverview.Clients(clients, AttentionKind.NoVisit, AttentionKind.NotTraining);
+            }
+            catch (Exception ex) { Log.LogWarning(ex, "Nie pobrano spraw klientów"); }
+        }
+
+        async Task LoadSlots()
+        {
+            if (!CanBook) return;
+            try
+            {
+                var types = (await Sessions.GetSessionTypesAsync()).Where(t => t.IsActive && t.DurationMinutes > 0).ToList();
+                if (revision != _loaded) return;
+                _types = types;
+                _type = types.FirstOrDefault(t => t.Id == _type?.Id) ?? types.FirstOrDefault();
+                await LoadTimes(revision);
+            }
+            catch (Exception ex) { Log.LogWarning(ex, "Nie pobrano wolnych godzin"); }
+        }
+
+        async Task LoadReceipts()
+        {
+            try
+            {
+                if (!Entitlements.IsAllowed("FinancialReports") || !await Access.HasPermissionAsync(Role, Permissions.ViewFinance)) return;
+                await using var db = await DbFactory.CreateDbContextAsync();
+                var total = await TodayOverview.ManualReceiptsAsync(db, Finance, Clock, day, trainer);
+                if (revision == _loaded) _receipts = total;
+            }
+            catch (Exception ex) { Log.LogWarning(ex, "Nie pobrano wpłat"); }
+        }
+    }
+
+    private async Task ChangeType(ChangeEventArgs args)
+    {
+        if (!int.TryParse(args.Value?.ToString(), out var id)) return;
+        _type = _types.FirstOrDefault(t => t.Id == id);
+        await LoadTimes(_loaded);
+    }
+
+    private async Task LoadTimes(int revision)
+    {
+        _slotsLoading = true;
+        _starts = null;
+        try
+        {
+            List<AvailableSlotDto> slots = _type is null ? [] :
+                await Availability.GetAvailableSlotsAsync(UserId, DateOnly.FromDateTime(Now), _type.DurationMinutes);
+            if (revision == _loaded) _starts = TodayOverview.Starts(slots, Clock.LocalNow);
+        }
+        catch (Exception ex) { Log.LogWarning(ex, "Nie pobrano godzin dla wybranego treningu"); }
+        finally { if (revision == _loaded) _slotsLoading = false; }
+    }
+}

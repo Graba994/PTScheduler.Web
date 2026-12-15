@@ -662,6 +662,8 @@
     }
 
     [SupplyParameterFromQuery(Name = "nowa")] public string? NewQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "start")] public string? StartQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "typ")] public int? TypeQuery { get; set; }
     [SupplyParameterFromQuery(Name = "klient")] public int? ClientQuery { get; set; }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -674,6 +676,22 @@
         if (_canEdit && (NewQuery == "1" || ClientQuery is not null))
         {
             await OnDateClick(StudioClock.Today.ToString("yyyy-MM-dd"));
+            if (StartQuery is not null && DateTime.TryParseExact(StartQuery, "yyyyMMddHHmm",
+                System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var start))
+            {
+                var type = _sessionTypes.FirstOrDefault(t => t.Id == TypeQuery && t.IsActive);
+                if (type is not null && type.Id != _bookingSessionTypeId)
+                {
+                    _bookingSessionTypeId = type.Id;
+                    _bookingWithPartner = type.IsPair;
+                    await LoadBookingSlotsAsync();
+                }
+                if (type is not null && _bookingAvailableSlots.Any(s => s.Start == start))
+                    _bookingDateTime = start;
+                else
+                    _bookingError = "Ten termin nie jest już dostępny. Wybierz inną godzinę.";
+                StateHasChanged();
+            }
             if (ClientQuery is { } cid && _allClients.Any(c => c.Id == cid))
             {
                 _bookingClientId = cid;
