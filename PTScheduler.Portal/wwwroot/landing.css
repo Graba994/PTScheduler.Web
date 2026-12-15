@@ -1167,3 +1167,18 @@ html:not(.ld-js) .sc :is(.sc-push, .sc-card, .sc-tips li, .sc-chips, .sc-note, .
     .sales .hx-sample { --build:1!important; --arrive:1!important; --plan:1!important }
 }
 .hx-check { color:white; font-weight:700; display:none } @media(max-width:760px) { .hx-check { display:block } }
+
+.hx-next>div { opacity:var(--arrive) }
+.hx-sample .hx-next { opacity:calc(.12 + var(--arrive)*.88) }
+.hx-identity { transform:translateY(calc(-12px*(1 - var(--build)))) scale(calc(.92 + var(--build)*.08)); transform-origin:left }
+.hx-sample .hx-training,.hx-sample .hx-pack,.hx-sample .hx-book { opacity:calc(.12 + var(--plan)*.88) }
+.hx-sample .hx-book { position:relative }
+.hx-form input[type=radio] { inset:0; width:100%; height:100%; cursor:pointer }
+.hx-form fieldset label { display:block }
+.hx-form fieldset span { pointer-events:none }
+.hx-mobile:focus-within .hx-book,.hx-studio:focus-within .hx-identity,.hx-studio:focus-within .hx-training,.hx-studio:focus-within .hx-pack { opacity:1 }
+@media(max-width:760px) {
+    .sales:has(.hx-flow:focus-within) .hx-dock { display:none }
+    .hx-steps a { scroll-margin-block:85px }
+    .hx-mobile { background:#f7f9fc }
+}

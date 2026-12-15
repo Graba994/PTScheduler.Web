@@ -127,7 +127,7 @@
             <div>
                 <div class="hs-kicker">Marka trenera</div>
                 <h2 id="hx-make">Jak wyglądałaby aplikacja Twojego studia?</h2>
-                <p>Wpisz imię trenera i nazwę studia, wybierz kolor i dodaj logo. Zobacz, jak zmienia się ekran klientki.</p>
+                <p>Wpisz swoje imię i nazwę studia, wybierz kolor i dodaj logo. Tak może wyglądać ekran Twojej klientki.</p>
                 <form class="hx-form" action="@(_lock.Closed ? "/start" : "/register")" method="get" data-enhance="false">
                     <label for="hx-coach">Imię trenera</label>
                     <input id="hx-coach" placeholder="Kasia" maxlength="24" autocomplete="off" />
@@ -161,7 +161,7 @@
                     <div class="hx-identity"><img alt="" hidden /><span>SF</span><b>Studio Forma</b></div>
                     <strong>Cześć, Olu!</strong>
                     <small>Twój trener · <b class="hx-coach-name">Kasia</b></small>
-                    <div class="hx-next"><small>TWÓJ NASTĘPNY TRENING</small><strong>Czwartek, <span>18:00</span></strong>Trening personalny · 60 min</div>
+                    <div class="hx-next"><div><small>TWÓJ NASTĘPNY TRENING</small><strong>Czwartek, <span>18:00</span></strong>Trening personalny · 60 min</div></div>
                     <div class="hx-pack"><b>Twój pakiet</b><span>6 z 8 wejść</span><div></div></div>
                     <div class="hx-training"><b>Trening A · czwartek</b><small>Przysiad ze sztangą, pompki, podciąganie</small></div>
                     <div class="hx-training"><b>Trening B · sobota</b><small>Wykroki, wiosłowanie, deska</small></div>
@@ -176,8 +176,8 @@
         <div>
             <div class="hs-kicker">Plany treningowe</div>
             <h2 id="hx-plans">Od planu do konkretnego ćwiczenia.</h2>
-            <p>Wybierasz ćwiczenia z gotowej biblioteki lub dodajesz własne. Ustalasz serie i powtórzenia, a klient otwiera plan na telefonie.</p>
-            <p><b>Przykładowy plan Oli · trening A</b><br />Wybierz ćwiczenie, żeby zobaczyć pracujące partie mięśni.</p>
+            <p>Wybierasz ćwiczenia z biblioteki lub dodajesz własne. Określasz serie i powtórzenia. Możesz też zapisać plan jako szablon i dopasować go do kolejnych klientów.</p>
+            <p><b>Przykładowy plan Oli · trening A</b><br />Przy każdym ćwiczeniu sprawdzisz na mapie, które mięśnie pracują. Wybierz jedno z poniższych.</p>
             <div class="hx-lifts">
                 @foreach (var lift in Lifts)
                 {
@@ -211,7 +211,7 @@
         </div>
         <div id="klienci">
             <div class="hs-kicker">Aplikacja klienta</div>
-            <h2>Plan treningowy w kieszeni klienta.</h2>
+            <h2>Tak wygląda aplikacja klienta.</h2>
             <p>Klient otwiera Twój link i dodaje aplikację do ekranu telefonu bez pobierania jej ze sklepu. Na nagraniu zobaczysz, jak wygląda jego konto.</p>
             <p>Po treningu wraca do planu, sprawdza ćwiczenia i zapisuje wyniki. Na kolejnym spotkaniu oboje widzicie, co się zmieniło.</p>
             <a class="hs-link" href="#marka">Wypróbuj własne logo i kolory <i class="bi bi-arrow-down"></i></a>

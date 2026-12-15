@@ -261,6 +261,7 @@
                 track('tour');
             };
         });
+        var flight = root.querySelector('.hx-flight');
         var logo = root.querySelector('#hx-logo'), name = root.querySelector('#hx-name');
         var sample = root.querySelector('.hx-sample'), icon = sample.querySelector('img');
         var note = root.querySelector('.hx-form small[role]');
@@ -270,7 +271,9 @@
             var title = name.value.trim() || name.placeholder;
             sample.querySelector('.hx-identity b').textContent = title;
             sample.querySelector('.hx-identity span').textContent = title.split(/\s+/).slice(0,2).map(function (w) { return Array.from(w)[0]; }).join('').toUpperCase();
-            sample.style.setProperty('--tone',root.querySelector('.hx-form input:checked').dataset.color);
+            var tone = root.querySelector('.hx-form input:checked').dataset.color;
+            sample.style.setProperty('--tone',tone);
+            flight.style.backgroundColor = tone;
         }
         preview();
         name.form.oninput = function () { preview(); track('brand'); };
@@ -311,7 +314,6 @@
         cash();
         income.oninput = function () { cash(); track('income'); };
         var flow = root.querySelector('.hx-flow');
-        var flight = flow.querySelector('.hx-flight');
         var target = flow.querySelector('.hx-next');
         var frame = 0, visible = false;
         function draw() {
@@ -319,6 +321,7 @@
             if (!visible || !flow.isConnected) return;
             var slot = flow.querySelector('.hs-active');
             var start = slot.getBoundingClientRect(), end = target.getBoundingClientRect();
+            if (start.width === 0 || end.width === 0) { flight.hidden = true; return; }
             var sy = start.top + start.height / 2, ey = end.top + end.height / 2;
             var progress = Math.min(1,Math.max(0,(innerHeight*.45-sy)/Math.max(1,ey-sy-innerHeight*.09)));
             var t = progress*progress*(3-2*progress);
@@ -329,10 +332,10 @@
             if (!flight.hidden) {
                 var bounded = Math.max(100, Math.min(innerWidth-100,x+arc*40));
                 flight.style.transform = 'translate3d('+bounded+'px,'+y+'px,0) translate(-50%,-50%) rotate('+(-6*arc)+'deg) scale('+(.56+t*.44+.23*arc)+')';
-                flight.style.opacity = Math.min(1,t*12,(1-t)*10);
+                flight.style.opacity = Math.max(0,Math.min(1,t*12,(.91-t)*10));
             }
             sample.style.setProperty('--build',t);
-            sample.style.setProperty('--arrive',Math.max(0,(t-.82)/.18));
+            sample.style.setProperty('--arrive',Math.max(0,(t-.91)/.09));
             sample.style.setProperty('--plan',Math.min(1,Math.max(0,(innerHeight*.58-ey)/110)));
         }
         function schedule() { if (visible && !frame) frame = requestAnimationFrame(draw); }
