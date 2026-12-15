@@ -146,13 +146,7 @@ public class PublicBookingService(
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var accounts = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-        await using var tx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync() : null;
-        if (db.Database.IsNpgsql())
-        {
-            // Serializuj publiczne zapisy u trenera, również dla częściowo nakładających się godzin.
-            await db.Database.ExecuteSqlInterpolatedAsync(
-                $"SELECT pg_advisory_xact_lock(6017, hashtext({dto.TrainerUserId}))");
-        }
+        await using var tx = await TrainerSchedule.BeginAsync(db, dto.TrainerUserId);
         if (dto.SlotStart < clock.LocalNow.AddMinutes(15))
             return Unavailable();
 
