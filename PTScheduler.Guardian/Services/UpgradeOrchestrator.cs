@@ -22,7 +22,7 @@ public sealed partial class UpgradeOrchestrator : IDisposable
     private readonly Janitor _janitor;
     private readonly HealthWatcher _healthWatcher;
     private readonly ILogger<UpgradeOrchestrator> _logger;
-    private readonly HttpClient _healthHttp = new() { Timeout = TimeSpan.FromSeconds(10) };
+    private readonly HttpClient _healthHttp = new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(10) };
 
     private readonly string _repoDir;
     private readonly string _portalContainer;
@@ -155,7 +155,7 @@ public sealed partial class UpgradeOrchestrator : IDisposable
         }
 
         var (testOk, testHow) = await WaitForReadyAsync(testId, $"http://{testName}:{_portalPort}/health",
-            TimeSpan.FromSeconds(120), testStarted, allowLogFallback: true);
+            TimeSpan.FromSeconds(120), testStarted, includeStartupLogs: true);
         if (!testOk)
         {
             var logs = await GetContainerLogs(testId, 60);
@@ -207,7 +207,7 @@ public sealed partial class UpgradeOrchestrator : IDisposable
         SetStage(job, UpgradeStage.Verifying);
         Log(job, "info", "Verifying", "Sprawdzam nowy Portal (max 120 s)...");
         var (ok, how) = await WaitForReadyAsync(newId, $"http://{_portalContainer}:{_portalPort}/health",
-            TimeSpan.FromSeconds(120), swapStarted, allowLogFallback: true);
+            TimeSpan.FromSeconds(120), swapStarted, includeStartupLogs: true);
         if (!ok)
         {
             var logs = await GetContainerLogs(newId, 50);
@@ -241,7 +241,7 @@ public sealed partial class UpgradeOrchestrator : IDisposable
             var restartedAt = DateTime.UtcNow;
             await _docker.Containers.StartContainerAsync(originalId, new ContainerStartParameters());
             var (ok, how) = await WaitForReadyAsync(originalId, $"http://{_portalContainer}:{_portalPort}/health",
-                TimeSpan.FromSeconds(90), restartedAt, allowLogFallback: true);
+                TimeSpan.FromSeconds(90), restartedAt, includeStartupLogs: true);
             job.Status = ok ? UpgradeStatus.RolledBack : UpgradeStatus.Failed;
             job.Error = ok ? "Nowa wersja nie wstała — przywrócono poprzedni Portal." : $"Przywrócono poprzedni kontener, ale on też nie odpowiada ({how}).";
             Log(job, ok ? "warn" : "error", "Verifying", ok ? $"Poprzedni Portal działa ({how})." : job.Error);
@@ -671,20 +671,15 @@ public sealed partial class UpgradeOrchestrator : IDisposable
         }).ToList();
 
     /// <summary>
-    /// Czy nowa wersja działa: najpierw HTTP /health pod adresem hosta (jak Portal),
-    /// a gdy Guardian w ogóle nie widzi tego adresu — kontener działa bez restartów
-    /// i aplikacja zgłosiła w logach, że wystartowała.
-    /// </summary>
+    /// Gotowość wymaga odpowiedzi HTTP. Logi służą wyłącznie do diagnostyki.</summary>
     private Task<(bool Ok, string How)> WaitForTenantReadyAsync(string containerId, string host, int port, DateTime startedAt) =>
-        WaitForReadyAsync(containerId, $"http://{host}:{port}/health", TenantReadyTimeout, startedAt, allowLogFallback: true,
+        WaitForReadyAsync(containerId, $"http://{host}:{port}/health", TenantReadyTimeout, startedAt, includeStartupLogs: true,
             unreachableHint: $"Guardian nie widzi {host}:{port} — ustaw GUARDIAN_TENANT_HOST");
 
     /// <summary>
-    /// Czy kontener działa: /health pod podanym adresem; gdy Guardian w ogóle nie widzi tego adresu
-    /// (inna sieć), wystarczy start aplikacji w logach i brak restartów. Zatrzymanie albo restarty = porażka.
-    /// </summary>
+    /// Brak odpowiedzi HTTP oznacza nieudane wdrożenie.</summary>
     private async Task<(bool Ok, string How)> WaitForReadyAsync(string containerId, string healthUrl, TimeSpan timeout,
-        DateTime startedAt, bool allowLogFallback, string? unreachableHint = null)
+        DateTime startedAt, bool includeStartupLogs, string? unreachableHint = null)
     {
         var deadline = DateTime.UtcNow + timeout;
         var httpReachable = false;
@@ -715,13 +710,13 @@ public sealed partial class UpgradeOrchestrator : IDisposable
             await Task.Delay(3_000);
         }
 
-        if (!httpReachable && allowLogFallback)
+        if (!httpReachable && includeStartupLogs)
         {
             var logs = await GetContainerLogs(containerId, 300, startedAt);
             var crashed = logs.Contains("Unhandled exception", StringComparison.OrdinalIgnoreCase);
             if (!crashed && (logs.Contains("Application started", StringComparison.OrdinalIgnoreCase)
                 || logs.Contains("Now listening on", StringComparison.OrdinalIgnoreCase)))
-                return (true, $"aplikacja wystartowała wg logów{(unreachableHint is null ? "" : $" ({unreachableHint})")}");
+                return (false, $"brak odpowiedzi /health mimo startu w logach{(unreachableHint is null ? "" : $" ({unreachableHint})")}");
             return (false, crashed ? "aplikacja zgłosiła nieobsłużony wyjątek (szczegóły w logach)" : $"brak odpowiedzi z {healthUrl} i brak startu w logach");
         }
         return (false, lastHttp ?? "brak odpowiedzi /health");
@@ -783,7 +778,7 @@ public sealed partial class UpgradeOrchestrator : IDisposable
 
         SetStage(job, UpgradeStage.Verifying);
         var (ok, how) = await WaitForReadyAsync(newId, $"http://{_portalContainer}:{_portalPort}/health",
-            TimeSpan.FromSeconds(90), startedAt, allowLogFallback: true);
+            TimeSpan.FromSeconds(90), startedAt, includeStartupLogs: true);
         job.Stage = UpgradeStage.Done;
         if (ok)
         {

@@ -458,19 +458,26 @@ app.MapGet("/go/{code}", async (string code, HttpContext ctx, PTScheduler.Portal
     return Results.Redirect(target ?? "/", permanent: false);
 });
 
-app.MapGet("/health", async (IDbContextFactory<PortalDbContext> dbFactory) =>
+app.MapGet("/health/live", () => Results.Ok(new { status = "alive" }));
+app.MapGet("/health", PortalReady);
+app.MapGet("/health/ready", PortalReady);
+
+static async Task<IResult> PortalReady(IDbContextFactory<PortalDbContext> dbFactory, CancellationToken ct)
 {
     try
     {
         await using var db = dbFactory.CreateDbContext();
-        await db.Database.CanConnectAsync();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        if (!await db.Database.CanConnectAsync(timeout.Token))
+            return Results.Json(new { status = "unhealthy", timestamp = DateTime.UtcNow }, statusCode: 503);
         return Results.Ok(new { status = "healthy", timestamp = DateTime.UtcNow });
     }
     catch
     {
         return Results.Json(new { status = "unhealthy", timestamp = DateTime.UtcNow }, statusCode: 503);
     }
-});
+}
 
 app.MapGet("/api/internal/git-config", async (HttpContext ctx, SiteSettingsService siteSettings) =>
 {

@@ -859,12 +859,31 @@ app.MapRazorComponents<App>()
 
 app.MapAdditionalIdentityEndpoints();
 
-app.MapGet("/health", (StartupHealth h) => Results.Json(new
+app.MapGet("/health/live", () => Results.Ok(new { status = "alive" }));
+app.MapGet("/health", TrainerReady);
+app.MapGet("/health/ready", TrainerReady);
+
+static async Task<IResult> TrainerReady(StartupHealth h, IDbContextFactory<ApplicationDbContext> factory, CancellationToken ct)
 {
-    status = h.DatabaseAvailable ? "healthy" : "degraded",
-    database = h.DatabaseAvailable,
-    timestamp = DateTime.Now.ToString("o")
-}));
+    var ready = false;
+    if (h.DatabaseAvailable)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        try
+        {
+            await using var db = await factory.CreateDbContextAsync(timeout.Token);
+            ready = await db.Database.CanConnectAsync(timeout.Token);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
+    }
+    return Results.Json(new
+    {
+        status = ready ? "healthy" : "degraded",
+        database = ready,
+        timestamp = DateTime.UtcNow
+    }, statusCode: ready ? 200 : 503);
+}
 
 // Wejście prosto po publikacji aplikacji w Portalu: jednorazowy token (ważny 30 minut) loguje
 // właściciela bez wpisywania hasła, które przed chwilą ustawił w kreatorze.
@@ -1372,7 +1391,9 @@ static string IconMimeType(string path) => Path.GetExtension(path).ToLowerInvari
 };
 
 static bool IsAllowedWhenDbDown(string path) =>
-       path.StartsWith("/db-error", StringComparison.OrdinalIgnoreCase)
+       path.Equals("/health", StringComparison.OrdinalIgnoreCase)
+    || path.StartsWith("/health/", StringComparison.OrdinalIgnoreCase)
+    || path.StartsWith("/db-error", StringComparison.OrdinalIgnoreCase)
     || path.StartsWith("/_framework", StringComparison.OrdinalIgnoreCase)
     || path.StartsWith("/_content", StringComparison.OrdinalIgnoreCase)
     || path.StartsWith("/css", StringComparison.OrdinalIgnoreCase)

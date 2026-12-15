@@ -397,7 +397,9 @@ API: `GET /api/doctor`, `POST /api/doctor/fix` z `{"id":"..."}`.
 1. Portal wysyla **jedno** polecenie: `POST /api/upgrade/tenant?rebuild=true` z lista aktywnych instancji i adresem hosta.
 2. Guardian pobiera zmiany (`git fetch` + `merge --ff-only` — bez tworzenia commitow scalajacych; przy rozjechanej historii zatrzymuje sie z czytelnym komunikatem), buduje obraz i od razu wdraza go na instancje.
 3. Dla kazdej instancji: stary kontener jest **zatrzymywany i przemianowywany** (`pt-slug-web-prev-…`), nowy powstaje z ta sama konfiguracja (wolumeny, porty, limity pamieci/CPU/procesow, polityka restartu, etykiety, sieci z aliasami).
-4. Nowa wersja musi odpowiedziec na `/health` pod adresem hosta (jak w Portalu). Gdy Guardian nie widzi tego adresu, wystarczy, ze aplikacja zglosi start w logach i nie restartuje sie.
+4. Nowa wersja musi odpowiedzieć kodem 2xx na `/health` pod adresem hosta. Przekierowanie lub sam wpis o starcie w logach nie potwierdza gotowości. Przed aktualizacją sprawdź, czy Guardian ma dostęp do portów trenerów przez `GUARDIAN_TENANT_HOST`. Brak łączności spowoduje wycofanie aktualizacji.
+
+Portal i aplikacja trenera udostępniają także `/health/ready` (to samo co `/health`, kod 503 przy niedostępnej bazie) oraz `/health/live` (działanie procesu bez sprawdzania bazy). Przy wdrażaniu tej zmiany najpierw zaktualizuj Portal i aplikacje trenerów, następnie Guardiana.
 5. Sukces → stary kontener jest usuwany. Porazka → nowy jest usuwany, a stary wraca dokladnie taki, jaki byl; w logu zadania sa ostatnie linie logow aplikacji.
 6. Start nowego zadania czeka do 20 s na koniec poprzedniego; zadania przerwane restartem Guardiana sa oznaczane jako nieudane (Portal nie czeka na nie w nieskonczonosc). Historia trzyma ostatnie 300 zadan.
 
