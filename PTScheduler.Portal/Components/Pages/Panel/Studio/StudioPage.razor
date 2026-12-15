@@ -115,7 +115,7 @@
                 <div class="p-3 rounded-3 bg-body-tertiary mb-3">
                     <div class="d-flex align-items-center gap-2 mb-2">
                         <img src="/assistant/mascot/hello.png" width="46" height="46" alt="" />
-                        <div><b>Historie z Hantelkiem</b><div class="small text-muted">Wybierz odcinek i dopasuj tekst lektora w szkicu.</div></div>
+                        <div><b>Historie z Hantelkiem</b><div class="small text-muted">Pełny spot · 7 scen, w tym 2 ujęcia aplikacji. Jeśli brakuje zrzutu, zastąpi go Hantelek.</div></div>
                     </div>
                     <div class="episode-picker mb-3">
                         @foreach (var option in StudioVideos.Stories)
@@ -129,7 +129,7 @@
                     </div>
                     <label class="form-check">
                         <input type="checkbox" class="form-check-input" @bind="_shortCut" />
-                        Krótka wersja bez wstępu i puenty Hantelka
+                        Skrót · 3 sceny bez prezentacji ekranów
                     </label>
                     @{ var preview = StudioVideos.StoryScenes(_story, _shortCut); }
                     <ol class="small ps-3 mt-2">
