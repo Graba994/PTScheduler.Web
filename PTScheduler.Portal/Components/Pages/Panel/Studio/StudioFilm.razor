@@ -183,6 +183,10 @@ else
     {
         <PanelCard Title="Scenariusz" Icon="bi-card-text" IconClass="pp-tone-info"
                    Subtitle="@($"{_scenes.Count} scen · {Words} słów lektora · ok. {Seconds} s")">
+            <div class="small mb-3 d-flex flex-wrap gap-2">
+                <span class="pp-chip pp-tone-info"><i class="bi bi-mic"></i> @_provider</span>
+                <span>@_scenes.Sum(x => x.Text.Length) znaków tekstu przed przygotowaniem wymowy</span>
+            </div>
             @if (_v.Status == StudioVideoStatus.ScriptReview)
             {
                 <div class="fm-approve">
@@ -255,6 +259,37 @@ else
                     }
                     <textarea class="form-control form-control-sm mt-2" rows="2" @bind="scene.Text" @bind:event="oninput" disabled="@(!Editable)" aria-label="Tekst lektora"></textarea>
                     <div class="small text-muted mt-1">Lektor · @WordCount(scene.Text) słów@(scene.SpeechText.Length > 0 && scene.SpeechText != scene.Text ? $" · czyta: „{scene.SpeechText}”" : "")</div>
+                    @if (scene.Story() is not null)
+                    {
+                        <div class="d-flex gap-2 align-items-end flex-wrap mt-2 small">
+                            @if (_provider == "ElevenLabs")
+                            {
+                                <label>Tempo ElevenLabs
+                                    <select class="form-select form-select-sm" @bind="scene.Pace" disabled="@(!Editable)">
+                                        <option value="">Z ustawień głosu</option>
+                                        <option value="calm">Spokojne · 0,92×</option>
+                                        <option value="normal">Naturalne · 1,00×</option>
+                                        <option value="brisk">Energiczne · 1,10×</option>
+                                    </select>
+                                </label>
+                            }
+                            @if (scene.Template == "ad-story")
+                            {
+                                <label>Animacja
+                                    <select class="form-select form-select-sm" @bind="scene.Mode" disabled="@(!Editable)">
+                                        @foreach (var option in StudioVideos.Stories)
+                                        {
+                                            <option value="@option.Mode">@option.Title</option>
+                                        }
+                                    </select>
+                                </label>
+                                <label>Słowo uruchamiające efekt
+                                    <input class="form-control form-control-sm" maxlength="32" placeholder="Auto" @bind="scene.Cue" disabled="@(!Editable)" />
+                                </label>
+                                <span class="text-muted">Wybierz jedno słowo lektora. Bez dopasowania efekt pojawi się w połowie sceny.</span>
+                            }
+                        </div>
+                    }
                     <details class="mt-2">
                         <summary class="small">Ujęcie (animacja) — @Summary(scene)</summary>
                         <textarea class="form-control form-control-sm font-monospace mt-1 fm-story" rows="7" @bind="scene.StoryJson" disabled="@(!Editable)" aria-label="Ujęcie w JSON" spellcheck="false"></textarea>
@@ -270,7 +305,7 @@ else
                     @if (_v.Status is StudioVideoStatus.VideoReview or StudioVideoStatus.ReadyToPublish or StudioVideoStatus.Failed && _hasVideo)
                     {
                         <button class="btn btn-primary btn-sm" @onclick="() => SaveAsync(true)" disabled="@_busy"><i class="bi bi-film me-1"></i>Zapisz i wyrenderuj ponownie</button>
-                        <span class="small text-muted align-self-center">Zmienione teksty lektora dostaną nowy głos, reszta zostaje.</span>
+                        <span class="small text-muted align-self-center">Zmiana tekstu lub tempa wymaga nowego nagrania tej sceny.</span>
                     }
                 </div>
             }
@@ -304,6 +339,16 @@ else
         public string SpeechText { get; init; } = "";
         public string StoryJson { get; set; } = "{}";
         public bool NeedsVoice { get; init; }
+        private void Set(string key, string value)
+        {
+            if (Story() is not { } story) return;
+            if (value.Length == 0) story.Remove(key);
+            else story[key] = value;
+            StoryJson = Pretty(story.ToJsonString());
+        }
+        public string Pace { get => AdRules.Pace(Story()); set => Set("pace", value); }
+        public string Mode { get => AdRules.Str(Story()?["mode"]); set => Set("mode", value); }
+        public string Cue { get => AdRules.Str(Story()?["cue"]); set => Set("cue", value.Trim()); }
         public string Template => Story()?["template"]?.ToString() ?? "?";
         public string? Shot => Story()?["shot"] is JsonValue v && v.TryGetValue<string>(out var f) && RendererClient.IsTipShot(f) ? f : null;
         public RendererClient.TipBox? Box => Story()?["box"] is JsonObject b
@@ -316,7 +361,7 @@ else
     private sealed record Qa(bool Ok, string Summary, List<QaIssue> Issues);
 
     private StudioVideo? _v;
-    private string _music = "";
+    private string _music = "", _provider = "";
     private bool _ownVolume;
     private double _volume = 0.09;
     private HashSet<string> _sounds = [];
@@ -352,6 +397,7 @@ else
         if (!full) return;
         await LoadSocialAsync();
         (_title, _description, _pinned) = (_v.Title, _v.Description, _v.PinnedComment);
+        _provider = (await Media.VoiceAsync()).Provider;
         _sounds = Media.AvailableSounds();
         _music = _v.Music ?? "";
         _ownVolume = _v.MusicVolume is not null;
@@ -441,6 +487,7 @@ else
         string Get(string k) => o[k] is JsonValue v && v.TryGetValue<string>(out var x) ? x : "";
         return s.Template switch
         {
+            "ad-story" => $"Hantelek · {Get("mode")}",
             "ad-screen" => $"zrzut {Get("screen")}",
             "ad-hook" => $"hak „{Get("big")}”",
             "ad-mascot" => $"Hantelek: „{Get("bubble")}”",

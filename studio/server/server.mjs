@@ -296,7 +296,10 @@ async function tts({ slug, voice, credentials, scenes }) {
       audio[s.index] = prev;
       continue;
     }
-    const r = await synthesize(voice, credentials, s.text);
+    const pace = { calm: "0.92", normal: "1.00", brisk: "1.10" }[s.pace];
+    const sceneVoice = voice.provider?.toLowerCase() === "elevenlabs" && typeof pace === "string"
+      ? {...voice, rate: pace} : voice;
+    const r = await synthesize(sceneVoice, credentials, s.text);
     await fs.writeFile(path.join(dir, file), r.audio);
     audio[s.index] = { file, durationMs: r.durationMs, words: r.words };
     log(`tts ${slug} scena ${s.index}: ${(r.durationMs / 1000).toFixed(1)} s`);

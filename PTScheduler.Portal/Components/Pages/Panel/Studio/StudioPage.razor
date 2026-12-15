@@ -110,6 +110,38 @@
                     </button>
                 }
             </div>
+            @if (_kind == StudioKind.Video)
+            {
+                <div class="p-3 rounded-3 bg-body-tertiary mb-3">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <img src="/assistant/mascot/hello.png" width="46" height="46" alt="" />
+                        <div><b>Historie z Hantelkiem</b><div class="small text-muted">Gotowe animacje 9:16 · scenariusze do edycji</div></div>
+                    </div>
+                    <div class="d-flex gap-2 flex-wrap mb-3">
+                        @foreach (var option in StudioVideos.Stories)
+                        {
+                            <button type="button" class="btn btn-sm @(_story == option ? "btn-primary" : "btn-outline-secondary")"
+                                    aria-pressed="@(_story == option ? "true" : "false")" @onclick="() => _story = option">@option.Title</button>
+                        }
+                    </div>
+                    <label class="form-check">
+                        <input type="checkbox" class="form-check-input" @bind="_shortCut" />
+                        Krótka wersja bez wstępu i puenty Hantelka
+                    </label>
+                    @{ var preview = StudioVideos.StoryScenes(_story, _shortCut); }
+                    <ol class="small ps-3 mt-2">
+                        @foreach (var shot in preview)
+                        {
+                            <li class="mb-1"><b>@shot.Headline</b> · @shot.Text</li>
+                        }
+                    </ol>
+                    <button class="btn btn-primary btn-sm" @onclick="() => CreateAsync(true, _story)" disabled="@_busy">
+                        <i class="bi bi-film me-1"></i>Utwórz szkic · ok. @(AdRules.Length(preview.Select(x => x.Text)).Seconds) s
+                    </button>
+                    <div class="small text-muted mt-2">Głos powstanie dopiero po akceptacji tekstu. Źródło głosu ustawisz w sekcji „Głos i dźwięk”.</div>
+                </div>
+                <div class="small fw-bold mb-2">Albo przygotuj własny film</div>
+            }
             <label class="form-label small fw-semibold" for="st-brief">O czym? (brief)</label>
             <textarea id="st-brief" class="form-control form-control-sm" rows="3" @bind="_brief" @bind:event="oninput" maxlength="2000"
                       placeholder="np. Trenerzy tracą wieczory na umawianie klientów — pokaż rezerwacje i przypomnienia. Albo zostaw puste: AI wybierze najmocniejszą korzyść."></textarea>
@@ -288,7 +320,9 @@
         (StudioKind.Video, "Film 9:16", "bi-film", "Reels/TikTok/Shorts 25–40 s: Hantelek jako lektor, prawdziwe ekrany aplikacji, dwie akceptacje."),
     ];
 
-    private StudioKind _kind = StudioKind.Ads;
+    private StudioKind _kind = StudioKind.Video;
+    private StudioVideos.ShortStory _story = StudioVideos.Stories[0];
+    private bool _shortCut;
     private string _brief = "", _model = "";
     private bool _garmin, _gdef, _busy, _editKnowledge, _settingsOpen;
     private Dictionary<int, StudioVideo> _films = [];
@@ -342,13 +376,15 @@
 
     private void Toggle(int id) => _open = _open == id ? null : id;
 
-    private async Task CreateAsync(bool manual)
+    private async Task CreateAsync(bool manual, StudioVideos.ShortStory? story = null)
     {
         _busy = true;
-        var (id, error) = await Studio.CreateAsync(_kind, _brief, _garmin, manual);
+        var brief = story?.Title ?? _brief;
+        var garmin = story is null && _garmin;
+        var (id, error) = await Studio.CreateAsync(_kind, brief, garmin, manual);
         if (error is null && _kind == StudioKind.Video)
         {
-            var (videoId, videoError) = await Videos.CreateAsync(id, _brief, _garmin, manual);
+            var (videoId, videoError) = await Videos.CreateAsync(id, brief, garmin, manual, story, _shortCut);
             if (videoError is not null) { await Studio.DeleteAsync(id); _busy = false; await FlashAsync((false, videoError)); return; }
             Nav.NavigateTo($"/panel/studio/film/{videoId}");
             return;
