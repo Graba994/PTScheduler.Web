@@ -967,6 +967,7 @@ html:not(.ld-js) .sc :is(.sc-push, .sc-card, .sc-tips li, .sc-chips, .sc-note, .
 .hr-stage>* { min-width:0 }
 .hr-stage p { font-size:1.08rem; line-height:1.65; margin:20px 0; color:var(--muted) }
 .hr-cinema { background:radial-gradient(ellipse at 82% 52%,#5935ab 0%,transparent 46%),linear-gradient(130deg,#141126,#241948); color:white; overflow:hidden }
+.sales .hr-copy h2 { color:white }
 .hr-copy .hs-kicker { color:#80f4d5 }
 .hr-copy em { background-image:linear-gradient(110deg,#b7a3ff,#83ffe0) }
 .hr-copy p { color:#d5cee9; max-width:32em }

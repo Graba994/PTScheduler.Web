@@ -71,14 +71,19 @@ public class StudioVideos(
             Status = manual ? StudioVideoStatus.ScriptReview : StudioVideoStatus.Writing,
             Title = manual ? "Reklama Hantly 💪" : "",
         };
-        if (manual && story is not null)
+        if (manual)
         {
-            v.Title = story.Title;
-            v.Description = $"{story.Hook} {story.Result} Zobacz Hantly na hantly.pl";
-            v.TagsJson = JsonSerializer.Serialize(new[] { "hantly", "trenerpersonalny", "treningpersonalny" });
-            v.Scenes = StoryScenes(story, shortCut);
+            var available = shortCut && story is not null ? null : StudioScreens.Usable(await screens.StateAsync(), v.Garmin)
+                .Where(s => File.Exists(Path.Combine(screens.ScreensDir, s.File)));
+            if (story is null) v.Scenes = ManualTemplate(available);
+            else
+            {
+                v.Title = story.Title;
+                v.Description = $"{story.Hook} {story.Action} {story.Invitation}";
+                v.TagsJson = JsonSerializer.Serialize(new[] { "hantly", "trenerpersonalny", "treningpersonalny" });
+                v.Scenes = StoryScenes(story, shortCut, available);
+            }
         }
-        else if (manual) v.Scenes = ManualTemplate();
         db.StudioVideos.Add(v);
         await db.SaveChangesAsync();
         if (!manual) await jobs.EnqueueAsync("write", v.Id);
@@ -86,41 +91,95 @@ public class StudioVideos(
     }
 
     /// <summary>Szablon ręcznego scenariusza: hak, Hantelek, ekran, asystent, korzyści, CTA.</summary>
-    public static List<StudioScene> ManualTemplate() =>
+    public static List<StudioScene> ManualTemplate(IEnumerable<StudioScreens.Screen>? available = null) =>
     [
-        Scene(0, "hook", "Hak", "😩", "Znowu wieczór na odpisywaniu klientom?",
-            new JsonObject { ["template"] = "ad-hook", ["messages"] = new JsonArray("Masz jutro coś wolnego?", "Można przełożyć na 19?"), ["big"] = "23:07", ["line"] = "Grafik w *wiadomościach*", ["mood"] = "sleep" }),
-        Scene(1, "fact", "Hantelek", "👋", "Spokojnie, mam to.",
-            new JsonObject { ["template"] = "ad-mascot", ["bubble"] = "Cześć! Jestem Twoim asystentem w Hantly.", ["mood"] = "hello", ["name"] = "Hantelek · asystent AI" }),
-        Scene(2, "fact", "Zapisy", "📱", "Klienci zapisują się sami, kiedy im pasuje.",
-            new JsonObject { ["template"] = "ad-screen", ["screen"] = "", ["caption"] = "Zapisy *bez telefonu*", ["callouts"] = new JsonArray(), ["scroll"] = 0, ["side"] = "right", ["mood"] = "happy" }),
-        Scene(3, "fact", "Asystent", "🤖", "A ja podpowiadam, do kogo dziś napisać.",
-            new JsonObject { ["template"] = "ad-assistant", ["title"] = "Asystent pisze *za Ciebie*", ["agent"] = "Hantelek", ["messages"] = new JsonArray(
-                new JsonObject { ["from"] = "ai", ["text"] = "Ania nie była od 3 tygodni. Napisać do niej?" }, new JsonObject { ["from"] = "me", ["text"] = "Tak, krótko i ciepło" }), ["mood"] = "hello" }),
-        Scene(4, "fact", "Korzyści", "✅", "Grafik, płatności i plany w jednym miejscu.",
-            new JsonObject { ["template"] = "ad-benefits", ["title"] = "Wszystko w *jednym miejscu*", ["items"] = new JsonArray("Grafik i zapisy 24/7", "Płatności i pakiety", "Plany treningowe"), ["mood"] = "happy" }),
-        Scene(5, "outro", "Start", "🚀", "Zacznij za darmo na hantly.pl.",
-            new JsonObject { ["template"] = "ad-cta", ["headline"] = "Ty trenujesz. *Hantly* prowadzi resztę.", ["price"] = "0 zł", ["button"] = "Zacznij za darmo", ["note"] = "plan startowy · bez karty" }),
+        Scene(0, "hook", "Wiadomość", "💬", "Właśnie zwolniła ci się szesnasta. I co teraz?",
+            new JsonObject { ["template"] = "ad-hook", ["messages"] = new JsonArray("Przepraszam, utknąłem w pracy. Dziś nie zdążę."), ["big"] = "16:00", ["line"] = "Godzina do *treningu*", ["mood"] = "think" }),
+        Scene(1, "fact", "Hantelek", "👋", "Ktoś wczoraj pytał, czy da się wpaść wcześniej. Pamiętasz kto? Bo ja mam pewien trop.",
+            new JsonObject { ["template"] = "ad-mascot", ["bubble"] = "Chyba wiem, gdzie szukać.", ["mood"] = "think", ["name"] = "Hantelek" }),
+        Scene(2, "fact", "Wolny termin", "📱", "Otwórz wolne okienka w Hantly. Przy szesnastej zobaczysz, kto zazwyczaj ćwiczy u ciebie o tej porze.",
+            ProductShot("okienka.png", "Komu pasuje *szesnasta*?", "right", available)),
+        Scene(3, "fact", "Propozycja", "🤖", "Jest Ania! Zanim napiszesz do niej od zera, zerknij, co podpowiada asystent. Możesz zmienić każde słowo.",
+            new JsonObject { ["template"] = "ad-assistant", ["title"] = "Jak *zagadać* do Ani?", ["agent"] = "Hantelek", ["messages"] = new JsonArray(
+                new JsonObject { ["from"] = "ai", ["text"] = "Hej, Aniu! Zwolniła mi się dziś szesnasta. Chcesz wpaść wcześniej?" },
+                new JsonObject { ["from"] = "me", ["text"] = "Dopiszę jeszcze, że możemy zostać przy starej godzinie." }), ["mood"] = "hello" }),
+        Scene(4, "fact", "Decyzja", "✅", "Ty wybierasz, komu i co wyślesz. A jeśli Ania ma czas, oboje możecie skończyć dziś trochę wcześniej.",
+            new JsonObject { ["template"] = "ad-benefits", ["title"] = "Co robisz w *Hantly*?", ["items"] = new JsonArray("Sprawdzasz wolne godziny", "Wybierasz klienta", "Dopasowujesz wiadomość"), ["mood"] = "happy" }),
+        Scene(5, "outro", "Start", "🚀", "Zajrzyj na hantly.pl. Sprawdź, gdzie znajdziesz wolne okienka, zanim kolejny raz ktoś odwoła trening.",
+            new JsonObject { ["template"] = "ad-cta", ["headline"] = "Zobacz *wolne terminy*", ["button"] = "Sprawdź Hantly", ["note"] = "Dla trenerów personalnych" }),
     ];
 
-    public sealed record ShortStory(string Mode, string Title, string Question, string Hook, string Reply, string Action, string Cue, string Result, string Opening);
+    public sealed record ShortStory(string Mode, string Title, string Question, string Hook, string Reply, string Action,
+        string Cue, string Result, string Opening, string Aside, string Punchline,
+        string FirstFile, string FirstCaption, string FirstText, string SecondFile, string SecondCaption, string SecondText,
+        string Invitation, string Cta);
+
     public static readonly ShortStory[] Stories =
     [
-        new("snooze", "Nocna zmiana", "Jest wolny termin na jutro?", "Kto tu pracuje po dwudziestej trzeciej?",
-            "Ja? Mam już piżamę. A grafik wciąż przyjmuje zapisy.", "Hantly przyjmuje zapisy. Budzik? Ma dziś wolne!", "Ma", "Dobranoc, trenerze. Do rana!", "23:07"),
-        new("lift", "Dzień ciężarów", "Pamiętasz mój rekord?", "Najcięższy sprzęt na siłowni? Notes z wynikami.",
-            "Dlatego historię treningów trzymam w Hantly.", "Jeszcze pięć kilo i… rekord! Zapisuję wynik.", "rekord", "Pięćdziesiąt pięć kilo. Notes też może odpocząć.", "50 kg"),
-        new("send", "Wolny termin", "Dziś jednak nie dam rady.", "Odwołany trening? Niech ten termin nie leży odłogiem.",
-            "Hantly podpowiada, kto zwykle trenuje o tej porze.", "Zwolniła się godzina? Zaproszenie leci do klienta!", "leci", "Samolot papierowy. Rezerwacja online.", "16:00"),
-        new("calendar", "Zapisy po godzinach", "Masz jutro coś wolnego?", "Jeszcze przed snem ustalasz z klientami godziny treningów?",
-            "Tu Hantelek! Pokażę ci, jak zostawić zapisy klientom.", "Ola otwiera twój grafik i rezerwuje czwartek na osiemnastą.", "rezerwuje", "Ty już odpoczywasz. Ola ma termin.", "23:07"),
-        new("pass", "Ile wejść zostało?", "To już ostatni trening?", "Ile treningów zostało Marcie? Też szukasz tego w wiadomościach?",
-            "Tu Hantelek! Zerknijmy razem do jej pakietu.", "Za nami szóste spotkanie z ośmiu. Zostają jeszcze dwa wejścia.", "Zostają", "Oboje wiecie, kiedy odnowić pakiet.", "6 / 8"),
-        new("strength", "Rekord w przysiadzie", "Ile było ostatnio?", "Pamiętasz, z jakim ciężarem twój klient robił ostatnio przysiady?",
-            "Tu Hantelek! Zobacz, co mówi historia treningów.", "Było pięćdziesiąt kilo. Dziś nowy rekord! Pięćdziesiąt pięć.", "nowy", "Pokaż klientowi jego postęp.", "50 kg")
+        new("snooze", "Nocna zmiana", "Masz jutro coś po pracy?", "Jedenasta wieczorem. Odpisujesz czy śpisz?",
+            "Jeszcze wczoraj o tej porze ustalaliście z klientką termin. Dziś ona kończy zmianę, a ty już śpisz.",
+            "Rano zaglądasz do Hantly. Trening umówiony. A ciebie obudził dopiero budzik.", "budzik",
+            "A wiadomości tej nocy? Ani jednej. Tak to ja mogę pracować na nocną zmianę.",
+            "23:07", "Ja tam wybieram sen.", "Ani jednej wiadomości.",
+            "trainer-availability.png", "Ty ustalasz *godziny*", "W Hantly zaznaczasz, kiedy pracujesz. Klientce wysyłasz link do grafiku. Raz. Potem już sama sprawdza wolne godziny.",
+            "app-klient.png", "Termin w *telefonie*", "A gdy klientka zapomni, na którą się umówiła? Otwiera aplikację i od razu widzi dzień i godzinę kolejnego treningu.",
+            "Wejdź na hantly.pl i zobacz grafik od strony klienta. Którą godzinę wybierasz?", "Jak *zapisać się na trening*?"),
+        new("lift", "Jeszcze pięć kilo", "Ile było ostatnio?", "Pamiętasz, ile Bartek wycisnął we wtorek?",
+            "Bartek twierdzi, że pięćdziesiąt. Ty dajesz sobie rękę uciąć, że więcej. Dobrze, że nikt się nie założył.",
+            "Bartek miał rację. Było pięćdziesiąt. A dziś? Pięćdziesiąt pięć! Taki rekord warto zapisać w Hantly.", "rekord",
+            "I kiedy Bartek znów powie, że od miesiąca stoi w miejscu, obaj macie co obejrzeć.",
+            "50 kg", "Kto przegra, robi pompki?", "Dobrze, że się nie założyłem.",
+            "my-stats-klient.png", "Który to był *wtorek*?", "Bartek zagląda do historii wizyt w Hantly. Już wie, o który wtorek chodzi. Teraz wystarczy porównać wyniki.",
+            "my-workouts-klient.png", "Zobacz *cały miesiąc*", "Na wykresie widać też, ile pracy wykonał na kolejnych treningach i które partie ćwiczył najczęściej.",
+            "Zajrzyj na hantly.pl. Sprawdź, jak pokazać klientowi jego postępy po treningu.", "Pokaż klientowi *postępy*"),
+        new("send", "Godzina do treningu", "Nie dam rady dziś o 16.", "Za godzinę trening. Właśnie ktoś go odwołał.",
+            "Pamiętasz, kto ostatnio pytał o popołudnia? Ktoś na pewno. Tylko gdzie była ta wiadomość?",
+            "Wybierasz, do kogo napisać. Czytasz propozycję, dopisujesz dwa słowa i zaproszenie leci prosto do klienta.", "leci",
+            "Czy ktoś skorzysta? To już zależy od klienta. Ale przynajmniej nie piszesz po kolei do wszystkich.",
+            "16:00", "Kto chciał wpaść po pracy?", "Bez pisania do całej grupy.",
+            "okienka.png", "Kto zwykle *ma czas*?", "Zajrzyj do wolnych terminów w Hantly. Przy tej godzinie zobaczysz, kto zwykle trenuje u ciebie o tej porze.",
+            "chat.png", "Rozmowa *z klientem*", "Na przykład tak. „Hej, zwolniła mi się dziś czwarta. Pasuje ci, czy zostajemy przy piątku?”",
+            "Na hantly.pl zobacz, gdzie w grafiku znaleźć wolne okienka przed kolejnym treningiem.", "Zajrzyj w *wolne terminy*"),
+        new("calendar", "Czwartek po pracy", "To może jednak czwartek?", "Ile wiadomości potrzeba, żeby umówić jeden trening?",
+            "W środę możesz ty. W piątek może Ola. A w czwartek? Chwileczkę, już sprawdzam. Brzmi znajomo?",
+            "Ola otwiera link z Hantly. Wybiera czwartek, klika osiemnastą i już masz ją w grafiku.", "osiemnastą",
+            "A teraz wyobraź sobie, że tak umawia się cała grupa twoich stałych klientów. Ile rozmów odpada w poniedziałek?",
+            "18:00", "Środa? Piątek? A może…", "Widzimy się w czwartek!",
+            "trainer-availability.png", "Ułóż *swój tydzień*", "W Hantly ustawiasz godziny pracy. Jeśli w czwartki zaczynasz dopiero po południu, Ola zobaczy tylko popołudniowe terminy.",
+            "dzis.png", "Twój *plan dnia*", "Przed wyjściem na salę otwierasz plan dnia. Widzisz, kto przychodzi, o której i co masz jeszcze do zrobienia.",
+            "Otwórz hantly.pl i sprawdź, jak wyglądałby w Hantly twój najbliższy czwartek.", "Zaplanuj *swój tydzień*"),
+        new("pass", "Jeszcze jedno wejście?", "Mam jeszcze coś w pakiecie?", "Marta już w kurtce. I jeszcze jedno pytanie.",
+            "Ile treningów mi zostało? Ty sięgasz po telefon. Marta też. Każde z was zaczyna liczyć od innej daty.",
+            "W Hantly widać to od razu. Marta wykorzystała sześć wejść z ośmiu. Zostały jej jeszcze dwa.", "Zostały",
+            "Przy następnym spotkaniu możecie już ustalić, czy Marta chce dalej ćwiczyć w te same dni.",
+            "6 / 8", "Liczymy od wtorku czy od środy?", "Wtorki zostają?",
+            "clients-id.png", "Sprawdź *pakiet*", "Na karcie klienta masz historię wizyt i podsumowanie pakietu. Wystarczy sprawdzić, czy dzisiejszy trening jest już na liście.",
+            "pakiety-koncza.png", "Które pakiety *wygasają*?", "W Hantly sprawdzisz też, komu kończy się pakiet. Możesz zaproponować kolejny jeszcze przed ostatnim treningiem.",
+            "Zajrzyj na hantly.pl i zobacz, jak sprawdzić stan pakietu przed wyjściem klienta z sali.", "Sprawdź *stan pakietu*"),
+        new("strength", "Nic się nie zmieniło?", "Chyba stoję w miejscu…", "„Od miesiąca stoję w miejscu”. Na pewno?",
+            "Kuba zerka na wagę w szatni. Ani drgnęła. Tyle że dziś robiliście przysiady, więc mam dla niego inną liczbę.",
+            "Miesiąc temu pięćdziesiąt kilo. Dziś pięćdziesiąt pięć. Kuba właśnie pobił swój rekord w przysiadzie.", "rekord",
+            "Kuba zerka na wykres i pyta, ile brakuje mu do sześćdziesiątki. I już macie cel na kolejne treningi.",
+            "+5 kg", "A ile było na sztandze?", "To kiedy sześćdziesiąt?",
+            "my-stats-klient.png", "Ile treningów *za tobą*?", "Otwieracie w Hantly historię wizyt. Kuba widzi, ile razy w tym miesiącu przyszedł na trening. A teraz najlepsze.",
+            "my-workouts-klient.png", "Porównaj *objętość*", "W aplikacji możecie też porównać objętość treningów na przestrzeni kilku tygodni. To coś, czego domowa waga nie pokaże.",
+            "Na hantly.pl sprawdź, co po treningu może zobaczyć w telefonie twój klient.", "Zobacz *wyniki klienta*"),
     ];
 
-    public static List<StudioScene> StoryScenes(ShortStory story, bool shortCut)
+    private static JsonObject ProductShot(string file, string caption, string side, IEnumerable<StudioScreens.Screen>? available)
+    {
+        var screen = available?.FirstOrDefault(s => s.Good && s.File == file);
+        if (screen is null)
+            return new JsonObject { ["template"] = "ad-mascot", ["bubble"] = caption.Replace("*", ""), ["mood"] = "think", ["name"] = "Hantelek" };
+
+        var callouts = new JsonArray();
+        foreach (var point in screen.Highlights.Where(h => !string.IsNullOrWhiteSpace(h.Label)).Take(file == "app-klient.png" ? 1 : 2))
+            callouts.Add(new JsonObject { ["text"] = AdRules.Cut(point.Label, 26), ["y"] = Math.Clamp(point.Y, .1, .88) });
+        return new JsonObject { ["template"] = "ad-screen", ["caption"] = caption, ["screen"] = file,
+            ["callouts"] = callouts, ["side"] = side, ["scroll"] = callouts.Count == 0 ? .35 : 0, ["mood"] = "happy" };
+    }
+
+    public static List<StudioScene> StoryScenes(ShortStory story, bool shortCut, IEnumerable<StudioScreens.Screen>? available = null)
     {
         var scenes = new List<StudioScene>();
         scenes.Add(Scene(0, "hook", "Pytanie", "💬", story.Hook, new JsonObject
@@ -130,13 +189,17 @@ public class StudioVideos(
             ["line"] = story.Title, ["mood"] = "think"
         }));
         if (!shortCut) scenes.Add(Scene(scenes.Count, "fact", "Hantelek", "👋", story.Reply,
-            new JsonObject { ["template"] = "ad-mascot", ["bubble"] = story.Reply, ["mood"] = story.Mode switch { "snooze" => "sleep", "lift" => "think", "send" => "remind", _ => "hello" }, ["name"] = "Hantelek" }));
+            new JsonObject { ["template"] = "ad-mascot", ["bubble"] = story.Aside, ["mood"] = story.Mode switch { "snooze" => "sleep", "lift" => "think", "send" => "remind", _ => "hello" }, ["name"] = "Hantelek" }));
+        if (!shortCut) scenes.Add(Scene(scenes.Count, "fact", "W aplikacji", "📱", story.FirstText,
+            ProductShot(story.FirstFile, story.FirstCaption, "left", available)));
         scenes.Add(Scene(scenes.Count, "fact", story.Title, "🎬", story.Action,
             new JsonObject { ["template"] = "ad-story", ["mode"] = story.Mode, ["cue"] = story.Cue }));
+        if (!shortCut) scenes.Add(Scene(scenes.Count, "fact", "Zbliżenie", "🔍", story.SecondText,
+            ProductShot(story.SecondFile, story.SecondCaption, "right", available)));
         if (!shortCut) scenes.Add(Scene(scenes.Count, "fact", "Efekt", "💪", story.Result,
-            new JsonObject { ["template"] = "ad-mascot", ["bubble"] = story.Result, ["mood"] = story.Mode switch { "snooze" => "sleep", "send" => "happy", _ => "celebrate" }, ["name"] = "Hantelek" }));
-        scenes.Add(Scene(scenes.Count, "outro", "Hantly", "🚀", "Sprawdź, jak to działa na Hantly kropka pe el.",
-            new JsonObject { ["template"] = "ad-cta", ["headline"] = "Zobacz *Hantly* w akcji", ["button"] = "Sprawdź Hantly", ["note"] = "Dla trenerów personalnych" }));
+            new JsonObject { ["template"] = "ad-mascot", ["bubble"] = story.Punchline, ["mood"] = story.Mode switch { "snooze" => "sleep", "send" => "happy", _ => "celebrate" }, ["name"] = "Hantelek" }));
+        scenes.Add(Scene(scenes.Count, "outro", "Hantly", "🚀", story.Invitation,
+            new JsonObject { ["template"] = "ad-cta", ["headline"] = story.Cta, ["button"] = "Wejdź na stronę", ["note"] = "Dla trenerów personalnych" }));
         return scenes;
     }
 
