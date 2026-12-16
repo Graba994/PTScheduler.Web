@@ -22,6 +22,14 @@ The rig uses landmarks from rigs/default.mhskel. The baker applies the body targ
 
 The asset baker stores local ambient occlusion in byte 9 of each 18-byte vertex. Both athletes share a mipmapped copy of the portal's hantly-logo-dark.svg. The shader maps the print in bind coordinates, reversing the horizontal axis on the back. A missing image leaves the unprinted shirt usable.
 
+## Rendering
+
+The viewer renders with Three.js (WebGL 2): physically based materials, image-based lighting from RoomEnvironment, soft shadows from the key light, camera-following rim lights, bloom on the muscle glow and a vignette. motion/body.js patches MeshPhysicalMaterial so the GPU skins the baked mesh with the fourteen transforms from skin.js and shades the kit, face and muscle maps in bind coordinates. A shadow-only depth material uses the same skinning. Browsers without WebGL 2 keep the static muscle map.
+
+## Three.js build
+
+motion/three.min.js is a tree-shaken, minified build of three@0.187.0 (MIT licence, notice kept at the end of the file). It exports only what the viewer uses. To rebuild, copy PTScheduler.Tests/three-entry.mjs into an empty working directory, run `npm i three@0.187.0 esbuild@0.25.10` there, then `npx esbuild three-entry.mjs --bundle --format=esm --minify --target=es2020 --legal-comments=eof --outfile=three.min.js` and copy the result to PTScheduler.Portal/wwwroot/motion. Add any new import to three-entry.mjs first.
+
 ## Timing references
 
 The preview squat now uses a continuous four-second repetition with a slower descent (2.24 s) and faster return (1.76 s).
