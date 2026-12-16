@@ -47,7 +47,7 @@ function surface(rings) {
 // Equipment finishes, chosen from the palette in athlete.js.
 const metal=new Set(['#9babc7','#b6bedc','#b4b8dd','#dedaff','#646b8b','#676682']);
 const glow=new Set(['#22daca','#ff526e','#ac78ff','#68e1c4','#68efd0']);
-const gloss=new Set(['#dac3ae','#38241f','#150e13','#fffefa']);
+const gloss=new Set(['#d8cfca','#2a1913','#6e4a32','#0c0809','#fffefa']);
 const finish=color=>metal.has(color)?'metal':glow.has(color)?'glow':gloss.has(color)?'gloss':'matte';
 
 function finishes(){
@@ -61,7 +61,7 @@ function finishes(){
         matte:new MeshPhysicalMaterial({roughness:.58,metalness:0,clearcoat:.25,clearcoatRoughness:.4,sheen:.5,sheenRoughness:.6,sheenColor:new Color('#8b74ff')}),
         metal:new MeshPhysicalMaterial({roughness:.18,metalness:1,clearcoat:.4,clearcoatRoughness:.15}),
         glow:glowing,
-        gloss:new MeshPhysicalMaterial({roughness:.08,metalness:0,clearcoat:1,clearcoatRoughness:.02})
+        gloss:new MeshPhysicalMaterial({roughness:.3,metalness:0,clearcoat:.7,clearcoatRoughness:.12,envMapIntensity:.6})
     };
 }
 
@@ -343,10 +343,12 @@ export function createRenderer(canvas,geometry,print) {
                 const y=femaleGeometry?8.115:8.191;
                 const z=femaleGeometry?1.376:1.461;
                 const eye=(x,dy,dz,w,h,d,color)=>draw('bun',at(x,y+dy-.016*p.blink,z+dz-.036*p.blink),head.up,[w*scale,h*scale*(1-.98*p.blink),d*scale],color,head.front);
-                eye(.309,0,-.122,.151,.244,.134,'#dac3ae');
-                eye(.305,.007,.007,.061,.118,.015,'#38241f');
-                eye(.305,.008,.018,.039,.079,.008,'#150e13');
-                eye(.305-.016*sign,.024,.026,.011,.021,.005,'#fffefa');
+                // Sclera, limbal ring, iris, pupil and a catchlight.
+                eye(.309,-.004,-.132,.138,.226,.13,'#d8cfca');
+                eye(.305,.006,.004,.066,.128,.014,'#2a1913');
+                eye(.305,.007,.009,.057,.111,.013,'#6e4a32');
+                eye(.305,.008,.019,.026,.051,.008,'#0c0809');
+                eye(.305-.018*sign,.026,.027,.012,.022,.005,'#fffefa');
             }
             if(femaleGeometry){
                 const {up,front,origin}=head;

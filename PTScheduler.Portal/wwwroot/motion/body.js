@@ -7,10 +7,10 @@ import {bones} from './skin.js';
 const hairline=`
 float hHair(vec3 r){
     float x=abs(r.x);
-    if(x>.705 && r.y<8.39 && r.z>.12)return 0.;
+    float temple=smoothstep(.68,.76,x)*(1.-smoothstep(8.1,8.3,r.y))*smoothstep(.1,.25,r.z);
     float line=7.34+1.49*smoothstep(-.30,1.49,r.z)-.39*x*x+.06*sin(r.x*6.);
     line+=.36*smoothstep(.55,.79,x)*(1.-smoothstep(.42,.93,r.z));
-    return smoothstep(-.025,.035,r.y-line);
+    return smoothstep(-.06,.07,r.y-line)*(1.-temple);
 }
 `;
 
@@ -106,11 +106,12 @@ const colourBlock=`
     float x=abs(hRest.x),y=hRest.y,z=hRest.z;
     bool female=hFemale;
     vec3 navy=vec3(.105,.092,.202),violet=vec3(.41,.19,.91),mint=vec3(.22,.96,.78);
-    vec3 skin=female?vec3(.88,.62,.48):vec3(.72,.45,.33);
+    vec3 skin=female?vec3(.86,.64,.54):vec3(.70,.48,.38);
     vec3 hairTone=vec3(.115,.065,.067);
     vec3 base=skin;
     float skinMask=1.;
     float hairMask=0.;
+    float lipGloss=0.;
     float primary=0.,secondary=0.;
     bool arm=hLimbs.y>.25;
     if((hExercise!=1 && hLimbs.z>.59)||hLimbs.w>.25||y<-7.18) {
@@ -127,25 +128,42 @@ const colourBlock=`
         if(wrist>2.32&&wrist<2.45&&x>4.)base=mint;
     } else if(y>=6.31+.47*abs(x) && x<1.02){
         float scalp=hHair(hRest);
-        float sweep=sin(103.*x+31.*z+20.*y+4.*sin(18.*x));
-        base=mix(skin,hairTone+vec3(.036,.024,.021)*sweep,scalp);
+        // Strands: fine combed streaks with a few lighter fibres, darker at the roots.
+        float comb=sin(140.*x+38.*z+11.*y+5.*sin(16.*x+3.*z));
+        float fibre=smoothstep(.65,1.,sin(310.*x+70.*z+9.*y));
+        vec3 hairCol=hairTone*(.82+.18*comb)+vec3(.06,.04,.03)*fibre;
+        hairCol*=mix(.75,1.,smoothstep(0.,.25,scalp));
+        // Skin: warm cheeks and nose, cooler jaw, subtle mottling so it never reads as plastic.
+        float mottle=.5+.5*sin(3.1*x+2.3*y+1.7*z)*sin(2.6*y-3.4*z);
+        vec3 face=skin*(.97+.05*mottle);
+        face=mix(face,face*vec3(1.04,.9,.86),.55*hSpindle(x-.42,y-7.86,.30,.24)*step(1.,z));
+        face=mix(face,face*vec3(1.05,.88,.84),.45*hSpindle(x,y-7.86,.13,.28)*step(1.5,z));
+        face=mix(face,face*vec3(.93,.95,1.),.35*smoothstep(7.6,7.15,y));
+        base=mix(face,hairCol,scalp);
         skinMask=1.-scalp;
         hairMask=scalp;
         if(z>1.1 && x<.67){
             vec2 eye=vec2(x-.302,y-(female?8.115:8.19));
             eye.y-=.095*eye.x;
+            // Brows: tapered, built from short hairs rather than a painted bar.
             float brow=.188-.037*pow(abs((eye.x-.035)/.195),1.6);
-            float browMask=hSpindle(eye.x,eye.y-brow,.20,female?.024:.036);
-            base=mix(base,hairTone,browMask);
-            base=mix(base,vec3(.28,.11,.08),.29*hSpindle(eye.x,eye.y-.051,.206,.091));
+            float browMask=hSpindle(eye.x+.01,eye.y-brow,.205,female?.026:.034);
+            browMask*=.55+.45*smoothstep(-.2,.8,sin(eye.x*260.+eye.y*90.));
+            browMask*=smoothstep(-.21,-.08,eye.x)*.85+.15;
+            base=mix(base,hairTone*1.05,browMask*(female?.8:.9));
+            // Lid crease and soft under-eye shadow give the eyes depth.
+            base=mix(base,base*vec3(.78,.68,.66),.55*hSpindle(eye.x,eye.y-.095,.19,.045));
+            base=mix(base,base*vec3(.86,.78,.8),.35*hSpindle(eye.x,eye.y+.085,.17,.05));
             float lid=eye.y-.043+.043*pow(eye.x/.144,2.);
-            base=mix(base,hairTone,hSpindle(eye.x,lid,.158,.016));
+            base=mix(base,hairTone*.8,.85*hSpindle(eye.x+.006,lid,.155,female?.017:.012));
+            // Lips: gentle colour, darker parting line, no hard outline.
             float lip=y-(female?7.504:7.54)-.012*pow(x/.243,2.);
-            float mouth=hSpindle(x,lip,.226,female?.066:.057);
-            base=mix(base,female?vec3(.70,.27,.25):vec3(.49,.20,.16),mouth);
-            base=mix(base,vec3(.24,.08,.063),hSpindle(x,lip,.223,.015));
-            base=mix(base,vec3(.86,.39,.30),.22*hSpindle(x-.427,y-7.91,.176,.153));
-            if(!female)base=mix(base,hairTone,.35*(1.-smoothstep(7.21,7.53+.42*x,y)));
+            float mouth=hSpindle(x,lip,.225,female?.066:.056);
+            vec3 lipTone=female?vec3(.70,.36,.34):vec3(.58,.31,.27);
+            base=mix(base,lipTone*.92,mouth*.8);
+            base=mix(base,vec3(.30,.12,.10),.55*hSpindle(x,lip,.2,.011));
+            if(!female)base=mix(base,base*vec3(.82,.8,.82),.2*(1.-smoothstep(7.21,7.53+.42*x,y)));
+            lipGloss=mouth;
         }
     } else if(y>2.18){
         skinMask=0.;
@@ -258,14 +276,18 @@ const colourBlock=`
     c*=.8+.2*smoothstep(0.,.16,hShade.y);
     diffuseColor.rgb=hLinear(c);
     // Fabric is matte, skin has a soft sheen, muscles and the printed logo a light gloss.
-    hRough=mix(.78,.5,skinMask);
+    float tZone=hSpindle(x,y-8.05,.32,.6)*step(1.3,z);
+    hRough=mix(.78,.56-.1*tZone,skinMask);
     hRough=mix(hRough,.62,hairMask);
     hRough=mix(hRough,.36,coverage);
     hRough=mix(hRough,.45,printMask);
+    hRough=mix(hRough,.3,lipGloss*skinMask);
     // Muscles glow from within; the glow follows the effort of the repetition.
     float fresnel=pow(1.-max(0.,n.z),2.2);
     float energy=(.3+.35*hExertion+.08*hPulse)*(1.-.35*occlusion);
     hGlow=hLinear(midColour)*coverage*(energy+.85*fresnel*(.45+.55*hExertion))*(.55+.45*strand*strandVisibility);
+    // Light scattered under the skin: a warm lift on the shadow side and at the silhouette.
+    hGlow+=skinMask*(1.-coverage)*hLinear(c*vec3(1.,.62,.5))*(.04*(1.-light)+.05*fresnel);
 }
 `;
 
