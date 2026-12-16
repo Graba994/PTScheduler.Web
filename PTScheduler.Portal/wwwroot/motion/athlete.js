@@ -73,7 +73,10 @@ export function pose(id,phase,female=false) {
             knee:add(knee,[s*(squat?.164+.064*u:.084),0,0]),
             ankle:add(ankle,[s*(squat?.18:.09),0,0])};
     });
-    return {female,phase,squat,push,bar,body,up,front,tilt,hip,sides,u};
+    const breath=.5-.5*Math.cos(Math.PI*2*(phase-(squat?.04:push?-.025:.48)));
+    const eyelid=(phase-(squat?.89:push?.78:.85))/.024;
+    const blink=Math.exp(-eyelid*eyelid*2.7);
+    return {breath,blink,female,phase,squat,push,bar,body,up,front,tilt,hip,sides,u};
 }
 
 // Each shape has a local vertical axis and a forward direction.
@@ -89,12 +92,14 @@ export function athlete(id,phase,draw,p=pose(id,phase)) {
     const rod=(a,b,r,c)=>bone('tube',a,b,r,r,c,Z);
     // Soft contact shadows in world space, beneath hand and foot placements.
     if(pull) part('shadow',[0,.18,0],Y,.36,1,.26,dark,Z);
+    if(squat)part('shadow',[0,.001,-.07],Y,.57,1,.46,dark,Z);
     for(const {ankle,wrist} of sides){
         if(!pull) part('shadow',[ankle[0],0,ankle[2]+.025],Y,.154,1,.257,dark,Z);
+        if(!pull) part('shadow',[ankle[0],.001,ankle[2]+(push?.045:.036)],Y,.094,1,push?.091:.198,dark,Z);
         if(push) part('shadow',[wrist[0],0,wrist[2]+.06],Y,.15,1,.22,dark,Z);
     }
 
-    if(push) part('shadow',[0,0,0],Y,.43,1,1,dark,Z);
+    if(push) part('shadow',[0,.001,0],Y,.39-.09*p.u,1,1,dark,Z);
     if(bar){
         const half=squat?.89:.68;
         rod(add(bar,[-half,0,0]),add(bar,[half,0,0]),.017,'#9babc7');
@@ -141,8 +146,20 @@ export function athlete(id,phase,draw,p=pose(id,phase)) {
         const foot=(h,d)=>add(ankle,add(mul(shoeUp,h),mul(toe,d)));
         const length=push?.216:p.female?.253:.28;
         const center=push?.018:p.female?.043:.052;
-        part('trainer',foot(-.029,center),toe,.059,length,.066,shoe,shoeUp);
-        part('tube',foot(-.077,center),shoeUp,.061,.029,length*.51,light,toe);
+        const lateral=unit(cross(toe,shoeUp));
+        const at=(x,y,t)=>add(foot(y,center+t*length),mul(lateral,x));
+        part('trainer',at(0,-.017,0),toe,.057,length,.059,shoe,shoeUp);
+        part('sole',at(0,-.077,0),toe,.060,length,.015,light,shoeUp);
+        part('sole',at(0,-.063,0),toe,.059,length,.007,'#7858cf',shoeUp);
+        for(let i=0;i<4;i++){
+            const t=-.085+.059*i, top=.045-.007*i;
+            for(const sign of [-1,1]){
+                bone('tube',at(sign*.031,top-.009,t),at(0,top+.001,t+.068),.0032,.0032,light,shoeUp);
+            }
+        }
+        for(const sign of [-1,1]){
+            bone('tube',at(sign*.049,-.045,.16),at(sign*.046,.016,-.16),.004,.005,'#a494ee',shoeUp);
+        }
         part('tube',foot(-.060,center),shoeUp,.06,.008,length*.51,'#8e71ff',toe);
         for(let i=0;i<3;i++)part('tube',foot(.01-i*.008,.036+i*.019),shoeUp,.037,.008,.005,light,toe);
     }

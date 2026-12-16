@@ -7,7 +7,9 @@ const shapes={
     bun:[[-.5,0],[-.4,.65],[-.2,.95],[.1,1],[.35,.76],[.5,0]],
     shadow:[[0,0],[0,1]],
     tube:[[-.5,0],[-.5,.9],[-.46,1],[.46,1],[.5,.9],[.5,0]],
-    trainer:[[-.5,0],[-.47,.67,.67],[-.38,.88,1.04],[-.20,.95,1.1],[.07,.92,.79],[.30,.98,.46],[.45,.73,.38],[.5,0]]
+    // Shoe sections run heel to toe, with a higher heel counter and curved toe box.
+    trainer:[[-.5,0,0,.12],[-.47,.65,.79,.07],[-.39,.86,1.08,.15],[-.21,.89,1.04,.18],[-.05,.82,.86,.04],[.14,.96,.63,-.17],[.31,1,.48,-.29],[.43,.82,.41,-.26],[.49,.44,.28,-.19],[.5,0,0,-.18]],
+    sole:[[-.5,0,0,.3],[-.48,.63,.88,.18],[-.4,.91,1,0],[-.28,.97,1,0],[-.07,.87,.82,.15],[.1,.94,.9,.09],[.26,1,1,0],[.37,.95,.96,.13],[.45,.78,.85,.57],[.49,.43,.7,1.1],[.5,0,0,1.25]]
 };
 function surface(rings) {
     const data=[], indices=[], n=26;
@@ -57,18 +59,33 @@ void main(){
     vec3 n=normalize(N);
     vec3 l=normalize(vec3(-.6,.9,.55));
     float diff=max(dot(n,l),0.);
-    float edge=pow(1.-max(0.,n.z),3.);
+    float edge=pow(max(0.,1.-abs(n.z)),3.);
     float shine=pow(max(0.,dot(n,normalize(l+vec3(0,0,1)))),28.);
     vec3 c=color*(.66+.39*diff+.12*n.y)+vec3(.09,.10,.14)*shine;
     c+=edge*vec3(.22,.19,.36)+vec3(.19,.16,.34)*max(0.,dot(n,normalize(vec3(.8,.5,-.4))));
     gl_FragColor=vec4(c,1.);
 }`;
 
-export function createRenderer(canvas,geometry) {
+export function createRenderer(canvas,geometry,print) {
     const gl=canvas.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:true});
     if(!gl) return null;
     const skin=createSkin(gl,geometry);
     let femaleSkin;
+    const atlas=gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D,atlas);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+    function setPrint(image){
+        gl.bindTexture(gl.TEXTURE_2D,atlas);
+        if(image){
+            gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
+            gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
+        }else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+        gl.generateMipmap(gl.TEXTURE_2D);
+    }
+    setPrint(print);
     const program=gl.createProgram();
     function attach(type,source) {
         const shader=gl.createShader(type);
@@ -126,6 +143,7 @@ export function createRenderer(canvas,geometry) {
         if(shadow){gl.depthMask(true);gl.disable(gl.BLEND);}
     }
     return {
+        setPrint,
         render(id,t,yaw,female,zoom=0,highlights=true) {
             const ratio=Math.min(2.25,Math.max(1.55,window.devicePixelRatio||1));
             const w=Math.round(canvas.clientWidth*ratio),h=Math.round(canvas.clientHeight*ratio);
@@ -157,7 +175,7 @@ export function createRenderer(canvas,geometry) {
                 const at=(x,y,z)=>head.origin.map((v,i)=>v+scale*((i===0?sign*x:0)+head.up[i]*(y-7.089)+head.front[i]*(z-.191)));
                 const y=female?8.115:8.191;
                 const z=female?1.376:1.461;
-                const eye=(x,dy,dz,w,h,d,color)=>draw('bun',at(x,y+dy,z+dz),head.up,[w*scale,h*scale,d*scale],color,head.front);
+                const eye=(x,dy,dz,w,h,d,color)=>draw('bun',at(x,y+dy-.016*p.blink,z+dz-.036*p.blink),head.up,[w*scale,h*scale*(1-.98*p.blink),d*scale],color,head.front);
                 eye(.309,0,-.122,.151,.244,.134,'#dac3ae');
                 eye(.305,.007,.007,.061,.118,.015,'#38241f');
                 eye(.305,.008,.018,.039,.079,.008,'#150e13');
@@ -188,6 +206,7 @@ export function createRenderer(canvas,geometry) {
         },
         dispose(){
             for(const m of Object.values(models)){gl.deleteBuffer(m.v);gl.deleteBuffer(m.i);}
+            gl.deleteTexture(atlas);
             femaleSkin?.dispose();skin.dispose();gl.deleteProgram(program);
         }
     };
