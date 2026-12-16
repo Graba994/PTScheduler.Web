@@ -103,7 +103,7 @@ export function createRenderer(canvas,geometry) {
     }
     let focus;
     function draw(type,center,axis,scale,color,face){
-        
+
         const y=unit(axis);
         let x=cross(y,face);
         if(Math.hypot(...x)<.0001) x=cross(y,Math.abs(y[0])<.9?[1,0,0]:[0,1,0]);

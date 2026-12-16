@@ -43,9 +43,12 @@ export function bones(p) {
         const axis=cross(sub(el,sh),sub(wr,el)),hinge=cross(sub(elbow,shoulder),sub(wrist,elbow));
         matrices[off+3]=segment(sh,el,shoulder,elbow,axis,hinge,.107);
         matrices[off+4]=segment(el,wr,elbow,wrist,axis,hinge,.103);
-        const palm=push?[s*.07,-.095,1]:[s*.04,1,.05];
-        matrices[off+5]=transform(wr,push?add(wrist,[0,-.026,0]):wrist,
-            axes([s*.57,-.77,1.05],[.8,s*.44,-s*.22]),axes(palm,X),[.096,push?.099:.049,.1]);
+        // Align the palm plane, not the forearm, with the ground.
+        const palm=push?[s*.07,-.12,1]:[s*.04,1,.05];
+        const bind=push?axes([s*.47,-.92,.98],[.68,-s*.44,-s*.77]):
+            axes([s*.57,-.77,1.05],[.8,s*.44,-s*.22]);
+        matrices[off+5]=transform(wr,push?add(wrist,[0,-.033,0]):wrist,
+            bind,axes(palm,X),[.096,push?.099:.049,push?.078:.1]);
     }
     return new Float32Array(matrices.flat());
 }
@@ -68,20 +71,18 @@ void main(){
     limbs=vec4(dot(valid,1.-step(vec4(2.),groups)),dot(valid,step(vec4(3.),groups)),dot(valid,step(vec4(5.),groups)),dot(valid,1.-step(vec4(1.),abs(groups-2.))));
     rest=pos/3000.;
     vec3 bind=rest;
-    if(exercise==1 && limbs.z>.6) {
-        bind.y+=.14*max(0.,rest.z-2.95);
-    }
+
     if(rest.y < 2.3 && rest.y > -.82 && limbs.y < .1){
         bind.z+=normal.z*.058;
         bind.x+=normal.x*.045;
     }
-    if(limbs.z>.1 && exercise!=1){
-        float curl=max(0.,rest.z-2.84);
-        bind.z-=curl*1.65;
-        bind.x-=sign(bind.x)*curl*.72;
-        bind.y+=curl*.12;
+    vec3 world=(m*vec4(bind,1.)).xyz;
+    if(exercise==1 && limbs.z>.1){
+        float fingers=smoothstep(.595,.687,world.z);
+        world.y=mix(world.y,.011+(world.y-.018)*.48,fingers);
+        world.y=max(.001,world.y);
     }
-    vec3 P=view*((m*vec4(bind,1.)).xyz-focus);
+    vec3 P=view*(world-focus);
     N=view*mat3(m)*normal;
     gl_Position=vec4(P.xy*2./size,-P.z*.22,1.);
 }`;

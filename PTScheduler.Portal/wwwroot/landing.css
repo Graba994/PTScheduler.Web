@@ -1177,7 +1177,7 @@ html:not(.ld-js) .sc :is(.sc-push, .sc-card, .sc-tips li, .sc-chips, .sc-note, .
 .mp-model button[aria-pressed=true] { background:#85f8d7; color:#15132c }
 .mp-stage button { position:absolute; right:8px; bottom:6px; width:40px }
 .mp-stage .mp-pecs { top:10px; left:10px; overflow:hidden; width:clamp(72px,8vw,95px); aspect-ratio:1; padding:0; border-radius:50%; border:1px solid #ffffff50; background:#282342 }
-#hx-anatomy .mp-pecs img,.mp-stage .mp-pecs img { position:absolute; width:265%; max-width:none; left:-13%; top:-26%; margin:0; height:auto }
+.mp-stage .mp-pecs img,#hx-anatomy .mp-pecs img { position:absolute; width:300%; max-width:none; left:-21%; top:-34%; margin:0; height:auto }
 .mp-controls { display:flex; align-items:center; gap:12px; padding:10px 12px 13px; border-top:1px solid #ffffff20 }
 .mp-controls [data-play] { width:104px; white-space:nowrap; padding-inline:4px }
 .mp-controls [data-speed] { width:53px; padding-inline:4px }

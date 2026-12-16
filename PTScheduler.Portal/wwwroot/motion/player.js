@@ -73,7 +73,8 @@ export function mountPlayer(host,initial,geometry) {
     function render(){
         if(!renderer||staticMode) return;
         renderer.render(id,t,yaw,selected==='female'?female:null,zoom);
-        preview.hidden=id!=='Pushups'||close;
+        const hidePreview=id!=='Pushups'||close;
+        if(preview.hidden!==hidePreview) preview.hidden=hidePreview;
         range.value=Math.round(t*1000);
         const text=exercises[id].phases[t<(id==='Barbell_Squat'?.56:.5)?0:1];
         if(phase.textContent!==text) phase.textContent=text;
@@ -81,7 +82,7 @@ export function mountPlayer(host,initial,geometry) {
     function tick(now){
         frame=0;
         if(!playing||!visible||staticMode||document.hidden||pointer!==null) return;
-        if(!last||now-last>=31){
+        if(!last||now-last>=15){
             if(last) t=(t+Math.min(now-last,100)*rate/(1000*exercises[id].period))%1;
             last=now;
             render();
