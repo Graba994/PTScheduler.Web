@@ -13,7 +13,18 @@ export function mountPlayer(host,initial,geometry) {
     const on=(el,type,fn)=>el.addEventListener(type,fn,{signal:events.signal});
     let id=initial, yaw=exercises[id].yaw, t=0, rate=1, last=0, frame=0;
     let visible=false, playing=!reduced.matches, staticMode=false, pointer=null;
-    let renderer, female;
+    let renderer, female, print;
+    const logo=new Image();
+    on(logo,'load',()=>{
+        // Power-of-two atlas supports filtered, mipmapped lettering on WebGL 1.
+        print=document.createElement('canvas');
+        print.width=512;
+        print.height=128;
+        print.getContext('2d').drawImage(logo,0,0,512,128);
+        renderer?.setPrint(print);
+        if(visible) render();
+    });
+    logo.src='/brand/hantly-logo-dark.svg';
     let zoom=0, close=false, transition=0;
     const detail=host.querySelector('[data-detail]');
     let highlights=true;
@@ -124,7 +135,7 @@ export function mountPlayer(host,initial,geometry) {
     const observer=new IntersectionObserver(entries=>{
         visible=entries[0].isIntersecting;
         if(visible&&!renderer){
-            try { renderer=createRenderer(canvas,geometry); } catch { renderer=null; }
+            try { renderer=createRenderer(canvas,geometry,print); } catch { renderer=null; }
             if(!renderer){fallback();observer.disconnect();return;}
             mode.hidden=false;
             setMap(false);
@@ -138,7 +149,7 @@ export function mountPlayer(host,initial,geometry) {
     on(reduced,'change',()=>{playing=!reduced.matches;label();sync();});
     on(canvas,'webglcontextlost',event=>{event.preventDefault();fallback();});
     on(canvas,'webglcontextrestored',()=>{
-        renderer=createRenderer(canvas,geometry);
+        renderer=createRenderer(canvas,geometry,print);
         if(renderer){mode.hidden=false;setMap(false);}
     });
     on(play,'click',()=>{playing=!playing;label();sync();});

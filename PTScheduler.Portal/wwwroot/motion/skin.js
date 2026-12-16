@@ -72,6 +72,9 @@ float hair(vec3 r){
 const vs=`
 ${hairline}
 attribute vec3 pos,normal;
+attribute float occlusion;
+uniform float breath;
+uniform float blink;
 attribute vec4 weights, ids;
 uniform mat4 joints[14];
 uniform bool female;
@@ -81,6 +84,7 @@ uniform vec3 focus;
 uniform mediump int exercise;
 varying vec3 N, rest;
 varying vec4 limbs;
+varying vec2 shade;
 void main(){
     vec4 w=weights/dot(weights,vec4(1.));
     mat4 m=joints[int(ids.x)]*w.x+joints[int(ids.y)]*w.y+joints[int(ids.z)]*w.z+joints[int(ids.w)]*w.w;
@@ -90,6 +94,12 @@ void main(){
     rest=pos/3000.;
     vec3 bind=rest;
 
+    if(rest.y>2.26 && rest.y<6.45 && limbs.y<.15){
+        float rib=sin(3.141593*(rest.y-2.26)/4.19);
+        bind.z+=breath*.076*rib*max(normal.z,0.);
+        bind.x*=1.+.014*rib*breath;
+        bind.y+=.023*rib*breath;
+    }
     if(rest.y < 2.3 && rest.y > -.82 && limbs.y < .1){
         bind.z+=normal.z*.058;
         bind.x+=normal.x*.045;
@@ -106,12 +116,20 @@ void main(){
         bind+=normal*volume*.135;
     }
     if(rest.z>1.3 && abs(rest.y-7.51)<.31) bind.y+=.051*smoothstep(.04,.23,abs(rest.x))*(1.-smoothstep(.23,.38,abs(rest.x)))*(1.-smoothstep(.04,.28,abs(rest.y-7.51)));
+    // Close the upper and lower eyelids towards a common line.
+    float eyeY=female?8.115:8.191;
+    if(rest.z>1.3 && abs(rest.y-eyeY)<.18){
+        float lid=(1.-smoothstep(.07,.18,abs(rest.y-eyeY)))*(1.-smoothstep(.12,.19,abs(abs(rest.x)-.305)));
+        bind.y=mix(bind.y,eyeY-.016,blink*lid);
+        bind.z+=.039*blink*lid;
+    }
     vec3 world=(m*vec4(bind,1.)).xyz;
     if(exercise==1 && limbs.z>.1){
         float fingers=smoothstep(.595,.687,world.z);
         world.y=mix(world.y,.011+(world.y-.018)*.48,fingers);
         world.y=max(.001,world.y);
     }
+    shade=vec2(occlusion,world.y);
     vec3 P=view*(world-focus);
     N=view*mat3(m)*normal;
     gl_Position=vec4(P.xy*2./size,-P.z*.22,1.);
@@ -122,6 +140,7 @@ ${hairline}
 uniform bool female;
 varying vec3 N,rest;
 varying vec4 limbs;
+varying vec2 shade;
 uniform mediump int exercise;
 uniform float exertion;
 uniform bool highlights;
@@ -133,12 +152,7 @@ float belly(vec2 q){
 float spindle(float x,float y,float width,float height){
     return belly(vec2(x/width,y/height));
 }
-float logo(vec2 pt){
-    float x=abs(pt.x);
-    float h=x<.09?.165:x<.19?.235:.125;
-    float dx=mod(pt.x+.05,.10)-.05;
-    return (1.-smoothstep(.032,.045,length(vec2(dx,max(0.,abs(pt.y)-h)))))*step(x,.248);
-}
+uniform sampler2D jersey;
 void main(){
     vec3 n=normalize(N);
     float x=abs(rest.x),y=rest.y,z=rest.z;
@@ -194,8 +208,6 @@ void main(){
         }
         if(x>1.36+.14*(y-3.)) base=navy;
         if(y<2.27)base=violet;
-        if(exercise==0&&z>.75&&logo(vec2(rest.x-.61,y-5.24))>.5)base=vec3(1.);
-        if(exercise!=2&&z<-.37&&logo(vec2(rest.x,y-5.54)*.82)>.5)base=vec3(1.);
     } else if(y>-.77||female){
         skinMask=0.;
         base=navy;
@@ -208,6 +220,13 @@ void main(){
         }else if(y<-.64||x>1.63&&abs(z-.34)<.085)base=violet;
     } else {
         if(y< -6.23)base=y< -6.55?navy:violet;
+    }
+    if(!arm&&y>2.24&&y<4.96){
+        // Diagonal compression folds taper away towards the rib cage.
+        float fold=y*16.+3.*sin(2.5*x+1.6*y)+2.4*exertion*x;
+        float strength=(1.-smoothstep(2.5,4.96,y))*(.03+.043*exertion);
+        base*=1.+strength*(sin(fold)+.55*sin(fold*1.52));
+        n=normalize(n+vec3(0.,strength*cos(fold),0.));
     }
     float fibers=0.;
     if(exercise==0 && !arm){
@@ -251,7 +270,7 @@ void main(){
         float span=.78*pow(max(0.,sin(3.14159*clamp(t,0.,1.))),.72);
         float ray=x-(.45+1.03*t);
         active=step(0.,t)*step(t,1.)*(1.-smoothstep(span-.09,span+.01,abs(ray)))*smoothstep(.05,.52,.28-z);
-        float trap=spindle(x-.39-.26*(y-5.15),y-5.27,.39,.87);
+        float trap=spindle(x-.39-.29*(y-5.05),y-5.04,.39,.61);
         secondary=trap*smoothstep(.04,.5,-z)*(1.-active);
         fibers=ray*25.+t*t*8.;
     }
@@ -272,8 +291,19 @@ void main(){
     c+=vec3(.08,.063,.050)*sheen;
     c+=skinMask*vec3(.13,.065,.046)*(1.-light)*(.72+.28*fill);
     c+=rim*vec3(.15,.13,.245)+vec3(.23,.20,.41)*edge*edge;
+    c*=1.-.56*shade.x;
+    c*=.77+.23*smoothstep(0.,.16,shade.y);
     c+=tint*mask*(.19+.08*exertion);
     c+=vec3(1.,.79,.65)*.31*smoothstep(.02,.31,mask)*(1.-smoothstep(.44,.81,mask));
+    // Print in rest coordinates so the graphic follows the jersey, including
+    // through a shoulder rotation. Reverse the back U axis for legible text.
+    float front=step(.24,z);
+    float width=female?2.16:2.28;
+    vec2 uv=vec2(.5+mix(-rest.x,rest.x,front)/width,.5+(5.975-y)/(width*.297));
+    vec4 ink=texture2D(jersey,uv);
+    if(!arm && abs(uv.x-.5)<.5 && abs(uv.y-.5)<.5){
+        c=c*(1.-ink.a)+ink.rgb*(.82+.18*light);
+    }
     gl_FragColor=vec4(c,1.);
 }`;
 
@@ -295,8 +325,8 @@ export function createSkin(gl,data){
     gl.bufferData(gl.ARRAY_BUFFER,new Uint8Array(data,4,count*18),gl.STATIC_DRAW);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,elements);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);
     const u={};
-    for(const k of ['joints[0]','view','size','focus','exercise','exertion','female','highlights'])u[k]=gl.getUniformLocation(program,k);
-    const attrs=[['pos',3,gl.SHORT,false,0],['normal',3,gl.BYTE,true,6],['weights',4,gl.UNSIGNED_BYTE,true,14],['ids',4,gl.UNSIGNED_BYTE,false,10]];
+    for(const k of ['joints[0]','view','size','focus','exercise','exertion','female','highlights','jersey','breath','blink'])u[k]=gl.getUniformLocation(program,k);
+    const attrs=[['pos',3,gl.SHORT,false,0],['normal',3,gl.BYTE,true,6],['occlusion',1,gl.UNSIGNED_BYTE,true,9],['weights',4,gl.UNSIGNED_BYTE,true,14],['ids',4,gl.UNSIGNED_BYTE,false,10]];
     const locs=attrs.map(([key])=>gl.getAttribLocation(program,key));
     return {
         draw(p,view,w,h,focus,highlights){
@@ -307,6 +337,9 @@ export function createSkin(gl,data){
             });
             gl.uniformMatrix4fv(u['joints[0]'],false,bones(p));
             gl.uniformMatrix3fv(u.view,false,view);gl.uniform2f(u.size,w,h);gl.uniform3fv(u.focus,focus);
+            gl.uniform1f(u.breath,p.breath);
+            gl.uniform1f(u.blink,p.blink);
+            gl.uniform1i(u.jersey,0);
             gl.uniform1i(u.highlights,highlights?1:0);
             gl.uniform1i(u.female,p.female?1:0);
             gl.uniform1i(u.exercise,p.push?1:p.squat?0:2);gl.uniform1f(u.exertion,p.u);

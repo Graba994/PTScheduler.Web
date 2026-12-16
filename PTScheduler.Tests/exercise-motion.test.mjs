@@ -12,6 +12,7 @@ for(const female of [false,true])for(const id in exercises){
         for(let i=0;i<=120;i++){
             const t=i/120;
             const p=pose(id,t,female);
+            assert.ok(p.breath>=0 && p.breath<=1 && p.blink>=0 && p.blink<=1);
             const skin=bones(p);
             assert.equal(skin.length,14*16);
             assert.ok(skin.every(Number.isFinite));
@@ -39,5 +40,21 @@ test('squat changes direction smoothly with no frozen intervals',()=>{
     for(let i=1;i<=100;i++){
         const change=depth(i/100)-depth((i-1)/100);
         assert.ok(i<=56?change>0:change<0);
+    }
+});
+
+test('shoe soles meet the floor in squats and push-ups',()=>{
+    for(const female of [false,true]) for(const id of ['Barbell_Squat','Pushups']){
+        for(const t of [0,.25,.5,.75,1]){
+            const p=pose(id,t,female);
+            let soles=0;
+            athlete(id,t,(type,c,axis,scale,color,up)=>{
+                if(type!=='sole'||color!=='#fcfcff')return;
+                soles++;
+                const contact=p.push?c[1]+axis[1]*scale[1]*.5+up[1]*scale[2]*1.25:c[1]-scale[2];
+                assert.ok(Math.abs(contact)<.003,'sole height '+contact);
+            },p);
+            assert.equal(soles,2);
+        }
     }
 });

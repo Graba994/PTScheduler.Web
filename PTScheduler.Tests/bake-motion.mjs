@@ -62,6 +62,40 @@ function tri(a,b,c){
  for(const i of [a,b,c])for(let k=0;k<3;k++)normals[i][k]+=n[k];
 }
 for(const [a,b,c,d] of faces){tri(a,b,c);if(d!==undefined)tri(a,c,d);}
+// Approximate local diffuse occlusion with oriented surface elements.
+// The accumulated triangle normal has magnitude six times vertex area.
+// Store the blocked fraction in the unused byte of each packed vertex.
+const patches=normals.map(n=>{
+    const len=Math.hypot(...n)||1e-10;
+    return {normal:n.map(c=>c/len),area:len/6};
+});
+const cells=new Map();
+const key=(x,y,z)=>x*4096+y*64+z;
+for(let i=0;i<count;i++){
+    const cell=key(...v[i].map(Math.floor));
+    if(!cells.has(cell))cells.set(cell,[]);
+    cells.get(cell).push(i);
+}
+function occlusion(i){
+    const [x,y,z]=v[i],n=patches[i].normal;
+    const origin=key(Math.floor(x),Math.floor(y),Math.floor(z));
+    let blocked=0;
+    for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)for(let c=-1;c<=1;c++){
+        const bucket=cells.get(origin+key(a,b,c));
+        if(!bucket)continue;
+        for(const j of bucket){
+            const dx=v[j][0]-x,dy=v[j][1]-y,dz=v[j][2]-z;
+            const r2=dx*dx+dy*dy+dz*dz;
+            if(r2>=1||r2<.00001)continue;
+            const p=patches[j],m=p.normal;
+            const receive=n[0]*dx+n[1]*dy+n[2]*dz;
+            const emit=-(m[0]*dx+m[1]*dy+m[2]*dz);
+            if(receive>0&&emit>0)
+                blocked+=receive*emit/r2*p.area/(Math.PI*r2+p.area)*(1-r2)**2;
+        }
+    }
+    return Math.round(255*(1-Math.exp(-blocked)));
+}
 const raw=Buffer.alloc(4+count*18+indices.length*2);
 raw.writeUInt32LE(count);
 for(let i=0;i<count;i++){
@@ -71,6 +105,7 @@ for(let i=0;i<count;i++){
     raw.writeInt16LE(Math.round(v[i][k]*3000),offset+k*2);
     raw.writeInt8(Math.round(normal[k]/length*127),offset+6+k);
  }
+ raw[offset+9]=occlusion(i);
  const w=Array.from(weights[i]).sort((a,b)=>b[1]-a[1]).slice(0,4);
  if(!w.length)throw Error('Missing weight '+i);
  const total=w.reduce((x,a)=>x+a[1],0);
