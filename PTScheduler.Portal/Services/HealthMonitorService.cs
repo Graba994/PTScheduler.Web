@@ -68,8 +68,9 @@ public class HealthMonitorService(
             if (ok)
             {
                 t.IsHealthy = true;
-                if (!probe.Base!.Contains($":{t.Port}", StringComparison.Ordinal))
-                    logger.LogWarning("Instancja {Slug} odpowiada tylko przez {Base} — sprawdź Portal:ForwardHost (port {Port}).", t.Slug, probe.Base, t.Port);
+                // Sieć Dockera albo port na hoście to normalna droga; sama domena znaczy, że Portal nie widzi instancji bezpośrednio.
+                if (probe.Base!.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                    logger.LogWarning("Instancja {Slug} odpowiada tylko przez domenę {Base} — sprawdź Portal:ForwardHost (port {Port}).", t.Slug, probe.Base, t.Port);
             }
             else
             {
