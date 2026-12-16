@@ -362,23 +362,34 @@
         let player, disposed = false;
         let exercise = lifts[0].dataset.exercise;
         if (window.IntersectionObserver && window.ResizeObserver) {
-            const lazy = new IntersectionObserver(entries => {
-                if (!entries[0].isIntersecting) return;
-                lazy.disconnect();
-                Promise.all([
-                    import('/motion/player.js'),
-                    fetch('/motion/trainer.bin').then(response => {
-                        if (!response.ok) throw Error('Missing athlete model');
-                        return response.arrayBuffer();
-                    })
-                ]).then(([{ mountPlayer }, geometry]) => {
-                    if (!disposed) player = mountPlayer(anatomy.querySelector('.mp-view'), exercise, geometry);
-                }).catch(() => { /* The muscle map remains available without the 3D module. */ });
-            }, { rootMargin: '350px' });
-            lazy.observe(anatomy);
+            const mode = anatomy.querySelector('[data-mode]');
+            const request = new AbortController();
+            mode.hidden = false;
+            mode.textContent = 'Pokaż ruch 3D';
+            mode.disabled = false;
+            mode.onclick = async function () {
+                mode.disabled = true;
+                mode.textContent = 'Wczytywanie…';
+                try {
+                    const [{ mountPlayer }, response] = await Promise.all([
+                        import('/motion/player.js'),
+                        fetch('/motion/trainer.bin', { signal: request.signal })
+                    ]);
+                    if (!response.ok) throw Error('Missing athlete model');
+                    const geometry = await response.arrayBuffer();
+                    if (disposed) return;
+                    player = mountPlayer(anatomy.querySelector('.mp-view'), exercise, geometry);
+                    mode.onclick = null;
+                } catch {
+                    if (!disposed) mode.textContent = 'Ponów ładowanie 3D';
+                } finally {
+                    if (!disposed) mode.disabled = false;
+                }
+            };
             observers.push({disconnect() {
                 disposed = true;
-                lazy.disconnect();
+                request.abort();
+                mode.onclick = null;
                 player?.dispose();
             }});
         }
@@ -391,7 +402,6 @@
                 anatomy.querySelector('h3').textContent = btn.firstElementChild.textContent;
                 anatomy.querySelector('b').textContent = btn.dataset.main;
                 anatomy.querySelector('.mp-info span').textContent = btn.dataset.extra;
-                if (!reduce && anatomy.animate) anatomy.animate([{opacity:.55,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:240});
                 track('exercise');
             };
         });

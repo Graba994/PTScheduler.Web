@@ -177,7 +177,7 @@
             <div class="hs-kicker">Plany treningowe</div>
             <h2 id="hx-plans">Które mięśnie pracują?</h2>
             <p>Wybierasz ćwiczenia z biblioteki lub dodajesz własne. Określasz serie i powtórzenia. Możesz też zapisać plan jako szablon i dopasować go do kolejnych klientów.</p>
-            <p><b>Przykładowy plan Oli · trening A</b><br />Wybierz ćwiczenie, obróć postać i przybliż pracujące mięśnie. Pod animacją wybierz, które grupy mięśni chcesz zobaczyć.</p>
+            <p><b>Przykładowy plan Oli · trening A</b><br />Wybierz ćwiczenie i zobacz, które mięśnie pracują. Koralowy kolor oznacza mięśnie główne, a turkusowy pomocnicze.</p>
             <div class="hx-lifts">
                 @foreach (var lift in Lifts)
                 {
@@ -214,7 +214,7 @@
                     </div>
                 </div>
                 <button type="button" data-detail aria-pressed="false">Zbliżenie mięśni</button>
-                <button type="button" data-mode hidden>Pokaż mapę mięśni</button>
+                <button type="button" data-mode hidden>Pokaż ruch 3D</button>
             </div>
             <div class="mp-info"><small>Główne</small><b>@Lifts[0].Main</b></div>
             <div class="mp-info"><small>Pomocnicze</small><span>@Lifts[0].Extra</span></div>
