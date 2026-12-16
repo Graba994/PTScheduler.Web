@@ -78,6 +78,9 @@ public class NpmHealthService(IServiceScopeFactory scopes, ILogger<NpmHealthServ
                 return Publish(new Report(DateTime.UtcNow, null, [], []));
 
             var (hosts, error) = await npm.ListProxyHostsDetailedAsync();
+            // nginx w NPM nie zna host.docker.internal — takie wpisy dają 502; przestawiamy je na adres IP hosta.
+            if (error is null && (await npm.RepointDockerHostAliasesAsync(hosts)).Count > 0)
+                (hosts, error) = await npm.ListProxyHostsDetailedAsync();
             await using var db = await dbFactory.CreateDbContextAsync();
             var tenants = await db.Tenants.AsNoTracking().Where(t => t.Status == TenantStatus.Active).ToListAsync();
 

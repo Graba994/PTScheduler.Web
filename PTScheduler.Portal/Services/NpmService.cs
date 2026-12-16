@@ -106,6 +106,48 @@ public class NpmService(SiteSettingsService settings, ILogger<NpmService> logger
         }
     }
 
+    /// <summary>
+    /// Adres hosta Dockera, który zrozumie nginx w NPM. Nazwa host.docker.internal istnieje tylko w /etc/hosts kontenera,
+    /// a nginx rozwiązuje adresy przez DNS Dockera — dostałby „could not be resolved” i każda domena trenera zwracałaby 502.
+    /// Portal ma tę samą nazwę w /etc/hosts (extra_hosts: host-gateway), więc podstawia za nią adres IP.
+    /// </summary>
+    public static string ForwardHostForNpm(string host)
+    {
+        if (!IsDockerHostAlias(host)) return host;
+        try
+        {
+            var ip = System.Net.Dns.GetHostAddresses(host.Trim())
+                .FirstOrDefault(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork);
+            if (ip is not null) return ip.ToString();
+        }
+        catch (System.Net.Sockets.SocketException) { }
+        return "172.17.0.1";
+    }
+
+    public static bool IsDockerHostAlias(string? host) =>
+        string.Equals(host?.Trim(), "host.docker.internal", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Wpisy z host.docker.internal (np. sprzed tej poprawki albo z kopii innego serwera) przestawia na adres IP.</summary>
+    public async Task<List<string>> RepointDockerHostAliasesAsync(IEnumerable<NpmProxyHost> hosts)
+    {
+        var fixedDomains = new List<string>();
+        var todo = hosts.Where(h => IsDockerHostAlias(h.ForwardHost)).ToList();
+        if (todo.Count == 0) return fixedDomains;
+        var url = (await settings.GetAsync(SiteSettingsService.Keys.NpmUrl))?.TrimEnd('/');
+        var token = await GetTokenAsync();
+        if (string.IsNullOrWhiteSpace(url) || token is null) return fixedDomains;
+        foreach (var h in todo)
+        {
+            var (ok, body) = await SendWithMetaFallbackAsync(url, token, HttpMethod.Put, $"/api/nginx/proxy-hosts/{h.Id}", HostMetas,
+                meta => HostPayload(h.Domain, h.ForwardHost, h.ForwardPort, h.CertificateId, h.SslForced, meta));
+            if (ok) fixedDomains.Add(h.Domain);
+            else logger.LogWarning("Nie udało się przestawić {Domain} z host.docker.internal na adres IP: {Body}", h.Domain, body);
+        }
+        if (fixedDomains.Count > 0)
+            logger.LogInformation("NPM: {Domains} kierują teraz na adres IP hosta zamiast host.docker.internal.", string.Join(", ", fixedDomains));
+        return fixedDomains;
+    }
+
     /// <summary>Naprawia HTTPS wszystkich hostów: wystawia brakujące certyfikaty, odnawia wygasające, wymusza HTTPS.</summary>
     public async Task<List<(string Domain, bool Ok, string Message)>> EnableHttpsForAllAsync(IReadOnlyCollection<string> trainerDomains)
     {
@@ -151,7 +193,7 @@ public class NpmService(SiteSettingsService settings, ILogger<NpmService> logger
     {
         domain_names = new[] { domain },
         forward_scheme = "http",
-        forward_host = forwardHost,
+        forward_host = ForwardHostForNpm(forwardHost),
         forward_port = forwardPort,
         block_exploits = true,
         allow_websocket_upgrade = true, // Blazor (SignalR) potrzebuje WebSocketów
