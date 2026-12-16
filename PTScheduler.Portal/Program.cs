@@ -484,9 +484,9 @@ static async Task<IResult> PortalReady(IDbContextFactory<PortalDbContext> dbFact
     }
 }
 
-app.MapGet("/api/internal/git-config", async (HttpContext ctx, SiteSettingsService siteSettings) =>
+app.MapGet("/api/internal/git-config", async (HttpContext ctx, SiteSettingsService siteSettings, IConfiguration appConfig) =>
 {
-    var guardianSecret = Environment.GetEnvironmentVariable("GUARDIAN_SECRET") ?? "";
+    var guardianSecret = appConfig["Portal:GuardianSecret"] is { Length: > 0 } fromEnv ? fromEnv : Environment.GetEnvironmentVariable("GUARDIAN_SECRET") ?? "";
     if (string.IsNullOrEmpty(guardianSecret))
     {
         var s = await siteSettings.GetAsync(SiteSettingsService.Keys.GuardianSecret);

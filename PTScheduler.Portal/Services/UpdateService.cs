@@ -509,21 +509,17 @@ public class UpdateService(
             SiteSettingsService.Keys.GuardianUrl,
             SiteSettingsService.Keys.GuardianSecret);
 
-        var url = s[SiteSettingsService.Keys.GuardianUrl];
-        var secret = s[SiteSettingsService.Keys.GuardianSecret];
-
-        if (string.IsNullOrWhiteSpace(url))
-            url = config.GetValue<string>("Portal:GuardianUrl")
-                ?? Environment.GetEnvironmentVariable("GUARDIAN_URL")
-                ?? "http://ptguardian:9090";
-
-        if (string.IsNullOrWhiteSpace(secret))
-            secret = config.GetValue<string>("Portal:GuardianSecret")
-                ?? Environment.GetEnvironmentVariable("GUARDIAN_SECRET")
-                ?? "";
+        // Konfiguracja serwera (.env.prod → Portal__Guardian*) ma pierwszeństwo przed bazą: po przeprowadzce
+        // baza przychodzi z kopii innego serwera i zawiera tamtejszy adres i sekret — Guardian by je odrzucił.
+        var url = FirstSet(config.GetValue<string>("Portal:GuardianUrl"), Environment.GetEnvironmentVariable("GUARDIAN_URL"),
+            s[SiteSettingsService.Keys.GuardianUrl], "http://ptguardian:9090");
+        var secret = FirstSet(config.GetValue<string>("Portal:GuardianSecret"), Environment.GetEnvironmentVariable("GUARDIAN_SECRET"),
+            s[SiteSettingsService.Keys.GuardianSecret], "");
 
         return (url.TrimEnd('/'), secret);
     }
+
+    private static string FirstSet(params string?[] values) => values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v))?.Trim() ?? "";
 
     private async Task<string?> CallGuardianAsync(HttpMethod method, string path)
     {

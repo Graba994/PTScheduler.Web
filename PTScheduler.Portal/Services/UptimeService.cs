@@ -163,12 +163,25 @@ public class UptimeService(
                 db.UptimeMonitors.Add(new UptimeMonitor { TenantId = t.Id, Name = string.IsNullOrWhiteSpace(t.CompanyName) ? t.Slug : t.CompanyName, Url = url, Keyword = null, SortOrder = 100 });
             else if (m.Url != url) m.Url = url;
         }
-        // Studio usunięte — monitor wyłączony na stałe. Zawieszone obsługuje RunDueAsync (wznawia się samo po odwieszeniu).
-        var existing = await db.Tenants.AsNoTracking().Select(t => t.Id).ToListAsync(ct);
-        foreach (var m in monitors.Where(m => !existing.Contains(m.TenantId!.Value) && !m.IsPaused))
+        // Studio usunięte (rekordu nie ma albo jest „zlikwidowane”) — monitor znika z listy razem z historią.
+        // Zawieszone obsługuje RunDueAsync (wznawia się samo po odwieszeniu).
+        var kept = await db.Tenants.AsNoTracking().Where(t => t.Status != TenantStatus.Destroyed).Select(t => t.Id).ToListAsync(ct);
+        var gone = monitors.Where(m => !kept.Contains(m.TenantId!.Value)).ToList();
+        if (gone.Count > 0)
         {
-            m.IsPaused = true;
-            m.State = UptimeState.Paused;
+            var ids = gone.Select(m => m.Id).ToList();
+            if (db.Database.IsRelational())
+            {
+                await db.UptimeBeats.Where(b => ids.Contains(b.MonitorId)).ExecuteDeleteAsync(ct);
+                await db.UptimeIncidents.Where(i => ids.Contains(i.MonitorId)).ExecuteDeleteAsync(ct);
+            }
+            else
+            {
+                db.UptimeBeats.RemoveRange(db.UptimeBeats.Where(b => ids.Contains(b.MonitorId)));
+                db.UptimeIncidents.RemoveRange(db.UptimeIncidents.Where(i => ids.Contains(i.MonitorId)));
+            }
+            db.UptimeMonitors.RemoveRange(gone);
+            monitors = monitors.Except(gone).ToList();
         }
         // Dawniej monitor zawieszonego studia był wyłączany na stałe i nie wracał po odwieszeniu — teraz pauzę trzyma RunDueAsync.
         var suspended = await db.Tenants.AsNoTracking().Where(t => t.Status != TenantStatus.Active).Select(t => t.Id).ToListAsync(ct);
