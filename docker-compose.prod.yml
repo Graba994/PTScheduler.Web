@@ -53,6 +53,9 @@ services:
         Host=portal-db;Port=5432;Database=${PORTAL_DB_NAME:-ptportal};
         Username=${PORTAL_DB_USER:-ptportal};Password=${PORTAL_DB_PASSWORD}
       Portal__ForwardHost: ${FORWARD_HOST:-host.docker.internal}
+      # Portal → Guardian: ten sam sekret co Guardian; ma pierwszeństwo przed ustawieniem w bazie (np. z kopii innego serwera).
+      Portal__GuardianUrl: ${GUARDIAN_URL:-http://ptguardian:9090}
+      Portal__GuardianSecret: ${GUARDIAN_SECRET:-}
       Portal__RepoDir: /opt/ptscheduler/repo
       Portal__ContainerName: ptportal
       Portal__TenantImage: ptscheduler-web:latest
