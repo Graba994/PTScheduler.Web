@@ -177,7 +177,7 @@
             <div class="hs-kicker">Plany treningowe</div>
             <h2 id="hx-plans">Które mięśnie pracują?</h2>
             <p>Wybierasz ćwiczenia z biblioteki lub dodajesz własne. Określasz serie i powtórzenia. Możesz też zapisać plan jako szablon i dopasować go do kolejnych klientów.</p>
-            <p><b>Przykładowy plan Oli · trening A</b><br />Wybierz ćwiczenie, obróć postać i przybliż pracujące mięśnie. Możesz też zwolnić ruch lub zatrzymać go w dowolnym momencie.</p>
+            <p><b>Przykładowy plan Oli · trening A</b><br />Wybierz ćwiczenie, obróć postać i przybliż pracujące mięśnie. Pod animacją wybierz, które grupy mięśni chcesz zobaczyć.</p>
             <div class="hx-lifts">
                 @foreach (var lift in Lifts)
                 {
@@ -206,7 +206,7 @@
                         <small class="mp-phase"></small>
                         <button type="button" data-reset title="Przywróć kąt widzenia" aria-label="Przywróć kąt widzenia"><i class="bi bi-arrow-counterclockwise"></i></button>
                     </div>
-                    <div class="mp-key"><span>Główne</span><span>Pomocnicze</span></div>
+                    <div class="mp-key" role="group" aria-label="Widoczne grupy mięśni"><button type="button" aria-pressed="true">Główne</button><button type="button" aria-pressed="true">Pomocnicze</button></div>
                     <div class="mp-controls">
                         <button type="button" data-play>Odtwórz</button>
                         <input type="range" min="0" max="1000" value="0" aria-label="Pozycja w powtórzeniu" />

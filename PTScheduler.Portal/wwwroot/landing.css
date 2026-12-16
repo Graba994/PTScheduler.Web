@@ -1169,7 +1169,7 @@ html:not(.ld-js) .sc :is(.sc-push, .sc-card, .sc-tips li, .sc-chips, .sc-note, .
 .mp-model .mp-overlay { flex:0 0 auto; padding-inline:10px; background:#ffffff0e; border:1px solid #ffffff36 }
 .mp-model .mp-overlay[aria-pressed=true] { color:white; background:#513a85; border-color:#ae95fc }
 .mp-overlay::before { display:inline-block; content:""; width:9px; height:9px; border-radius:50%; margin-right:5px; background:#958ba9 }
-.mp-overlay[aria-pressed=true]::before { background:#ff684e }
+.mp-overlay[aria-pressed=true]::before { background:linear-gradient(90deg,#ff6346 50%,#26e4de 50%) }
 @media(max-width:480px){ .mp-view .mp-model button { font-size:.75rem; padding-inline:4px } }
 .mp-stage canvas { display:block; width:100%; height:100%; cursor:grab; touch-action:pan-y pinch-zoom }
 .mp-stage canvas:active { cursor:grabbing }
@@ -1187,9 +1187,14 @@ html:not(.ld-js) .sc :is(.sc-push, .sc-card, .sc-tips li, .sc-chips, .sc-note, .
 .mp-controls [data-play] { width:104px; white-space:nowrap; padding-inline:4px }
 .mp-controls [data-speed] { width:53px; padding-inline:4px }
 .mp-controls input { flex:1; min-width:0; width:0; height:34px; accent-color:#87efd6; cursor:pointer }
-.mp-key { display:flex; gap:16px; justify-content:center; padding:8px 0; font-size:.8rem; font-weight:650 }
-.mp-key span::before,#hx-anatomy .mp-info small::before { content:""; display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; background:#ff563b }
-.mp-key span+span::before,#hx-anatomy .mp-info+.mp-info small::before { background:#aa7aff }
+.mp-key { display:flex; gap:6px; justify-content:center; padding:6px 8px; background:#15132c }
+.mp-key button { --muscle:#ff6346; flex:1; padding:6px 3px; border:1px solid #ffffff24; background:transparent; color:#c0bbd4; font-size:.8rem }
+.mp-key button+button { --muscle:#26e4de }
+.mp-key button::before,#hx-anatomy .mp-info small::before { content:""; display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; background:var(--muscle,#ff6346); box-shadow:0 0 0 1px #31193935 }
+.mp-key button+button::before,#hx-anatomy .mp-info+.mp-info small::before { --muscle:#26e4de; border-radius:2px }
+.mp-key button[aria-pressed=true] { border-color:color-mix(in srgb,var(--muscle) 48%,transparent); background:color-mix(in srgb,var(--muscle) 12%,#15132c); color:white }
+.mp-key button[aria-pressed=false]::before { background:transparent; box-shadow:inset 0 0 0 1.5px var(--muscle) }
+.mp-key button:hover { border-color:var(--muscle) }
 .mp-note { display:block; font-size:.76rem; margin-top:12px }
 .mp-view [data-detail] { background:#5a32bf; margin:9px auto; padding:9px }
 .mp-view [data-detail]:hover,.mp-view [data-detail][aria-pressed=true] { background:#391d8c }
