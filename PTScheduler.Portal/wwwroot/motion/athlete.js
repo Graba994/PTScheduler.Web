@@ -20,62 +20,69 @@ function elbow(a,b,hint) {
     return add(add(a,mul(axis,along)),mul(bend,Math.sqrt(Math.max(0,.308**2-along**2))));
 }
 
-export function pose(id,phase) {
+export function pose(id,phase,female=false) {
     const squat=id==='Barbell_Squat', push=id==='Pushups';
     // Continuous eccentric and concentric phases. Ease into the reversals.
     const time=phase*exercises[id].period;
     const drive=squat ? Math.min(time/2.24,(4-time)/1.76) : Math.min(time,4-time)/2;
-    const u=.5-.5*Math.cos(Math.PI*drive);
+    // Ease more gently into the change of direction under load.
+    const cycle=.5-.5*Math.cos(Math.PI*drive);
+    const effort=drive*(1-drive);
+    const u=cycle+(phase>.5&&push?.84:squat&&phase>.56?-.63:!squat&&!push&&phase<.5?.92:0)*effort*effort;
+    const hipWidth=female?.107:.093;
+    const span=female?.179:.203;
+    const sway=Math.sin((phase%1)*Math.PI*2);
     let tilt, hip, ankle, knee, bar;
     if(squat) {
         const a=.055+.50*u+.056*Math.sin(Math.PI*u), b=.065+1.45*u;
         // Project bones onto the sagittal plane as the knees move outwards.
         const lateralKnee=.164+.064*u;
         const tibia=Math.sqrt(.432**2-(lateralKnee-.18)**2);
-        const femur=Math.sqrt(.441**2-(lateralKnee-.093)**2);
+        const femur=Math.sqrt(.441**2-(lateralKnee-hipWidth)**2);
         ankle=[0,.092,-.045];
         knee=add(ankle,[0,tibia*Math.cos(a),tibia*Math.sin(a)]);
         hip=add(knee,[0,femur*Math.cos(b),-femur*Math.sin(b)]);
-        tilt=Math.asin((.02-hip[2])/.55)+.13;
+        tilt=Math.asin((.02-hip[2])/.55)+.13+.012*sway*u;
     } else if(push) {
         // Pivot on the balls of the feet, keep the hip on the line through shoulder and ankle.
-        const h=.63-.436*u;
+        const h=.63-.404*u;
         ankle=[0,.132,-.836];
         tilt=Math.acos((h-ankle[1])/1.427);
         const line=[0,Math.cos(tilt),Math.sin(tilt)];
         knee=add(ankle,mul(line,.432));
         hip=add(knee,mul(line,.441));
     } else {
-        const bend=.20+.105*u;
+        const bend=.20+.105*u-.066*sway;
         tilt=-.04-.18*u-.063*Math.sin(Math.PI*u);
         hip=[0,1.24+.547*u,-.015-.028*u];
         knee=add(hip,[0,-.441*Math.cos(bend),.441*Math.sin(bend)]);
-        ankle=add(knee,[0,-.432*Math.cos(bend+.28),-.432*Math.sin(bend+.28)]);
+        const shin=bend+.28-.065*sway;
+        ankle=add(knee,[0,-.432*Math.cos(shin),-.432*Math.sin(shin)]);
         bar=[0,2.38,0];
     }
     const up=[0,Math.cos(tilt),Math.sin(tilt)],front=[0,-Math.sin(tilt),Math.cos(tilt)];
     const body=(x,y,z)=>add(add(hip,[x,0,0]),add(mul(up,y),mul(front,z)));
-    if(squat) bar=body(0,.555,-.088);
+    if(squat) bar=body(0,.544,-.084);
     const sides=[-1,1].map(s=>{
         const pull=!push&&!squat;
-        const shrug=pull?.028*(1-u)**5:0;
-        const shoulder=body((.203-shrug*.47)*s,.554+shrug,push?-.009*(1-u)+.022*u:0);
-        const wrist=push ? [s*.294,.071,.556] : add(bar,[s*(squat?.365:.352),-.031,squat?-.021:0]);
-        const joint=elbow(shoulder,wrist,push?[s*(.55+.24*u),0,-1]:squat?[s*.38,-1,-.24]:[s*.66,-1,-.69]);
-        return {s,shoulder,wrist,elbow:joint,hip:body(.093*s,0,0),
+        const shrug=pull?.034*(1-u)**4:0;
+        const shoulder=body((span-shrug*.47-(push?.01*u:0))*s,.554+shrug,push?.012-.035*u:pull?-.019*u:0);
+        const wrist=push ? [s*(female?.27:.294),.071,.556] : add(bar,[s*(squat?(female?.333:.365):(female?.323:.352)),-.031,squat?-.021:0]);
+        const joint=elbow(shoulder,wrist,push?[s*(.55+.24*u),0,-1]:squat?[s*.34,-1,-.42]:[s*.66,-1,-.69]);
+        return {s,shoulder,wrist,elbow:joint,hip:body(hipWidth*s,0,0),
             knee:add(knee,[s*(squat?.164+.064*u:.084),0,0]),
             ankle:add(ankle,[s*(squat?.18:.09),0,0])};
     });
-    return {squat,push,bar,body,up,front,tilt,hip,sides,u};
+    return {female,phase,squat,push,bar,body,up,front,tilt,hip,sides,u};
 }
 
 // Each shape has a local vertical axis and a forward direction.
-export function athlete(id,phase,draw) {
-    const {squat,push,bar,front,sides}=pose(id,phase);
+export function athlete(id,phase,draw,p=pose(id,phase)) {
+    const {squat,push,bar,front,sides}=p;
     const pull=!push&&!squat;
-    const dark='#26263e', shoe='#444864', light='#fcfcff';
+    const dark='#26263e', shoe=p.female?'#9186c7':'#504c77', light='#fcfcff';
     const active=squat?'#22daca':push?'#ff526e':'#ac78ff';
-    const aux=squat?'#e495bd':push?'#ffa878':'#6aaaff';
+
     const part=(type,center,axis,width,length,depth,color,face=front)=>draw(type,center,axis,[width,length,depth],color,face);
 
     const bone=(type,a,b,w,d,color,face=front)=>part(type,mix(a,b,.5),sub(b,a),w,Math.hypot(...sub(b,a)),d,color,face);
@@ -132,8 +139,8 @@ export function athlete(id,phase,draw) {
         const shoeUp=push?[0,.15,-.989]:pull?[0,.82,.57]:Y;
         const toe=push?[0,-.989,-.15]:pull?[0,-.57,.82]:[s*.23,0,.973];
         const foot=(h,d)=>add(ankle,add(mul(shoeUp,h),mul(toe,d)));
-        const length=push?.216:.28;
-        const center=push?.018:.052;
+        const length=push?.216:p.female?.253:.28;
+        const center=push?.018:p.female?.043:.052;
         part('trainer',foot(-.029,center),toe,.059,length,.066,shoe,shoeUp);
         part('tube',foot(-.077,center),shoeUp,.061,.029,length*.51,light,toe);
         part('tube',foot(-.060,center),shoeUp,.06,.008,length*.51,'#8e71ff',toe);

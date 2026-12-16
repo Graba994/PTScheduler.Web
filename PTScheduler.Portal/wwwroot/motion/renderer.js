@@ -1,6 +1,6 @@
 import {athlete,pose,exercises,unit,cross} from './athlete.js';
 
-import {createSkin} from './skin.js';
+import {createSkin,headFrame} from './skin.js';
 
 // Lathed equipment. Each ring specifies height, width and depth at that height.
 const shapes={
@@ -126,19 +126,19 @@ export function createRenderer(canvas,geometry) {
         if(shadow){gl.depthMask(true);gl.disable(gl.BLEND);}
     }
     return {
-        render(id,t,yaw,female,zoom=0) {
-            const ratio=Math.min(2,window.devicePixelRatio||1);
+        render(id,t,yaw,female,zoom=0,highlights=true) {
+            const ratio=Math.min(2.25,Math.max(1.55,window.devicePixelRatio||1));
             const w=Math.round(canvas.clientWidth*ratio),h=Math.round(canvas.clientHeight*ratio);
             if(!w||!h) return;
             if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
             gl.useProgram(program);gl.enableVertexAttribArray(pos);gl.enableVertexAttribArray(normal);
             gl.viewport(0,0,w,h);
             gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-            const p=pose(id,t);
+            const p=pose(id,t,!!female);
             // Follow the moving muscle group, including the underside of the chest.
             const target=p.squat?p.hip.map((v,i)=>(v+p.sides[0].knee[i]*(i===0?0:1))*.5):
                 p.body(0,p.push?.452:.37,p.push?.083:-.064);
-            const wide=p.push?.085:.075;
+            const wide=p.push?.105:.075;
             const pitch=wide+zoom*((p.push?-p.tilt:p.squat?.12:0)-wide);
             const c=Math.cos(yaw),s=Math.sin(yaw),v=Math.sin(pitch),u=Math.cos(pitch);
             const view=[c,-s*v,s*u,0,u,v,-s,-c*v,c*u];
@@ -148,17 +148,43 @@ export function createRenderer(canvas,geometry) {
             const height=full+(tight-full)*zoom;
             focus=target.map((n,i)=>n*zoom+(i===1?e.center*(1-zoom):0));
             gl.uniform2f(uniforms.size,height*w/h,height);
-            if(!p.push||zoom<.045) athlete(id,t,draw);
+            if(!p.push||zoom<.045) athlete(id,t,draw,p);
+            // The body mesh contains eyelids and open sockets. Seat the eyes
+            // in the head's local frame so gaze follows all three rotations.
+            const head=headFrame(p);
+            const scale=female?.097:.095;
+            for(const sign of [-1,1]){
+                const at=(x,y,z)=>head.origin.map((v,i)=>v+scale*((i===0?sign*x:0)+head.up[i]*(y-7.089)+head.front[i]*(z-.191)));
+                const y=female?8.115:8.191;
+                const z=female?1.376:1.461;
+                const eye=(x,dy,dz,w,h,d,color)=>draw('bun',at(x,y+dy,z+dz),head.up,[w*scale,h*scale,d*scale],color,head.front);
+                eye(.309,0,-.122,.151,.244,.134,'#dac3ae');
+                eye(.305,.007,.007,.061,.118,.015,'#38241f');
+                eye(.305,.008,.018,.039,.079,.008,'#150e13');
+                eye(.305-.016*sign,.024,.026,.011,.021,.005,'#fffefa');
+            }
             if(female){
                 femaleSkin??=createSkin(gl,female);
-                const angle=p.tilt*(p.squat?.30:p.push?.93:.54);
-                const up=[0,Math.cos(angle),Math.sin(angle)];
-                const back=[0,up[2],-up[1]];
-                const bun=p.body(0,.677,.022).map((a,i)=>a+.145*up[i]+.095*back[i]);
-                draw('bun',bun,up,[.057,.106,.056],'#26203f',back);
+                const {up,front,origin}=head;
+                const knot=origin.map((a,i)=>a+.177*up[i]-.062*front[i]);
+                const hairAxis=unit(up.map((v,i)=>.54*v-.84*front[i]));
+                draw('bun',knot,hairAxis,[.049,.101,.048],'#301c23',up);
+                const tie=knot.map((v,i)=>v+.023*hairAxis[i]);
+                draw('tube',tie,hairAxis,[.042,.016,.042],'#68efd0',up);
+                // Sweep a tied ponytail back, then down. Lag the tip behind the trunk.
+                let last=tie;
+                for(let j=1;j<=9;j++){
+                    const k=j/9;
+                    const next=tie.map((v,i)=>v+(.176*k-.045*k*k)*hairAxis[i]
+                        -(i===1?.172*k*k:0)+(i===2?.016*k*k*Math.sin(6.283*t-.8*k):0));
+                    const radius=.035*(1-.69*k*k);
+                    const axis=next.map((v,i)=>v-last[i]);
+                    draw('bun',last.map((v,i)=>(v+next[i])*.5),axis,[radius,Math.hypot(...axis)+radius*1.43,radius*.86],'#321e25',[1,0,0]);
+                    last=next;
+                }
             }
             gl.disableVertexAttribArray(pos);gl.disableVertexAttribArray(normal);
-            (female?femaleSkin:skin).draw(p,view,height*w/h,height,focus);
+            (female?femaleSkin:skin).draw(p,view,height*w/h,height,focus,highlights);
         },
         dispose(){
             for(const m of Object.values(models)){gl.deleteBuffer(m.v);gl.deleteBuffer(m.i);}

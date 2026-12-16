@@ -1164,8 +1164,13 @@ html:not(.ld-js) .sc :is(.sc-push, .sc-card, .sc-tips li, .sc-chips, .sc-note, .
 #hx-anatomy h3 { font-size:clamp(1.15rem,2vw,1.45rem); margin:4px 0 16px }
 .mp-view { text-align:center }
 .mp-motion { overflow:hidden; background:#15132c; border-radius:20px; color:white }
-.mp-stage { position:relative; isolation:isolate; height:clamp(345px,36vw,470px); background:radial-gradient(ellipse at 50% 40%,#393463,#1d1b3c 62%,#15132c) }
-.mp-stage::before { content:""; position:absolute; inset:0; z-index:-1; background:radial-gradient(#c4bbff32 1px,transparent 1px) 50% 50% / 22px 22px; mask-image:linear-gradient(to bottom,#000,transparent 95%) }
+.mp-stage { position:relative; isolation:isolate; height:clamp(345px,36vw,470px); background:radial-gradient(ellipse at 48% 36%,#484365,#282443 56%,#15132c) }
+.mp-stage::before { content:""; position:absolute; inset:0; z-index:-1; background:radial-gradient(ellipse at 50% 102%,#8573ba47,transparent 37%),linear-gradient(112deg,#6e58ce1a,transparent 44%,#19162d22) }
+.mp-model .mp-overlay { flex:0 0 auto; padding-inline:10px; background:#ffffff0e; border:1px solid #ffffff36 }
+.mp-model .mp-overlay[aria-pressed=true] { color:white; background:#513a85; border-color:#ae95fc }
+.mp-overlay::before { display:inline-block; content:""; width:9px; height:9px; border-radius:50%; margin-right:5px; background:#958ba9 }
+.mp-overlay[aria-pressed=true]::before { background:#ff684e }
+@media(max-width:480px){ .mp-view .mp-model button { font-size:.75rem; padding-inline:4px } }
 .mp-stage canvas { display:block; width:100%; height:100%; cursor:grab; touch-action:pan-y pinch-zoom }
 .mp-stage canvas:active { cursor:grabbing }
 .mp-stage canvas:focus-visible { outline:3px solid #99f5dc; outline-offset:-4px }
