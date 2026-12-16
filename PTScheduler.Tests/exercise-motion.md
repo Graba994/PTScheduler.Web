@@ -20,6 +20,8 @@ The female mesh blends the muscle target at 34%. Both meshes are registered to s
 
 The rig uses landmarks from rigs/default.mhskel. The baker applies the body targets, discards non-body helper geometry, merges skin influences into fourteen transforms and packs the four strongest per vertex.
 
+The asset baker stores local ambient occlusion in byte 9 of each 18-byte vertex. Both athletes share a mipmapped copy of the portal's hantly-logo-dark.svg. The shader maps the print in bind coordinates, reversing the horizontal axis on the back. A missing image leaves the unprinted shirt usable.
+
 ## Timing references
 
 The preview squat now uses a continuous four-second repetition with a slower descent (2.24 s) and faster return (1.76 s).
