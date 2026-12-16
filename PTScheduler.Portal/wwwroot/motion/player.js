@@ -27,18 +27,22 @@ export function mountPlayer(host,initial,geometry) {
     logo.src='/brand/hantly-logo-dark.svg';
     let zoom=0, close=false, transition=0;
     const detail=host.querySelector('[data-detail]');
-    let highlights=true;
+    let highlights=3;
+    const groups=host.querySelectorAll('.mp-key button');
     const overlay=document.createElement('button');
     overlay.type='button';
     overlay.className='mp-overlay';
     overlay.textContent='Mięśnie';
     overlay.setAttribute('aria-pressed','true');
     host.querySelector('.mp-model').append(overlay);
-    on(overlay,'click',()=>{
-        highlights=!highlights;
-        overlay.setAttribute('aria-pressed',String(highlights));
+    function setHighlights(value){
+        highlights=value;
+        overlay.setAttribute('aria-pressed',String(value!==0));
+        groups.forEach((button,index)=>button.setAttribute('aria-pressed',String(!!(value & (1<<index)))));
         render();
-    });
+    }
+    groups.forEach((button,index)=>on(button,'click',()=>setHighlights(highlights^(1<<index))));
+    on(overlay,'click',()=>setHighlights(highlights?0:3));
     const preview=document.createElement('button');
     preview.type='button';
     preview.className='mp-pecs';
@@ -97,7 +101,7 @@ export function mountPlayer(host,initial,geometry) {
     function render(){
         if(!renderer||staticMode) return;
         renderer.render(id,t,yaw,selected==='female'?female:null,zoom,highlights);
-        const hidePreview=!highlights||id!=='Pushups'||close;
+        const hidePreview=highlights!==3||id!=='Pushups'||close;
         if(preview.hidden!==hidePreview) preview.hidden=hidePreview;
         range.value=Math.round(t*1000);
         const text=exercises[id].phases[t<(id==='Barbell_Squat'?.56:.5)?0:1];

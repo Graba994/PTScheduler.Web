@@ -144,7 +144,7 @@ export function createRenderer(canvas,geometry,print) {
     }
     return {
         setPrint,
-        render(id,t,yaw,female,zoom=0,highlights=true) {
+        render(id,t,yaw,female,zoom=0,highlights=3) {
             const ratio=Math.min(2.25,Math.max(1.55,window.devicePixelRatio||1));
             const w=Math.round(canvas.clientWidth*ratio),h=Math.round(canvas.clientHeight*ratio);
             if(!w||!h) return;

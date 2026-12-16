@@ -143,11 +143,11 @@ varying vec4 limbs;
 varying vec2 shade;
 uniform mediump int exercise;
 uniform float exertion;
-uniform bool highlights;
+uniform int highlights;
 // Computed in the bind pose so the contours travel with the mesh.
 float belly(vec2 q){
     float r=dot(q,q);
-    return (1.-smoothstep(.88,1.,r))*(.74+.26*sqrt(max(0.,1.-r)));
+    return (1.-smoothstep(.88,1.,r))*(.52+.48*sqrt(max(0.,1.-r)));
 }
 float spindle(float x,float y,float width,float height){
     return belly(vec2(x/width,y/height));
@@ -246,6 +246,7 @@ void main(){
         float calf=spindle(x-1.6,y+4.57,.51,1.13)*smoothstep(.06,.46,-z);
         float lumbar=spindle(x-.35,y-2.45,.24,.94)*smoothstep(.1,.45,-z);
         secondary=max(max(glute,back),max(calf,lumbar));
+        if(secondary>active) fibers=glute>0.?atan(y-.36,x+.33)*30.:lateral*37.+y*1.6;
     }
     if(arm && exercise!=0){
         vec2 delta=vec2(x-1.88,y-5.815);
@@ -255,14 +256,14 @@ void main(){
         float biceps=spindle(across+.055,along-1.38,.47,.91)*smoothstep(.12,.48,z);
         float triceps=spindle(across-.085,along-1.5,.51,.91)*smoothstep(-.31,.04,-z);
         secondary=exercise==1?max(deltoid,triceps):biceps;
-        fibers=across*29.+sin(along*2.);
+        fibers=deltoid>.25&&exercise==1?atan(across-.23,1.56-along)*35.:across*29.+sin(along*2.);
     }
     if(!arm && exercise==1){
         // Pectoral fan, narrower near the humerus, clear sternum gap.
         float t=(x-.065)/1.69;
         float h=(y-5.03-.32*t*t)/(.72-.31*clamp(t,0.,1.));
         float edge=pow(abs(2.*t-1.),3.6)+pow(abs(h),2.6);
-        active=(1.-smoothstep(.86,1.,edge))*smoothstep(.39,.89,z);
+        active=(1.-smoothstep(.84,1.,edge))*smoothstep(.39,.89,z)*(1.-.39*clamp(edge,0.,1.));
         fibers=atan(y-5.43,1.92-x)*30.;
     }
     if(!arm && exercise==2){
@@ -270,18 +271,27 @@ void main(){
         float span=.78*pow(max(0.,sin(3.14159*clamp(t,0.,1.))),.72);
         float ray=x-(.45+1.03*t);
         active=step(0.,t)*step(t,1.)*(1.-smoothstep(span-.09,span+.01,abs(ray)))*smoothstep(.05,.52,.28-z);
-        float trap=spindle(x-.39-.29*(y-5.05),y-5.04,.39,.61);
+        active*=1.-.42*pow(clamp(abs(ray)/max(.01,span),0.,1.),1.8);
+        float trap=spindle(x-.435-.42*(y-5.05),y-5.04,.32,.61);
+        float scapula=spindle(x-.72+.59*(y-5.18),y-5.23,.29,.39);
+        trap=max(trap,.88*scapula)*smoothstep(.045,.108,x);
         secondary=trap*smoothstep(.04,.5,-z)*(1.-active);
-        fibers=ray*25.+t*t*8.;
+        fibers=secondary>.05?(y-.41*x)*29.:ray*25.+t*t*8.;
     }
-    if(!highlights){active=0.;secondary=0.;}
+    // Bit 0 selects the primary muscles, bit 1 the assisting muscles.
+    if(highlights==0||highlights==2)active=0.;
+    if(highlights<2)secondary=0.;
     float mask=max(active,secondary);
-    vec3 tint=mix(vec3(.64,.45,1.),vec3(1.,.24,.15),step(.01,active));
-    float strand=pow(.5+.5*cos(fibers*2.),3.);
-    vec3 muscle=tint*(.58+.32*mask+.22*exertion-.16*strand);
-    float coverage=smoothstep(.01,.48,mask);
-    base=mix(base,muscle,coverage*.93);
-    skinMask*=1.-coverage;
+    float mainGroup=step(secondary,active);
+    // Filter the fine strands at small sizes to avoid shimmer during rotation.
+    float strandVisibility=1.;
+    float feather=.16;
+#ifdef FILTER_STRANDS
+    strandVisibility=1.-smoothstep(.42,1.52,fwidth(fibers));
+    feather=clamp(.65*fwidth(mask),.075,.28);
+#endif
+    float coverage=smoothstep(.32-feather,.32+feather,mask);
+    float outline=smoothstep(.025,.25,mask)*(1.-smoothstep(.28,.6,mask));
     float light=max(0.,dot(n,normalize(vec3(-.6,.89,.53))));
     float rim=pow(1.-abs(n.z),3.);
     float sheen=pow(max(0.,dot(n,normalize(vec3(-.35,.42,1.)))),27.);
@@ -293,8 +303,18 @@ void main(){
     c+=rim*vec3(.15,.13,.245)+vec3(.23,.20,.41)*edge*edge;
     c*=1.-.56*shade.x;
     c*=.77+.23*smoothstep(0.,.16,shade.y);
-    c+=tint*mask*(.19+.08*exertion);
-    c+=vec3(1.,.79,.65)*.31*smoothstep(.02,.31,mask)*(1.-smoothstep(.44,.81,mask));
+    // Keep dark-side colours distinct from the kit. Use a dark keyline at
+    // the boundary and a soft highlight over the belly of each muscle.
+    vec3 shadowColour=mix(vec3(.005,.39,.49),vec3(.66,.062,.047),mainGroup);
+    vec3 midColour=mix(vec3(.10,.89,.87),vec3(1.,.345,.21),mainGroup);
+    vec3 highColour=mix(vec3(.60,1.,.96),vec3(1.,.72,.44),mainGroup);
+    float strand=cos(fibers*2.+.49*sin(fibers*.51))*.5+.5;
+    float relief=.51*mask+.22*light+.12*fill+.085*exertion-.12*shade.x;
+    relief+=(.35-strand*strand)*.215*strandVisibility;
+    vec3 muscle=mix(shadowColour,midColour,smoothstep(.17,.79,relief));
+    muscle=mix(muscle,highColour,.57*smoothstep(.72,1.09,relief)+.14*sheen);
+    c=mix(c,muscle,coverage);
+    c=mix(c,vec3(.058,.041,.107),outline*.49);
     // Print in rest coordinates so the graphic follows the jersey, including
     // through a shoulder rotation. Reverse the back U axis for legible text.
     float front=step(.24,z);
@@ -315,7 +335,10 @@ export function createSkin(gl,data){
         if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader));
         gl.attachShader(program,shader);gl.deleteShader(shader);
     }
-    attach(gl.VERTEX_SHADER,vs);attach(gl.FRAGMENT_SHADER,fs);
+    attach(gl.VERTEX_SHADER,vs);
+    const filter=gl.getExtension('OES_standard_derivatives')?
+        '#extension GL_OES_standard_derivatives : enable\n#define FILTER_STRANDS\n':'';
+    attach(gl.FRAGMENT_SHADER,filter+fs);
     gl.linkProgram(program);
     if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
     const count=new DataView(data).getUint32(0,true);
@@ -340,7 +363,7 @@ export function createSkin(gl,data){
             gl.uniform1f(u.breath,p.breath);
             gl.uniform1f(u.blink,p.blink);
             gl.uniform1i(u.jersey,0);
-            gl.uniform1i(u.highlights,highlights?1:0);
+            gl.uniform1i(u.highlights,highlights);
             gl.uniform1i(u.female,p.female?1:0);
             gl.uniform1i(u.exercise,p.push?1:p.squat?0:2);gl.uniform1f(u.exertion,p.u);
             gl.drawElements(gl.TRIANGLES,indices.length,gl.UNSIGNED_SHORT,0);
