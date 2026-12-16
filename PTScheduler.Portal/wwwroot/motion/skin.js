@@ -43,9 +43,12 @@ export function bones(p) {
         const axis=cross(sub(el,sh),sub(wr,el)),hinge=cross(sub(elbow,shoulder),sub(wrist,elbow));
         matrices[off+3]=segment(sh,el,shoulder,elbow,axis,hinge,.107);
         matrices[off+4]=segment(el,wr,elbow,wrist,axis,hinge,.103);
-        const palm=push?[s*.07,-.095,1]:[s*.04,1,.05];
-        matrices[off+5]=transform(wr,push?add(wrist,[0,-.026,0]):wrist,
-            axes([s*.57,-.77,1.05],[.8,s*.44,-s*.22]),axes(palm,X),[.096,push?.099:.049,.1]);
+        // Align the palm plane, not the forearm, with the ground.
+        const palm=push?[s*.07,-.12,1]:[s*.04,1,.05];
+        const bind=push?axes([s*.47,-.92,.98],[.68,-s*.44,-s*.77]):
+            axes([s*.57,-.77,1.05],[.8,s*.44,-s*.22]);
+        matrices[off+5]=transform(wr,push?add(wrist,[0,-.033,0]):wrist,
+            bind,axes(palm,X),[.096,push?.099:.049,push?.078:.1]);
     }
     return new Float32Array(matrices.flat());
 }
@@ -56,7 +59,7 @@ attribute vec4 weights, ids;
 uniform mat4 joints[14];
 uniform mat3 view;
 uniform vec2 size;
-uniform float focus;
+uniform vec3 focus;
 uniform mediump int exercise;
 varying vec3 N, rest;
 varying vec4 limbs;
@@ -68,20 +71,18 @@ void main(){
     limbs=vec4(dot(valid,1.-step(vec4(2.),groups)),dot(valid,step(vec4(3.),groups)),dot(valid,step(vec4(5.),groups)),dot(valid,1.-step(vec4(1.),abs(groups-2.))));
     rest=pos/3000.;
     vec3 bind=rest;
-    if(exercise==1 && limbs.z>.6) {
-        bind.y+=.14*max(0.,rest.z-2.95);
-    }
+
     if(rest.y < 2.3 && rest.y > -.82 && limbs.y < .1){
         bind.z+=normal.z*.058;
         bind.x+=normal.x*.045;
     }
-    if(limbs.z>.1 && exercise!=1){
-        float curl=max(0.,rest.z-2.84);
-        bind.z-=curl*1.65;
-        bind.x-=sign(bind.x)*curl*.72;
-        bind.y+=curl*.12;
+    vec3 world=(m*vec4(bind,1.)).xyz;
+    if(exercise==1 && limbs.z>.1){
+        float fingers=smoothstep(.595,.687,world.z);
+        world.y=mix(world.y,.011+(world.y-.018)*.48,fingers);
+        world.y=max(.001,world.y);
     }
-    vec3 P=view*((m*vec4(bind,1.)).xyz-vec3(0.,focus,0.));
+    vec3 P=view*(world-focus);
     N=view*mat3(m)*normal;
     gl_Position=vec4(P.xy*2./size,-P.z*.22,1.);
 }`;
@@ -91,7 +92,14 @@ varying vec3 N,rest;
 varying vec4 limbs;
 uniform mediump int exercise;
 uniform float exertion;
-float band(float x,float low,float high){return smoothstep(low,low+.02,x)*(1.-smoothstep(high-.02,high,x));}
+// Computed in the bind pose so the contours travel with the mesh.
+float belly(vec2 q){
+    float r=dot(q,q);
+    return (1.-smoothstep(.88,1.,r))*(.74+.26*sqrt(max(0.,1.-r)));
+}
+float spindle(float x,float y,float width,float height){
+    return belly(vec2(x/width,y/height));
+}
 float logo(vec2 pt){
     float x=abs(pt.x);
     float h=x<.09?.165:x<.19?.235:.125;
@@ -105,7 +113,7 @@ void main(){
     vec3 base=vec3(.84,.90,1.);
     float active=0.,secondary=0.;
     bool arm=limbs.y>.25;
-    if(limbs.w>.25||y < -7.18) {
+    if((exercise!=1 && limbs.z>.59)||limbs.w>.25||y < -7.18) {
         discard;
     } else if(arm){
         float d=distance(vec3(x,y,z),vec3(1.88,5.82,.21));
@@ -116,8 +124,6 @@ void main(){
         if(limbs.z>.32||x>4.61) base=vec3(.32,.23,.55);
         float wrist=distance(vec3(x,y,z),vec3(3.553,3.899,.192));
         if(wrist>2.32&&wrist<2.45&&x>4.)base=mint;
-        if(exercise==1)secondary=band(d,.15,2.35);
-        if(exercise==2)secondary=band(d,1.05,2.38)*smoothstep(-.4,.4,z);
     } else if(y>=6.38+.32*abs(x) && x<1.02){
         float cap=8.21+.53*z-.21*x;
         if(y>cap)base=navy;
@@ -126,31 +132,73 @@ void main(){
         base=mix(navy,violet,clamp((y-1.85)*.225,0.,1.));
         if(x>1.36+.14*(y-3.)) base=navy;
         if(y<2.27)base=violet;
-        if(exercise==1)active=band(y,4.0,5.62)*smoothstep(.32,.83,z)*smoothstep(.02,.2,x);
-        if(exercise==2)active=band(y,2.85+.30*x,5.45)*smoothstep(.28,.92,x)*smoothstep(.12,.68,-z);
-        if(z>.75&&logo(vec2(rest.x-.77,y-5.06))>.5)base=vec3(1.);
-        if(z<-.37&&logo(vec2(rest.x,y-5.54)*.82)>.5)base=vec3(1.);
+        if(exercise==0&&z>.75&&logo(vec2(rest.x-.77,y-5.06))>.5)base=vec3(1.);
+        if(exercise!=2&&z<-.37&&logo(vec2(rest.x,y-5.54)*.82)>.5)base=vec3(1.);
     } else if(y>-.77){
         base=navy;
         if(y>1.93)base=vec3(.065,.055,.145);
         if(y<-.64||x>1.63&&abs(z-.34)<.085)base=violet;
-        if(exercise==0)secondary=smoothstep(.36,.86,-z)*band(y,-.28,1.69);
     } else {
         if(y< -6.23)base=y< -6.55?navy:violet;
-        if(exercise==0){
-            active=band(y,-2.97,-.79)*smoothstep(.25,.68,z);
-            secondary=band(y,-5.85,-.8)*smoothstep(.18,.58,-z);
-        }
     }
-    vec3 tint=exercise==0?mint:exercise==1?vec3(1.,.26,.46):vec3(.86,.64,1.);
-    base=mix(base,vec3(.70,.56,1.),secondary*.70);
-    base=mix(base,tint,active*(.72+.28*exertion));
+    float fibers=0.;
+    if(exercise==0 && !arm){
+        // Three visible quadriceps heads follow the angled femur.
+        float t=(.96-y)/3.96;
+        float lateral=x-(1.01+.48*t);
+        float forward=z-(.22+.1*t);
+        float a=atan(lateral,forward+.001);
+        float center=spindle(a-.06+.33*t,t-.46,.425,.465);
+        float outer=spindle(a-.93+.55*t,t-.48,.55,.44);
+        float inner=spindle(a+.46+.31*t,t-.67,.38,.32);
+        float split=min(abs(a-.51+.43*t),abs(a+.23+.32*t));
+        active=max(center,max(inner,outer))*(.21+.79*smoothstep(.008,.066,split));
+        fibers=a*29.+t*5.+sin(t*3.)*2.;
+        float glute=spindle(x-.91-.22*(y-.74),y-.84,.87,.96)*smoothstep(.14,.66,-z+.17);
+        float back=spindle(lateral+.02,y+1.4,.63,1.42)*smoothstep(.03,.37,-z);
+        float calf=spindle(x-1.6,y+4.57,.51,1.13)*smoothstep(.06,.46,-z);
+        float lumbar=spindle(x-.35,y-2.45,.24,.94)*smoothstep(.1,.45,-z);
+        secondary=max(max(glute,back),max(calf,lumbar));
+    }
+    if(arm && exercise!=0){
+        vec2 delta=vec2(x-1.88,y-5.815);
+        float along=dot(delta,vec2(.657,-.754));
+        float across=dot(delta,vec2(.754,.657));
+        float deltoid=spindle(across-.22,along-.14,.51,.95);
+        float biceps=spindle(across+.055,along-1.38,.47,.91)*smoothstep(.12,.48,z);
+        float triceps=spindle(across-.085,along-1.5,.51,.91)*smoothstep(-.31,.04,-z);
+        secondary=exercise==1?max(deltoid,triceps):biceps;
+        fibers=across*29.+sin(along*2.);
+    }
+    if(!arm && exercise==1){
+        // Pectoral fan, narrower near the humerus, clear sternum gap.
+        float t=(x-.065)/1.69;
+        float h=(y-5.03-.32*t*t)/(.72-.31*clamp(t,0.,1.));
+        float edge=pow(abs(2.*t-1.),3.6)+pow(abs(h),2.6);
+        active=(1.-smoothstep(.86,1.,edge))*smoothstep(.39,.89,z);
+        fibers=atan(y-5.43,1.92-x)*30.;
+    }
+    if(!arm && exercise==2){
+        float t=(y-2.48)/2.93;
+        float span=.78*pow(max(0.,sin(3.14159*clamp(t,0.,1.))),.72);
+        float ray=x-(.45+1.03*t);
+        active=step(0.,t)*step(t,1.)*(1.-smoothstep(span-.09,span+.01,abs(ray)))*smoothstep(.05,.52,.28-z);
+        float trap=spindle(x-.39-.26*(y-5.15),y-5.27,.39,.87);
+        secondary=trap*smoothstep(.04,.5,-z)*(1.-active);
+        fibers=ray*25.+t*t*8.;
+    }
+    float mask=max(active,secondary);
+    vec3 tint=mix(vec3(.64,.45,1.),vec3(1.,.24,.15),step(.01,active));
+    float strand=pow(.5+.5*cos(fibers*2.),3.);
+    vec3 muscle=tint*(.48+.38*mask+.24*exertion-.23*strand);
+    base=mix(base*.85,muscle,smoothstep(.01,.48,mask));
     float light=max(0.,dot(n,normalize(vec3(-.6,.89,.53))));
     float rim=pow(1.-abs(n.z),3.);
     float sheen=pow(max(0.,dot(n,normalize(vec3(-.35,.42,1.)))),27.);
     vec3 c=base*(.54+.52*light+.09*n.y)+vec3(.11,.12,.17)*sheen;
     c+=rim*vec3(.22,.18,.38)+vec3(.19,.16,.34)*max(0.,dot(n,normalize(vec3(.8,.5,-.4))));
-    c+=active*tint*.13;
+    c+=tint*mask*(.19+.08*exertion);
+    c+=vec3(1.,.79,.65)*.31*smoothstep(.02,.31,mask)*(1.-smoothstep(.44,.81,mask));
     gl_FragColor=vec4(c,1.);
 }`;
 
@@ -183,7 +231,7 @@ export function createSkin(gl,data){
                 gl.enableVertexAttribArray(locs[i]);gl.vertexAttribPointer(locs[i],len,type,normalized,18,offset);
             });
             gl.uniformMatrix4fv(u['joints[0]'],false,bones(p));
-            gl.uniformMatrix3fv(u.view,false,view);gl.uniform2f(u.size,w,h);gl.uniform1f(u.focus,focus);
+            gl.uniformMatrix3fv(u.view,false,view);gl.uniform2f(u.size,w,h);gl.uniform3fv(u.focus,focus);
             gl.uniform1i(u.exercise,p.push?1:p.squat?0:2);gl.uniform1f(u.exertion,p.u);
             gl.drawElements(gl.TRIANGLES,indices.length,gl.UNSIGNED_SHORT,0);
             locs.forEach(loc=>gl.disableVertexAttribArray(loc));
