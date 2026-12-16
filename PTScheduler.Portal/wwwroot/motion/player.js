@@ -16,6 +16,18 @@ export function mountPlayer(host,initial,geometry) {
     let renderer, female;
     let zoom=0, close=false, transition=0;
     const detail=host.querySelector('[data-detail]');
+    let highlights=true;
+    const overlay=document.createElement('button');
+    overlay.type='button';
+    overlay.className='mp-overlay';
+    overlay.textContent='Mięśnie';
+    overlay.setAttribute('aria-pressed','true');
+    host.querySelector('.mp-model').append(overlay);
+    on(overlay,'click',()=>{
+        highlights=!highlights;
+        overlay.setAttribute('aria-pressed',String(highlights));
+        render();
+    });
     const preview=document.createElement('button');
     preview.type='button';
     preview.className='mp-pecs';
@@ -28,6 +40,7 @@ export function mountPlayer(host,initial,geometry) {
     const angle=()=>close?(id==='Pushups'?0:id==='Pullups'?Math.PI:.15):exercises[id].yaw;
     on(detail,'click',()=>{
         close=!close;
+        if(close&&!highlights)overlay.click();
         detail.setAttribute('aria-pressed',String(close));
         detail.textContent=close?'Cała sylwetka':'Zbliżenie mięśni';
         cancelAnimationFrame(transition);
@@ -72,8 +85,8 @@ export function mountPlayer(host,initial,geometry) {
     }
     function render(){
         if(!renderer||staticMode) return;
-        renderer.render(id,t,yaw,selected==='female'?female:null,zoom);
-        const hidePreview=id!=='Pushups'||close;
+        renderer.render(id,t,yaw,selected==='female'?female:null,zoom,highlights);
+        const hidePreview=!highlights||id!=='Pushups'||close;
         if(preview.hidden!==hidePreview) preview.hidden=hidePreview;
         range.value=Math.round(t*1000);
         const text=exercises[id].phases[t<(id==='Barbell_Squat'?.56:.5)?0:1];
@@ -168,7 +181,7 @@ export function mountPlayer(host,initial,geometry) {
         dispose(){
             cancelAnimationFrame(frame);
             cancelAnimationFrame(transition);
-            events.abort();preview.remove();
+            events.abort();preview.remove();overlay.remove();
             observer.disconnect();resize.disconnect();
             renderer?.dispose();
             motion.hidden=true;mode.hidden=true;map.hidden=false;

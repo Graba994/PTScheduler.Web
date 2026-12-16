@@ -23,13 +23,20 @@ function segment(a,b,p,q,restPole,pole,w) {
     const rest=sub(b,a), live=sub(q,p);
     return transform(a,p,axes(rest,restPole),axes(live,pole),[w,Math.hypot(...live)/Math.hypot(...rest),w]);
 }
+export function headFrame(p){
+    const angle=p.tilt*(p.squat?.37:p.push?.88:.51);
+    const up=[0,Math.cos(angle),Math.sin(angle)];
+    const front=cross(X,up);
+    return {up,front,origin:p.body(0,p.female?.695:.677,.012)};
+}
 export function bones(p) {
     const {up,front,body,tilt,sides,push,squat}=p;
-    const angle=tilt*(squat?.30:push?.93:.54);
-    const headAxis=[0,Math.cos(angle),Math.sin(angle)];
+    const head=headFrame(p);
+    const waist=p.female?.094:.107;
+    const headScale=p.female?.097:.095;
     const matrices=[
-        transform([0,1.152,-.038],p.hip,[X,Y,Z],[X,up,front],[.107,.116,.10]),
-        transform([0,7.089,.191],body(0,.677,.022),[X,Y,Z],axes(headAxis,X),[.095,.095,.095])
+        transform([0,1.152,-.038],p.hip,[X,Y,Z],[X,up,front],[waist,.116,p.female?.096:.10]),
+        transform([0,7.089,.191],head.origin,[X,Y,Z],axes(head.up,X),[headScale,headScale,headScale])
     ];
     for(const {s,hip,knee,ankle,shoulder,elbow,wrist} of sides){
         const off=s>0?2:8;
@@ -41,8 +48,8 @@ export function bones(p) {
         matrices[off+2]=transform(a,ankle,[X,Y,Z],[right,cross(toe,right),toe],[.094,.095,.092]);
         const sh=[1.882*s,5.815,.214],el=[3.553*s,3.899,.192],wr=[4.882*s,2.634,2.068];
         const axis=cross(sub(el,sh),sub(wr,el)),hinge=cross(sub(elbow,shoulder),sub(wrist,elbow));
-        matrices[off+3]=segment(sh,el,shoulder,elbow,axis,hinge,.107);
-        matrices[off+4]=segment(el,wr,elbow,wrist,axis,hinge,.103);
+        matrices[off+3]=segment(sh,el,shoulder,elbow,axis,hinge,p.female?.098:.107);
+        matrices[off+4]=segment(el,wr,elbow,wrist,axis,hinge,p.female?.097:.103);
         // Align the palm plane, not the forearm, with the ground.
         const palm=push?[s*.07,-.12,1]:[s*.04,1,.05];
         const bind=push?axes([s*.47,-.92,.98],[.68,-s*.44,-s*.77]):
@@ -53,10 +60,21 @@ export function bones(p) {
     return new Float32Array(matrices.flat());
 }
 
+const hairline=`
+float hair(vec3 r){
+    float x=abs(r.x);
+    if(x>.705 && r.y<8.39 && r.z>.12)return 0.;
+    float line=7.34+1.49*smoothstep(-.30,1.49,r.z)-.39*x*x+.06*sin(r.x*6.);
+    line+=.36*smoothstep(.55,.79,x)*(1.-smoothstep(.42,.93,r.z));
+    return smoothstep(-.025,.035,r.y-line);
+}
+`;
 const vs=`
+${hairline}
 attribute vec3 pos,normal;
 attribute vec4 weights, ids;
 uniform mat4 joints[14];
+uniform bool female;
 uniform mat3 view;
 uniform vec2 size;
 uniform vec3 focus;
@@ -76,6 +94,18 @@ void main(){
         bind.z+=normal.z*.058;
         bind.x+=normal.x*.045;
     }
+    if(female){
+        float jaw=smoothstep(6.91,7.27,rest.y)*(1.-smoothstep(7.43,8.05,rest.y));
+        bind.x*=1.-.098*jaw;
+        float neck=smoothstep(6.09,6.81,rest.y)*(1.-smoothstep(6.92,7.24,rest.y));
+        bind.x*=1.-.12*neck;
+        bind.z-=.042*smoothstep(1.45,1.71,rest.z)*jaw;
+    }
+    if(rest.y>7.){
+        float volume=hair(rest)*smoothstep(7.05,8.55,rest.y);
+        bind+=normal*volume*.135;
+    }
+    if(rest.z>1.3 && abs(rest.y-7.51)<.31) bind.y+=.051*smoothstep(.04,.23,abs(rest.x))*(1.-smoothstep(.23,.38,abs(rest.x)))*(1.-smoothstep(.04,.28,abs(rest.y-7.51)));
     vec3 world=(m*vec4(bind,1.)).xyz;
     if(exercise==1 && limbs.z>.1){
         float fingers=smoothstep(.595,.687,world.z);
@@ -88,10 +118,13 @@ void main(){
 }`;
 const fs=`
 precision highp float;
+${hairline}
+uniform bool female;
 varying vec3 N,rest;
 varying vec4 limbs;
 uniform mediump int exercise;
 uniform float exertion;
+uniform bool highlights;
 // Computed in the bind pose so the contours travel with the mesh.
 float belly(vec2 q){
     float r=dot(q,q);
@@ -110,34 +143,69 @@ void main(){
     vec3 n=normalize(N);
     float x=abs(rest.x),y=rest.y,z=rest.z;
     vec3 navy=vec3(.105,.092,.202),violet=vec3(.41,.19,.91),mint=vec3(.22,.96,.78);
-    vec3 base=vec3(.84,.90,1.);
+    vec3 skin=female?vec3(.91,.635,.48):vec3(.74,.455,.32);
+    vec3 hairTone=vec3(.115,.065,.067);
+    vec3 base=skin;
+    float skinMask=1.;
     float active=0.,secondary=0.;
     bool arm=limbs.y>.25;
     if((exercise!=1 && limbs.z>.59)||limbs.w>.25||y < -7.18) {
         discard;
     } else if(arm){
         float d=distance(vec3(x,y,z),vec3(1.88,5.82,.21));
-        if(d<1.6){
+        if(d<(female?1.19:1.55)){
+            skinMask=0.;
             base=mix(violet,navy,.28);
-            if(d>1.41)base=d>1.52?mint:navy;
+            if(d>(female?1.07:1.41))base=d>(female?1.14:1.49)?mint:navy;
         }
-        if(limbs.z>.32||x>4.61) base=vec3(.32,.23,.55);
+        if(exercise!=1&&(limbs.z>.32||x>4.61)){base=navy;skinMask=0.;}
         float wrist=distance(vec3(x,y,z),vec3(3.553,3.899,.192));
         if(wrist>2.32&&wrist<2.45&&x>4.)base=mint;
-    } else if(y>=6.38+.32*abs(x) && x<1.02){
-        float cap=8.21+.53*z-.21*x;
-        if(y>cap)base=navy;
-        if(y>cap+.06&&y<cap+.22)base=violet;
+    } else if(y>=6.31+.47*abs(x) && x<1.02){
+        float scalp=hair(rest);
+        float sweep=sin(103.*x+31.*z+20.*y+4.*sin(18.*x));
+        base=mix(skin,hairTone+vec3(.036,.024,.021)*sweep,scalp);
+        skinMask=1.-scalp;
+        if(z>1.1 && x<.67){
+            vec2 eye=vec2(x-.302,y-(female?8.115:8.19));
+            eye.y-=.095*eye.x;
+
+            float brow=.188-.037*pow(abs((eye.x-.035)/.195),1.6);
+            float browMask=spindle(eye.x,eye.y-brow,.20,female?.024:.036);
+            base=mix(base,hairTone,browMask);
+            base=mix(base,vec3(.28,.11,.08),.29*spindle(eye.x,eye.y-.051,.206,.091));
+            float lid=eye.y-.043+.043*pow(eye.x/.144,2.);
+            base=mix(base,hairTone,spindle(eye.x,lid,.158,.016));
+            float lip=y-(female?7.504:7.54)-.012*pow(x/.243,2.);
+            float mouth=spindle(x,lip,.226,female?.066:.057);
+            base=mix(base,female?vec3(.70,.27,.25):vec3(.49,.20,.16),mouth);
+            base=mix(base,vec3(.24,.08,.063),spindle(x,lip,.223,.015));
+            base=mix(base,vec3(.86,.39,.30),.22*spindle(x-.427,y-7.91,.176,.153));
+            if(!female)base=mix(base,hairTone,.35*(1.-smoothstep(7.21,7.53+.42*x,y)));
+        }
     } else if(y>2.18){
-        base=mix(navy,violet,clamp((y-1.85)*.225,0.,1.));
+        skinMask=0.;
+        base=mix(navy,violet,smoothstep(2.06,5.91,y));
+        if(female){
+            float panel=abs(x-1.21+.13*sin(y*1.52));
+            base=mix(vec3(.17,.10,.41),violet,.14+.86*smoothstep(2.3,5.5,y));
+            if(panel<.048)base=vec3(.59,.43,.98);
+            if(y<2.66)base=navy;
+        }
         if(x>1.36+.14*(y-3.)) base=navy;
         if(y<2.27)base=violet;
-        if(exercise==0&&z>.75&&logo(vec2(rest.x-.77,y-5.06))>.5)base=vec3(1.);
+        if(exercise==0&&z>.75&&logo(vec2(rest.x-.61,y-5.24))>.5)base=vec3(1.);
         if(exercise!=2&&z<-.37&&logo(vec2(rest.x,y-5.54)*.82)>.5)base=vec3(1.);
-    } else if(y>-.77){
+    } else if(y>-.77||female){
+        skinMask=0.;
         base=navy;
         if(y>1.93)base=vec3(.065,.055,.145);
-        if(y<-.64||x>1.63&&abs(z-.34)<.085)base=violet;
+        if(female){
+            float line=abs(z-.10-.13*cos(y*1.35));
+            base=mix(navy,vec3(.22,.15,.39),smoothstep(.11,.64,-z));
+            if(x>1.36&&line<.076) base=line<.024?mint:violet;
+            if(y< -6.61)base=mint;
+        }else if(y<-.64||x>1.63&&abs(z-.34)<.085)base=violet;
     } else {
         if(y< -6.23)base=y< -6.55?navy:violet;
     }
@@ -187,16 +255,23 @@ void main(){
         secondary=trap*smoothstep(.04,.5,-z)*(1.-active);
         fibers=ray*25.+t*t*8.;
     }
+    if(!highlights){active=0.;secondary=0.;}
     float mask=max(active,secondary);
     vec3 tint=mix(vec3(.64,.45,1.),vec3(1.,.24,.15),step(.01,active));
     float strand=pow(.5+.5*cos(fibers*2.),3.);
-    vec3 muscle=tint*(.48+.38*mask+.24*exertion-.23*strand);
-    base=mix(base*.85,muscle,smoothstep(.01,.48,mask));
+    vec3 muscle=tint*(.58+.32*mask+.22*exertion-.16*strand);
+    float coverage=smoothstep(.01,.48,mask);
+    base=mix(base,muscle,coverage*.93);
+    skinMask*=1.-coverage;
     float light=max(0.,dot(n,normalize(vec3(-.6,.89,.53))));
     float rim=pow(1.-abs(n.z),3.);
     float sheen=pow(max(0.,dot(n,normalize(vec3(-.35,.42,1.)))),27.);
-    vec3 c=base*(.54+.52*light+.09*n.y)+vec3(.11,.12,.17)*sheen;
-    c+=rim*vec3(.22,.18,.38)+vec3(.19,.16,.34)*max(0.,dot(n,normalize(vec3(.8,.5,-.4))));
+    float fill=max(0.,dot(n,normalize(vec3(.86,.32,.54))));
+    float edge=max(0.,dot(n,normalize(vec3(.68,.53,-.68))));
+    vec3 c=base*(.53+.46*light+.19*fill+.08*n.y);
+    c+=vec3(.08,.063,.050)*sheen;
+    c+=skinMask*vec3(.13,.065,.046)*(1.-light)*(.72+.28*fill);
+    c+=rim*vec3(.15,.13,.245)+vec3(.23,.20,.41)*edge*edge;
     c+=tint*mask*(.19+.08*exertion);
     c+=vec3(1.,.79,.65)*.31*smoothstep(.02,.31,mask)*(1.-smoothstep(.44,.81,mask));
     gl_FragColor=vec4(c,1.);
@@ -220,11 +295,11 @@ export function createSkin(gl,data){
     gl.bufferData(gl.ARRAY_BUFFER,new Uint8Array(data,4,count*18),gl.STATIC_DRAW);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,elements);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);
     const u={};
-    for(const k of ['joints[0]','view','size','focus','exercise','exertion'])u[k]=gl.getUniformLocation(program,k);
+    for(const k of ['joints[0]','view','size','focus','exercise','exertion','female','highlights'])u[k]=gl.getUniformLocation(program,k);
     const attrs=[['pos',3,gl.SHORT,false,0],['normal',3,gl.BYTE,true,6],['weights',4,gl.UNSIGNED_BYTE,true,14],['ids',4,gl.UNSIGNED_BYTE,false,10]];
     const locs=attrs.map(([key])=>gl.getAttribLocation(program,key));
     return {
-        draw(p,view,w,h,focus){
+        draw(p,view,w,h,focus,highlights){
             gl.useProgram(program);
             gl.bindBuffer(gl.ARRAY_BUFFER,vertices);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,elements);
             attrs.forEach(([,len,type,normalized,offset],i)=>{
@@ -232,6 +307,8 @@ export function createSkin(gl,data){
             });
             gl.uniformMatrix4fv(u['joints[0]'],false,bones(p));
             gl.uniformMatrix3fv(u.view,false,view);gl.uniform2f(u.size,w,h);gl.uniform3fv(u.focus,focus);
+            gl.uniform1i(u.highlights,highlights?1:0);
+            gl.uniform1i(u.female,p.female?1:0);
             gl.uniform1i(u.exercise,p.push?1:p.squat?0:2);gl.uniform1f(u.exertion,p.u);
             gl.drawElements(gl.TRIANGLES,indices.length,gl.UNSIGNED_SHORT,0);
             locs.forEach(loc=>gl.disableVertexAttribArray(loc));
