@@ -16,6 +16,8 @@ Place these files from makehuman/data in one working directory and run `node pat
 - targets/macrodetails/caucasian-female-young.target
 - targets/macrodetails/universal-female-young-maxmuscle-averageweight.target
 
+The female mesh blends the muscle target at 34%. Both meshes are registered to shared bind coordinates. At runtime the rig uses model-specific hip and shoulder spacing, grip placement, head offsets and limb widths. The mesh contains eyelids, with separate eye geometry anchored to the head transform.
+
 The rig uses landmarks from rigs/default.mhskel. The baker applies the body targets, discards non-body helper geometry, merges skin influences into fourteen transforms and packs the four strongest per vertex.
 
 ## Timing references

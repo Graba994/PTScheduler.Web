@@ -8,7 +8,8 @@ const sex=female?'female':'male';
 for(const file of [`caucasian-${sex}-young.target`,`universal-${sex}-young-maxmuscle-averageweight.target`]){
  for(const l of read(file).split('\n')) if(/^\d/.test(l)){
     const [i,...d]=l.trim().split(/\s+/).map(Number);
-    v[i]=v[i].map((x,j)=>x+d[j]);
+    const strength=female && file.startsWith('universal') ? .34 : 1;
+    v[i]=v[i].map((x,j)=>x+d[j]*strength);
  }
 }
 const faces=source.split('g body')[1].split('g helper')[0].split('\n').filter(l=>l.startsWith('f ')).map(l=>l.trim().split(/\s+/).slice(1).map(x=>parseInt(x)-1));
@@ -44,7 +45,7 @@ if(female){
         const dest=bind[j],src=joints[j];
         for(let k=0;k<3;k++){
             const sign=k===0&&id>7?-1:1;
-            const scale=j===1?1.06:k===1?1.1:k===0&&j>=5?1.13:1.04;
+            const scale=j===1?1.06:k===1?1.1:k===0&&j>=5?1.09:1.04;
             p[k]+=w*(dest[k]*sign+(v[i][k]-src[k]*sign)*scale);
         }
         sum+=w;

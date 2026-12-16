@@ -5,13 +5,13 @@ import {pose,exercises,sub,athlete} from '../PTScheduler.Portal/wwwroot/motion/a
 import {bones} from '../PTScheduler.Portal/wwwroot/motion/skin.js';
 
 const distance=(a,b)=>Math.hypot(...sub(a,b));
-for(const id in exercises){
-    test(id + ' repeats, maintains contacts and keeps bone lengths stable',()=>{
-        const start=pose(id,0);
-        assert.deepEqual(start.sides,pose(id,1).sides);
+for(const female of [false,true])for(const id in exercises){
+    test((female?'female ':'male ')+id + ' repeats, maintains contacts and keeps bone lengths stable',()=>{
+        const start=pose(id,0,female);
+        assert.deepEqual(start.sides,pose(id,1,female).sides);
         for(let i=0;i<=120;i++){
             const t=i/120;
-            const p=pose(id,t);
+            const p=pose(id,t,female);
             const skin=bones(p);
             assert.equal(skin.length,14*16);
             assert.ok(skin.every(Number.isFinite));
@@ -28,7 +28,7 @@ for(const id in exercises){
             athlete(id,t,(_,center,axis,scale)=>{
                 assert.ok([...center,...axis,...scale].every(Number.isFinite));
                 assert.ok(Math.hypot(...axis)>0 && scale.every(n=>n>0));
-            });
+            },p);
         }
     });
 }
