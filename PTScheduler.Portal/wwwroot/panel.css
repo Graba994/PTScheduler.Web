@@ -1268,6 +1268,11 @@ button.pp-chip:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .ig-phone-media { position: relative; aspect-ratio: 4 / 5; background: #f1f5f9; }
 .ig-phone-media.is-story { aspect-ratio: 9 / 16; }
 .ig-phone-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ig-phone-media video { width: 100%; height: 100%; object-fit: cover; display: block; background: #000; }
+.ig-asset { position: relative; }
+.ig-asset-vid { width: 100%; height: 100%; object-fit: cover; display: block; background: #111; }
+.ig-asset-vbadge { position: absolute; top: .4rem; left: .4rem; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, .55); color: #fff; font-size: .95rem; pointer-events: none; }
+.ig-thumb video { width: 100%; height: 100%; object-fit: cover; display: block; background: #111; }
 .ig-phone-empty { height: 100%; display: grid; place-items: center; align-content: center; gap: .3rem; color: #94a3b8; font-size: .85rem; }
 .ig-phone-empty .bi { font-size: 1.8rem; }
 .ig-phone-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .85); display: grid; place-items: center; }

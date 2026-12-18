@@ -76,7 +76,16 @@ else
                             <div class="ig-asset" @key="asset.Id">
                                 @if (asset.Kind == "video")
                                 {
-                                    <span class="ig-asset-video"><i class="bi bi-film"></i><small>@asset.ExternalUrl</small></span>
+                                    @if (!string.IsNullOrEmpty(asset.ExternalUrl))
+                                    {
+                                        @* #t=0.5 — przeglądarka pokazuje klatkę z filmu zamiast czarnego prostokąta *@
+                                        <video class="ig-asset-vid" src="@($"{asset.ExternalUrl}#t=0.5")" muted playsinline preload="metadata" title="Film"></video>
+                                        <span class="ig-asset-vbadge"><i class="bi bi-play-fill"></i></span>
+                                    }
+                                    else
+                                    {
+                                        <span class="ig-asset-video"><i class="bi bi-film"></i><small>Film bez adresu</small></span>
+                                    }
                                 }
                                 else
                                 {
@@ -246,6 +255,10 @@ else
                     {
                         <img src="/media/ig/@(shown.Token).jpg" alt="" />
                     }
+                    else if (_post.Assets.ElementAtOrDefault(_slide) is { Kind: "video" } vid && !string.IsNullOrEmpty(vid.ExternalUrl))
+                    {
+                        <video @key="vid.Id" src="@vid.ExternalUrl" autoplay muted loop playsinline controls preload="metadata"></video>
+                    }
                     else if (_post.Assets.ElementAtOrDefault(_slide) is { Kind: "video" })
                     {
                         <div class="ig-phone-empty"><i class="bi bi-film"></i>Film</div>
@@ -284,7 +297,7 @@ else
                         <button class="btn btn-success btn-sm w-100 mb-2" @onclick="() => ActAsync(() => Ig.ApproveAsync(_post.Id))" disabled="@(_busy || problems.Count > 0)"><i class="bi bi-check-lg me-1"></i>Akceptuj (@IgUi.When(_post.ScheduledAt))</button>
                     }
                     <label class="form-label small fw-semibold mb-1" for="ig-when">Termin publikacji</label>
-                    <input id="ig-when" type="datetime-local" class="form-control form-control-sm mb-2" @bind="_when" @bind:format="yyyy-MM-ddTHH:mm" />
+                    <input id="ig-when" type="datetime-local" class="form-control form-control-sm mb-2" value="@WhenText" min="@MinWhen" @onchange="OnWhenChanged" />
                     <div class="d-grid gap-2">
                         <button class="btn btn-primary btn-sm" @onclick="ScheduleAtAsync" disabled="@(_busy || problems.Count > 0 || _when is null)"><i class="bi bi-calendar-check me-1"></i>Zaplanuj na ten termin</button>
                         <button class="btn btn-outline-primary btn-sm" @onclick="() => ActAsync(() => Ig.ScheduleAsync(_post.Id, null))" disabled="@(_busy || problems.Count > 0)"><i class="bi bi-magic me-1"></i>Najbliższy wolny termin</button>
@@ -321,6 +334,19 @@ else
     private string _title = "", _caption = "", _pillar = "", _videoUrl = "";
     private InstagramPostKind _kind;
     private DateTime? _when;
+    private string WhenText => _when?.ToString("yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? "";
+    private string MinWhen => InstagramRules.ToWarsaw(DateTime.UtcNow).ToString("yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Pole daty z przeglądarki: niedokończony wpis przychodzi jako pusty tekst — wtedy nic nie zmieniamy,
+    /// żeby nie wymazać już wybranego terminu (tak działało @bind i data „znikała”).
+    /// </summary>
+    private void OnWhenChanged(ChangeEventArgs e)
+    {
+        if (DateTime.TryParseExact(e.Value?.ToString(), ["yyyy-MM-ddTHH:mm", "yyyy-MM-ddTHH:mm:ss"],
+                System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d))
+            _when = d;
+    }
     private int _slide;
     private string? _aiOff, _preview;
     private InstagramGraphics.Spec _spec = new();
@@ -350,7 +376,8 @@ else
         _post = await Ig.PostAsync(PostId);
         if (_post is null) { _missing = true; return; }
         _title = _post.Title; _caption = _post.Caption; _pillar = _post.Pillar; _kind = _post.Kind;
-        _when = _post.ScheduledAt is { } s ? InstagramRules.ToWarsaw(s) : null;
+        // Zaplanowany post pokazuje swój termin; szkic zachowuje termin wybrany w polu (zapis szkicu go nie kasuje).
+        if (_post.ScheduledAt is { } s) _when = InstagramRules.ToWarsaw(s);
         _slide = Math.Clamp(_slide, 0, Math.Max(0, _post.Assets.Count - 1));
     }
 
