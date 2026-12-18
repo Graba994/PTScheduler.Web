@@ -41,6 +41,14 @@ public class InstagramService(
         return new(s[K.InstagramAppId].Trim(), !string.IsNullOrWhiteSpace(s[K.InstagramAppSecret]));
     }
 
+    public async Task SavePackAsync(List<CampaignPack.Piece> items, DateOnly start)
+    {
+        var drafts = CampaignPack.Drafts(items, start);
+        await using var db = await dbFactory.CreateDbContextAsync();
+        db.InstagramPosts.AddRange(drafts);
+        await db.SaveChangesAsync();
+    }
+
     public async Task SaveAppAsync(string appId, string? secret)
     {
         var values = new Dictionary<string, string> { [K.InstagramAppId] = appId.Trim() };

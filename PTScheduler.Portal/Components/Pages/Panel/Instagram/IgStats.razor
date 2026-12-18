@@ -35,6 +35,10 @@
 else
 {
     var posts = _s.Media.Where(m => m.PostedAt >= DateTime.UtcNow.AddDays(-_days) && m.ProductType != "STORY").ToList();
+    @if (CampaignPack.Suggest(posts, _s.PillarByPost) is { } tip)
+    {
+        <aside class="pp-card mb-3"><strong>Pomysł na kolejny test</strong><p class="mb-0">@tip</p></aside>
+    }
     var gained = _s.Days.Count > 1 ? _s.Days[^1].Followers - _s.Days[0].Followers : 0;
     <div class="pp-stats">
         <StatTile Label="Obserwujący" Value="@_s.Followers.ToString("N0")" Icon="bi-people" Tone="info" Meta="@($"{gained:+#;-#;0} w okresie")" />

@@ -16,6 +16,26 @@ public class InstagramAi(AiService ai, SiteSettingsService settings, IDbContextF
 {
     public const string Feature = "instagram";
 
+    public async Task<List<CampaignPack.Piece>> PackAsync(string brief, string? suggestion, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(brief) || brief.Length > 1200)
+            throw new InvalidOperationException("Opisz temat serii w maksymalnie 1200 znakach.");
+        var plan = string.Join("\n", CampaignPack.Slots.Select((s,i) => $"{i+1}. {s.Label} – {s.Angle}"));
+        var user = $$"""
+            Przygotuj spójną serię dla polskich trenerów. Temat użytkownika: {{brief}}
+            Wskazówka z Instagrama do wyboru ujęcia tematu, nigdy do cytowania w reklamie: {{suggestion ?? "brak danych"}}
+            {{plan}}
+            Zwróć wyłącznie JSON {"items":[{"day":1,"title":"...","caption":"...","direction":"..."}]}.
+            Wszystkie 14 dni po kolei. Każdy tytuł do 80 znaków, inny naturalny opis gotowy do publikacji do 400 znaków.
+            W relacji caption to krótki tekst na ekran. W direction do 600 znaków opisz ujęcia i kwestie lektora
+            lub kompozycję grafiki, a dla karuzeli podaj treść każdego slajdu. Pokaż konkretną sytuację,
+            unikaj powtarzalnych wstępów, nie wymyślaj wyników ani wypowiedzi klientów. Sprawdź odmianę i interpunkcję.
+            """;
+        var r = await ai.CompleteAsync(Feature, null, await SystemAsync(), user, maxTokens: 7000,
+            ct: ct, modelOverride: await settings.GetAsync(K.MarketingWriter), timeoutSeconds: 240);
+        return CampaignPack.Parse(r.Text ?? throw new InvalidOperationException(r.Error ?? "Nie udało się przygotować serii."));
+    }
+
     public sealed class Slide
     {
         [JsonPropertyName("template")] public string Template { get; set; } = "tip";
@@ -128,6 +148,7 @@ public class InstagramAi(AiService ai, SiteSettingsService settings, IDbContextF
     {
         var task = action switch
         {
+            "proofread" => "Zredaguj ten opis po polsku. Popraw szyk, odmianę, interpunkcję i rytm. Usuń kalki językowe. Zachowaj fakty, ton, format i długość. Nie dodawaj nowego wezwania.",
             "improve" => "Popraw ten opis: lepszy rytm, krótkie akapity, jasne wezwanie na końcu. Zachowaj sens.",
             "shorten" => "Skróć ten opis do ok. 300 znaków, zachowaj haczyk i wezwanie.",
             "hook" => "Przepisz tylko pierwsze zdanie tak, żeby zatrzymało kciuk trenera na scrollu; resztę zostaw.",
@@ -189,7 +210,7 @@ public class InstagramAi(AiService ai, SiteSettingsService settings, IDbContextF
 
             {statsSummary}
             """;
-        var r = await ai.CompleteAsync(Feature, null, await SystemAsync(), user, maxTokens: 700, ct: ct, modelOverride: await settings.GetAsync(K.MarketingEditor));
+        var r = await ai.CompleteAsync(Feature, null, await SystemAsync(), user, maxTokens: 700, ct: ct);
         return (r.Text?.Trim(), r.Error);
     }
 
