@@ -156,6 +156,10 @@ else
                                 {
                                     <span class="badge bg-warning-subtle text-warning-emphasis ms-1" title="Tego treningu nie było w Twoim pakiecie — trener odezwie się w sprawie płatności">Do opłacenia</span>
                                 }
+                                @if (s.IsGroupClass)
+                                {
+                                    <span class="pair-chip ms-1"><i class="bi bi-people-fill"></i>zajęcia grupowe · @s.GroupCount/@s.GroupCapacity</span>
+                                }
                                 @if (s.IsPair)
                                 {
                                     <span class="pair-chip ms-1"><i class="bi bi-people-fill"></i>@(s.PartnerActive ? $"z: {s.PartnerName}" : $"{s.PartnerName} nie przyjdzie")</span>
@@ -174,7 +178,11 @@ else
                             <AddToCalendarButton Title="@($"{s.SessionTypeName} — {s.TrainerName}")"
                                                   StartTime="s.StartTime" DurationMinutes="s.DurationMinutes"
                                                   Location="@(s.MeetingUrl ?? "")" Uid="@($"session-{s.Id}")" Compact="true" />
-                            @if (CancellationRules.ForClient(_trainerCfg, s.StartTime, Clock.LocalNow).Allowed)
+                            @if (s.IsGroupClass)
+                            {
+                                <a class="btn btn-outline-secondary btn-sm" href="#zajecia">Zapisy</a>
+                            }
+                            else if (CancellationRules.ForClient(_trainerCfg, s.StartTime, Clock.LocalNow).Allowed)
                             {
                                 <button class="btn btn-outline-danger btn-sm" @onclick="() => ConfirmCancel(s)">
                                     <i class="bi bi-x-circle me-1"></i>Odwołaj
@@ -190,6 +198,8 @@ else
             }
         </div>
     }
+
+    <ClientGroupClasses ClientId="client.Id" OnChanged="RefreshSessions" />
 
     @if (client.AllowSelfBooking && !string.IsNullOrEmpty(client.TrainerUserId))
     {

@@ -1082,7 +1082,7 @@ else if (client is not null)
                                 <option value="0">— wybierz —</option>
                                 @foreach (var t in sessionTypes)
                                 {
-                                    <option value="@t.Id">@t.Name (@t.DurationMinutes min)</option>
+                                    <option value="@t.Id">@t.Name (@t.DurationMinutes min)@(t.ForGroupClass ? " · karnet na zajęcia" : "")</option>
                                 }
                             </select>
                         </div>
@@ -1220,7 +1220,7 @@ else if (client is not null)
                             <label class="form-label">Typ sesji <span class="text-danger">*</span></label>
                             <select class="form-select" @bind="bookingDto.SessionTypeId" @bind:after="OnBookingTypeChanged">
                                 <option value="0">— wybierz —</option>
-                                @foreach (var t in sessionTypes)
+                                @foreach (var t in sessionTypes.Where(t => !t.ForGroupClass))
                                 {
                                     <option value="@t.Id">@t.Name (@t.DurationMinutes min)@(t.IsPair ? " · w parze" : "")</option>
                                 }
@@ -1954,7 +1954,7 @@ else if (client is not null)
 
     private async Task LoadSessionTypes()
     {
-        sessionTypes = await SessionService.GetSessionTypesAsync();
+        sessionTypes = await SessionService.GetSessionTypesAsync(includeGroupClasses: true);
     }
 
     private async Task LoadPackages()

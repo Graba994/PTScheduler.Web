@@ -279,6 +279,7 @@ public static class AdminMenu
     /// <summary>Miejsca spoza listy ustawień, które też warto znaleźć wyszukiwarką.</summary>
     public static readonly IReadOnlyList<AdminMenuItem> Extra =
     [
+        new("zajecia", "bi-people", "Zajęcia grupowe", "Stałe grupy, zajęcia z zapisami, lista rezerwowa", "", StatusKey: null),
         new("trainer/pairs", "bi-people-fill", "Treningi w parach", "Pary podopiecznych i pakiety dla pary", "", StatusKey: null),
         new("trainer/series", "bi-repeat", "Serie wizyt", "Stałe, powtarzalne terminy", "", PlanFlag: "RecurringSessions"),
         new("admin/upgrade", "bi-rocket-takeoff-fill", "Ulepsz plan", "Więcej funkcji, SMS-y, zespół", "", OwnerOnly: true),

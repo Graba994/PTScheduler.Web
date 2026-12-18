@@ -4,6 +4,7 @@
 @inject IJSRuntime JS
 @using PTScheduler.Application.Scheduling
 @inject ISessionService SessionService
+@inject IGroupClassService GroupClasses
 @inject IClientService ClientService
 @inject IAuditLogService AuditLogService
 @inject IPairService PairService
@@ -733,11 +734,37 @@
                     clientName  = _isClientRole ? s.ClientName : s.DisplayName,
                     sessionType = s.SessionTypeName + (s.IsPair && s.PartnerActive ? " · w parze" : ""),
                     trainerName = s.TrainerName,
-                    initials    = s.IsPair && s.PartnerActive && !_isClientRole ? PairInitials(s) : Initials(s.ClientName),
-                    duration    = s.DurationMinutes
+                    initials    = s.IsGroupClass && !_isClientRole ? $"{s.GroupCount}" : s.IsPair && s.PartnerActive && !_isClientRole ? PairInitials(s) : Initials(s.ClientName),
+                    duration    = s.DurationMinutes,
+                    href        = s.IsGroupClass && !_isClientRole ? $"/zajecia/{s.GroupClassId}/{s.StartTime:yyyy-MM-dd}" : null
                 },
-                editable = _canEdit && !_isClientRole && (s.Status is SessionStatus.Scheduled or SessionStatus.AwaitingPackage) && s.StartTime > StudioClock.Now
+                editable = _canEdit && !_isClientRole && !s.IsGroupClass && (s.Status is SessionStatus.Scheduled or SessionStatus.AwaitingPackage) && s.StartTime > StudioClock.Now
             }).ToList();
+
+            // Zajęcia grupowe, na które nikt się jeszcze nie zapisał — termin i tak jest zajęty.
+            if (!_isClientRole)
+            {
+                var taken = sessions.Where(s => s.IsGroupClass).Select(s => (s.GroupClassId!.Value, s.StartTime)).ToHashSet();
+                var occ = await GroupClasses.GetOccurrencesAsync(trainerFilter, DateOnly.FromDateTime(from), DateOnly.FromDateTime(to));
+                events.AddRange(occ.Where(o => !taken.Contains((o.ClassId, o.Start))).Select(o => (object)new
+                {
+                    id    = $"gc-{o.ClassId}-{o.Start:yyyyMMdd}",
+                    title = $"{o.Name} · {o.Booked}/{o.Capacity}",
+                    start = o.Start.ToString("o"),
+                    end   = o.Start.AddMinutes(o.DurationMinutes).ToString("o"),
+                    extendedProps = new
+                    {
+                        status      = SessionStatus.Scheduled.ToString(),
+                        clientName  = $"{o.Name} · {o.Booked}/{o.Capacity}",
+                        sessionType = "Zajęcia grupowe",
+                        trainerName = "",
+                        initials    = $"{o.Booked}",
+                        duration    = o.DurationMinutes,
+                        href        = $"/zajecia/{o.ClassId}/{o.Start:yyyy-MM-dd}"
+                    },
+                    editable = false
+                }));
+            }
 
             // Zajęte terminy z Google Calendar jako tło — widać, czemu godzina nie jest do rezerwacji.
             if (!_isClientRole)

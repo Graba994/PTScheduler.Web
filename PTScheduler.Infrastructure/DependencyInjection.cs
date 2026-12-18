@@ -70,6 +70,8 @@ public static class DependencyInjection
         services.AddScoped<ITrainerAvailabilityService, TrainerAvailabilityService>();
         services.AddScoped<ISessionSeriesService, SessionSeriesService>();
         services.AddScoped<IPairService, PairService>();
+        services.AddScoped<IGroupClassService, GroupClassService>();
+        services.AddScoped<IGroupNotifier, NullGroupNotifier>();
         services.AddScoped<IEmailSettingsService, EmailSettingsService>();
         services.AddSingleton<PlatformEmailProvider>();
         services.AddScoped<IEmailService, SmtpEmailService>();

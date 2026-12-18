@@ -137,6 +137,13 @@ public class TrainerAvailabilityService(IDbContextFactory<ApplicationDbContext> 
             .ToListAsync();
         bookedIntervals.AddRange(busy.Select(b => (Start: b.StartTime, End: b.EndTime)));
 
+        // Zajęcia grupowe trenera zajmują swój termin, także zanim ktoś się zapisze.
+        foreach (var gc in await ClassesOnAsync(db, trainerUserId, date))
+        {
+            var gs = date.ToDateTime(gc.StartTime);
+            bookedIntervals.Add((Start: gs, End: gs.AddMinutes(gc.DurationMinutes)));
+        }
+
         var breakMin = cfg.BreakAfterSessionMinutes;
         var granMin  = cfg.SlotGranularityMinutes;
         var result   = new List<AvailableSlotDto>();
@@ -196,6 +203,13 @@ public class TrainerAvailabilityService(IDbContextFactory<ApplicationDbContext> 
         if (c is not null)
             return new SlotConflictDto(c.Id, $"{c.FirstName} {c.LastName}".Trim(), c.StartTime, c.DurationMinutes);
 
+        foreach (var gc in await ClassesOnAsync(db, trainerUserId, DateOnly.FromDateTime(start)))
+        {
+            var gs = DateOnly.FromDateTime(start).ToDateTime(gc.StartTime);
+            if (gs < slotEnd.AddMinutes(cfg.BreakAfterSessionMinutes) && gs.AddMinutes(gc.DurationMinutes) > start)
+                return new SlotConflictDto(0, $"zajęcia grupowe „{gc.Name}”", gs, gc.DurationMinutes);
+        }
+
         var busy = await db.CalendarBusyBlocks.AsNoTracking()
             .Where(b => b.UserId == trainerUserId && b.StartTime < slotEnd && b.EndTime > start)
             .OrderBy(b => b.StartTime)
@@ -203,6 +217,16 @@ public class TrainerAvailabilityService(IDbContextFactory<ApplicationDbContext> 
         return busy is null
             ? null
             : new SlotConflictDto(0, "zajęty termin w Google Calendar", busy.StartTime, (int)(busy.EndTime - busy.StartTime).TotalMinutes);
+    }
+
+    // Aktywne zajęcia grupowe trenera, które mają termin w tym dniu (bez odwołanych).
+    private static async Task<List<GroupClass>> ClassesOnAsync(ApplicationDbContext db, string trainerUserId, DateOnly date)
+    {
+        var day = date.DayOfWeek;
+        var list = await db.GroupClasses.AsNoTracking()
+            .Where(c => c.TrainerUserId == trainerUserId && c.IsActive && c.Day == day)
+            .ToListAsync();
+        return list.Where(c => PTScheduler.Application.Scheduling.GroupSchedule.IsOccurrence(c, date)).ToList();
     }
 
     // Internal overload used within methods that already have an open db context

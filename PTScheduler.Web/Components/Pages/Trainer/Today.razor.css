@@ -6,3 +6,4 @@
     outline: 2px solid var(--c-primary, #6541d9);
     outline-offset: 2px;
 }
+.td-group-actions { margin-top: .5rem; }

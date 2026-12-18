@@ -84,6 +84,10 @@ public class Session
     /// </summary>
     public bool SharesPackageSlot { get; set; }
 
+    /// <summary>Wizyta jednej osoby na zajęciach grupowych (wszystkie osoby z terminu mają ten sam GroupClassId i StartTime).</summary>
+    public int? GroupClassId { get; set; }
+    public GroupClass? GroupClass { get; set; }
+
     // ── Rezerwacja poza pakietem (klient nie miał pakietu na ten rodzaj treningu) ──
     /// <summary>„online” — płaci przy rezerwacji, „trainer” — płaci u trenera (gotówka, przelew). Null = z pakietu.</summary>
     public string? OffPackagePayment { get; set; }

@@ -220,6 +220,8 @@ builder.Services.AddScoped<PTScheduler.Web.Services.MuscleMapPrefs>();
 builder.Services.AddHostedService<PTScheduler.Web.Services.TesterReminderBackgroundService>();
 builder.Services.AddHostedService<PTScheduler.Web.Services.PackageReminderService>();
 builder.Services.AddHostedService<PTScheduler.Web.Services.SlotWatchNotifier>();
+builder.Services.AddScoped<PTScheduler.Application.Interfaces.IGroupNotifier, PTScheduler.Web.Services.GroupNotifier>();
+builder.Services.AddHostedService<PTScheduler.Web.Services.GroupClassBackgroundService>();
 builder.Services.AddHostedService<PTScheduler.Web.Services.AccountantPackSender>();
 builder.Services.AddHostedService<PTScheduler.Web.Services.AutomationBackgroundService>();
 builder.Services.AddHostedService<PTScheduler.Web.Services.KsefStatusService>();
