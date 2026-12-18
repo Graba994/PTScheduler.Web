@@ -114,7 +114,12 @@
     <link rel="stylesheet" href="@Assets["app.css"]" />
     <link rel="stylesheet" href="@Assets["PTScheduler.Web.styles.css"]" />
     <ImportMap />
-    <link rel="icon" type="image/png" href="@(_faviconPath ?? "/favicon.png")" />
+    <link rel="icon" type="@FaviconType" href="@(_faviconPath ?? "/favicon.png")" />
+    @if (_customCss.Length > 0)
+    {
+        @* Własny kolor marki: te same zmienne co gotowe motywy w app.css (jasny i ciemny). *@
+        <style id="brand-custom">@((MarkupString)_customCss)</style>
+    }
     <HeadOutlet />
 </head>
 
@@ -353,13 +358,17 @@
     private string _companyName = "Hantly";
     private string? _faviconPath;
     private string? _pwaIconPath;
+    private string _customCss = "";
+    private string FaviconType => _faviconPath?.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) == true ? "image/svg+xml"
+        : _faviconPath?.EndsWith(".ico", StringComparison.OrdinalIgnoreCase) == true ? "image/x-icon" : "image/png";
 
     protected override async Task OnInitializedAsync()
     {
         try
         {
             var branding = await BrandingService.GetAsync();
-            _accent = branding.ThemeName ?? "ocean";
+            _accent = PTScheduler.Application.Branding.BrandPalette.DataTheme(branding.ThemeName);
+            _customCss = PTScheduler.Application.Branding.BrandPalette.Css(branding.ThemeName);
             _companyName = branding.CompanyName ?? "Hantly";
             _faviconPath = branding.FaviconPath;
             _pwaIconPath = branding.PwaIconPath;

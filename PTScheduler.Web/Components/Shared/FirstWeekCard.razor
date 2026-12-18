@@ -6,53 +6,18 @@
 @inject PTScheduler.Application.Interfaces.IPermissionService Permission
 @inject IJSRuntime JS
 
-@* „Pierwsze kroki” na ekranie Dziś — ta sama lista i ten sam licznik co w Ustawieniach i na Pulpicie
-   (SetupGuide). Kroki odhaczają się same; kartę można schować. *@
-@if (_steps is { } steps && !_hidden && steps.Any(s => !s.Done))
+@* Karta „Konfigurator startu” na ekranie Dziś — ta sama lista i ten sam licznik co w Ustawieniach i na Pulpicie
+   (SetupGuide). Kroki odhaczają się same; kartę można schować na stałe. *@
+@if (_steps is { } steps && !_hidden)
 {
-    var done = steps.Count(s => s.Done);
-    var nextStep = steps.First(s => !s.Done);
-    <section class="fw @(_open ? "" : "is-compact")" aria-labelledby="fw-title">
-        <div class="fw-head">
-            <span class="fw-ic" aria-hidden="true"><i class="bi bi-flag"></i></span>
-            <div class="min-w-0 flex-grow-1">
-                <h6 id="fw-title">Pierwsze kroki · @done z @steps.Count</h6>
-                @if (!_open)
-                {
-                    <a class="fw-next" href="@nextStep.Href">Następny krok: <b>@nextStep.Title</b> <i class="bi bi-arrow-right"></i></a>
-                }
-                else
-                {
-                    <small>Każdy krok odhaczy się sam.</small>
-                }
-            </div>
-            <button type="button" class="btn btn-sm btn-link fw-toggle" @onclick="() => _open = !_open" aria-expanded="@_open">@(_open ? "Zwiń" : "Pokaż listę")</button>
-            <button type="button" class="btn btn-sm btn-link fw-never" @onclick="HideForeverAsync" title="Nie pokazuj więcej"><i class="bi bi-eye-slash"></i><span>Nie pokazuj więcej</span></button>
-        </div>
-        <div class="fw-bar" aria-hidden="true"><span style="width:@(done * 100 / steps.Count)%"></span></div>
-        @if (_open)
-        {
-            <ol class="fw-steps">
-                @foreach (var s in steps)
-                {
-                    <li class="@(s.Done ? "done" : "")">
-                        <a href="@s.Href">
-                            <i class="bi @(s.Done ? "bi-check-circle-fill" : s.Icon)"></i>
-                            <span><b>@s.Title</b><small>@s.Hint</small></span>
-                            @if (!s.Done) { <i class="bi bi-chevron-right fw-go"></i> }
-                        </a>
-                    </li>
-                }
-            </ol>
-        }
-    </section>
+    <StartCard Steps="steps" OnHide="HideForeverAsync" />
 }
 
 @code {
     [Parameter, EditorRequired] public string UserId { get; set; } = "";
 
     private List<SetupStep>? _steps;
-    private bool _hidden = true, _open;
+    private bool _hidden = true;
     private const string HideKey = "hantly-first-week-hidden";
     /// <summary>Znacznik w TrainerConfig.MutedHints — „Nie pokazuj więcej” działa na każdym urządzeniu.</summary>
     private const string MutedKey = "pierwszy_tydzien";

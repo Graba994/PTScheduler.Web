@@ -39,9 +39,13 @@ public static class SiteWidgets
         new("text", "Tekst", "Dowolny akapit — gdy chcesz coś dopisać.", "bi-text-paragraph", "Inne", []),
     ];
 
+    /// <summary>Ciemny motyw strony bez własnego akcentu — przyciski w kolorze marki (szablon „Ciemny” w konfiguratorze).</summary>
+    public const string BrandDarkTheme = "studio-noc";
+
     public static readonly IReadOnlyList<ThemeInfo> Themes =
     [
         new("studio", "Studio", "Jasny i czysty, w kolorze Twojej marki", "#f6f7fb", "#ffffff", "#0f172a", "", false),
+        new(BrandDarkTheme, "Studio nocą", "Ciemny, w kolorze Twojej marki", "#0f1117", "#181b24", "#eef1f7", "", true),
         new("energia", "Energia", "Ciemny z neonowym akcentem", "#0b0f17", "#131a27", "#eef2f7", "#c6f432", true),
         new("premium", "Premium", "Czerń i złoto, eleganckie nagłówki", "#0d0d10", "#17171c", "#f5f1e8", "#d6b36a", true),
         new("natura", "Natura", "Spokojna zieleń, miękkie kształty", "#f3f6f1", "#ffffff", "#1b2a20", "#2f855a", false),

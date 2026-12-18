@@ -76,7 +76,20 @@ else
                                     }
                                 </button>
                             }
+                            @* Własny kolor: dowolny odcień; odcienie, tekst na przyciskach i tryb ciemny liczy BrandPalette. *@
+                            <label class="theme-swatch theme-custom @(IsCustomTheme ? "selected" : "") @(CustomLocked ? "theme-locked" : "")" title="Własny kolor marki">
+                                <div class="theme-dot" style="background:@(IsCustomTheme ? _branding.ThemeName : "conic-gradient(#ef4444,#f59e0b,#22c55e,#06b6d4,#6366f1,#ec4899,#ef4444)")">
+                                    @if (CustomLocked) { <i class="bi bi-lock-fill" style="color:#fff;font-size:12px"></i> }
+                                </div>
+                                <span>Własny</span>
+                                <input type="color" class="theme-custom-input" value="@CustomValue" disabled="@CustomLocked" aria-label="Wybierz własny kolor marki"
+                                       @onchange="e => SelectTheme(e.Value?.ToString() ?? CustomValue)" />
+                            </label>
                         </div>
+                        @if (IsCustomTheme)
+                        {
+                            <p class="text-muted small mt-2 mb-0"><i class="bi bi-palette me-1"></i>Własny kolor @_branding.ThemeName — jaśniejsze odcienie i kolor tekstu na przyciskach dobierzemy same, z dobrym kontrastem.</p>
+                        }
                         @if (_brandingTier == "basic")
                         {
                             <p class="text-muted small mt-3 mb-0">
@@ -141,6 +154,7 @@ else
                     <!-- Favicon -->
                     <div>
                         <label class="form-label">Favicon <span class="text-muted fw-normal">(PNG, ICO — maks. 512 KB)</span></label>
+                        <div class="form-text mt-0 mb-2"><i class="bi bi-magic me-1"></i>Robi się automatycznie z logo. Wgraj własną tylko wtedy, gdy chcesz innej.</div>
                         @if (Entitlements.IsAllowed("CustomFavicon"))
                         {
                             @if (!string.IsNullOrEmpty(_faviconPath))
@@ -242,7 +256,7 @@ else
                         }
                         else
                         {
-                            <div class="small text-muted mb-2">Brak — używana jest domyślna ikona Hantly</div>
+                            <div class="small text-muted mb-2">Brak — używana jest domyślna ikona Hantly. Po wgraniu logo ikona zrobi się z niego sama.</div>
                         }
                         <label class="upload-zone d-block" for="pwaIconFile">
                             <i class="bi bi-image fs-4 text-muted d-block mb-1"></i>
@@ -451,8 +465,13 @@ else
     private void SelectTheme(string key)
     {
         if (_branding is null) return;
-        _branding.ThemeName = key;
+        _branding.ThemeName = PTScheduler.Application.Branding.BrandPalette.Normalize(key);
     }
+
+    private bool IsCustomTheme => PTScheduler.Application.Branding.BrandPalette.IsCustom(_branding?.ThemeName);
+    /// <summary>Własny kolor jak pełna paleta motywów (plan z wszystkimi kolorami).</summary>
+    private bool CustomLocked => _brandingTier is not ("full" or "premium");
+    private string CustomValue => IsCustomTheme ? _branding!.ThemeName.ToLowerInvariant() : "#db2777";
 
     private async Task Save()
     {

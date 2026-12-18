@@ -14,4 +14,23 @@ public interface IBrandingService
     Task DeleteFaviconAsync();
     Task DeletePwaIconAsync();
     Task DeleteLoginBackgroundAsync();
+
+    /// <summary>Konfigurator startu: zmienia tylko nazwę studia i/lub kolor marki (null = bez zmian), resztę zostawia.</summary>
+    async Task SetIdentityAsync(string? companyName, string? theme)
+    {
+        var b = await GetAsync();
+        await SaveAsync(new SaveBrandingDto
+        {
+            ThemeName = theme ?? b.ThemeName,
+            ThemeMode = b.ThemeMode,
+            CompanyName = string.IsNullOrWhiteSpace(companyName) ? b.CompanyName : companyName.Trim(),
+            PwaShortName = b.PwaShortName,
+            PwaBannerEnabled = b.PwaBannerEnabled,
+            PwaBannerTitle = b.PwaBannerTitle,
+            PwaBannerBody = b.PwaBannerBody,
+            PwaBannerButton = b.PwaBannerButton,
+            LoginTitle = b.LoginTitle,
+            LoginSubtitle = b.LoginSubtitle,
+        });
+    }
 }

@@ -36,7 +36,6 @@
             </div>
         </aside>
         <div class="setx-main">
-            @if (!_isHub && _state is not null) { <SetupGuideBar State="_state" /> }
             @Tabs
             @Body
         </div>
@@ -93,7 +92,6 @@ else
                     }
                 </div>
             </div>
-            @if (_state is not null) { <SetupGuideBar State="_state" /> }
         }
         <div class="setx-page">
             @Tabs

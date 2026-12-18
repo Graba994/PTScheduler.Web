@@ -36,19 +36,7 @@ else
     <UpsellStrip />
     <OffPackageAlerts />
 
-    @if (_setup is { Steps.Count: > 0, AllDone: false })
-    {
-        var next = _setup.Steps.First(s => !s.Done);
-        var pct = _setup.DoneCount * 100 / _setup.Steps.Count;
-        <div class="ad-setup">
-            <div class="ad-setup-ring" style="--p:@pct"><span>@_setup.DoneCount/@_setup.Steps.Count</span></div>
-            <div class="min-w-0 flex-grow-1">
-                <div class="fw-semibold">Pierwsze kroki</div>
-                <div class="small text-muted">Następny: <b>@next.Title</b> — @next.Hint</div>
-            </div>
-            <a href="@next.Href" class="btn btn-sm btn-primary">Zrób to teraz <i class="bi bi-arrow-right"></i></a>
-        </div>
-    }
+    <StartCard Steps="_setup?.Steps" />
 
     <div class="ad-kpis">
         <a href="/clients" class="ad-kpi">
