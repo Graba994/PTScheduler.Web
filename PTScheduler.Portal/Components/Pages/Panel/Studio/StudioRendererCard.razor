@@ -1,0 +1,192 @@
+@using PTScheduler.Portal.Services.Studio
+@inject RendererClient Renderer
+@inject HomeVideoMover Mover
+@inject IJSRuntime JS
+
+@* Renderer filmów: w domu (Tailscale) jako główny, renderer na serwerze jako zapas. Filmy z domu Portal tylko przekazuje. *@
+
+<PanelCard Title="Renderer filmów" Icon="bi-house-gear" IconClass="@ToneClass" Subtitle="w domu, a serwer jako zapas">
+    <div class="small mb-1">
+        <i class="bi bi-house me-1"></i>W domu:
+        @if (!_cfg.Configured) { <span class="text-muted">nieustawiony</span> }
+        else if (_home is { } h) { <span class="text-success">działa</span>@Details(h) }
+        else { <span class="text-danger">nie odpowiada</span> }
+    </div>
+    <div class="small mb-1">
+        <i class="bi bi-hdd-rack me-1"></i>Na serwerze:
+        @if (_local is { } l) { <span class="text-success">działa</span>@Details(l) }
+        else { <span class="text-danger">nie odpowiada</span> <a href="/panel/updates" class="ms-1">Aktualizacje → Renderer filmów</a> }
+    </div>
+    <div class="small fw-semibold mb-2">@Now</div>
+    @if (_summary is { } s && (s.AtHome > 0 || s.OnServer > 0))
+    {
+        <div class="small text-muted mb-2">
+            Filmy w domu: @s.AtHome · na serwerze: @s.OnServer@(s.OnServer > 0 ? $" ({(s.ServerBytes < 1024 * 1024 ? "<1" : (s.ServerBytes / 1024d / 1024d).ToString("0"))} MB)" : "")
+            @if (s.OnServer > 0 && _home is not null && _cfg.KeepVideosHome)
+            {
+                <button class="btn btn-link btn-sm p-0 ms-1 align-baseline" disabled="@_moving" @onclick="MoveAsync">@(_moving ? "Przenoszę…" : "Przenieś teraz do domu")</button>
+            }
+        </div>
+    }
+
+    <label class="form-label small mb-1" for="rr-url">Adres renderera w domu</label>
+    <input id="rr-url" class="form-control form-control-sm mb-1" @bind="_url" @bind:event="oninput" placeholder="np. http://100.101.102.103:3000 albo http://192.168.1.20:3000" />
+    <div class="small text-muted mb-2">Pusty = filmy robi tylko serwer. Skrypt w domu wypisze ten adres na końcu.</div>
+
+    <div class="small mb-1">
+        Token: @(_cfg.Token is { Length: > 0 } ? "zapisany ✓" : "brak")
+        <button class="btn btn-link btn-sm p-0 ms-2 align-baseline" @onclick="NewToken">Wygeneruj nowy</button>
+        @if (_cfg.Token is { Length: > 0 } && _command is null)
+        {
+            <button class="btn btn-link btn-sm p-0 ms-2 align-baseline" @onclick="ShowCommand">Pokaż polecenie dla serwera w domu</button>
+        }
+    </div>
+    @if (_command is not null)
+    {
+        <div class="small text-muted mb-1">@(_newToken is not null ? "Nowy token — zapisz ustawienia i uruchom to polecenie na serwerze w domu:" : "Polecenie dla serwera w domu (instaluje albo aktualizuje renderer):")</div>
+        <div class="input-group input-group-sm mb-2">
+            <input class="form-control font-monospace" readonly value="@_command" aria-label="Polecenie dla serwera w domu" />
+            <button class="btn btn-outline-secondary" @onclick="CopyAsync"><i class="bi bi-clipboard me-1"></i>@(_copied ? "Skopiowane" : "Kopiuj")</button>
+        </div>
+    }
+
+    <div class="form-check form-switch mb-1">
+        <input class="form-check-input" type="checkbox" id="rr-fallback" @bind="_fallback" />
+        <label class="form-check-label small" for="rr-fallback">Zapas: gdy dom nie odpowiada, film robi serwer</label>
+    </div>
+    <div class="form-check form-switch mb-2">
+        <input class="form-check-input" type="checkbox" id="rr-keep" @bind="_keep" />
+        <label class="form-check-label small" for="rr-keep">Filmy zrobione na serwerze przenoś do domu, gdy wróci</label>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 mb-2">
+        <button class="btn btn-outline-primary btn-sm" disabled="@_saving" @onclick="SaveAsync"><i class="bi bi-save me-1"></i>Zapisz</button>
+        <button class="btn btn-outline-secondary btn-sm" disabled="@_checking" @onclick="CheckAsync"><i class="bi bi-arrow-repeat me-1"></i>@(_checking ? "Sprawdzam…" : "Sprawdź połączenie")</button>
+    </div>
+
+    <details>
+        <summary class="small fw-semibold">Jak podłączyć serwer w domu</summary>
+        <ol class="small ps-3 mt-2 mb-1">
+            <li>Na serwerze VPS: <code>bash /opt/hantly/repo/deploy/install.sh --tailscale</code> i zaloguj go do swojej sieci Tailscale.</li>
+            <li>W domu: Tailscale na komputerze (Unraid: wtyczka Tailscale) albo w routerze jako subnet router — wtedy zatwierdź trasy routera w panelu Tailscale. Konto to samo co na VPS.</li>
+            <li>Wygeneruj token, zapisz i uruchom w domu polecenie z tej karty. Skrypt wypisze adres — wklej go wyżej i zapisz.</li>
+        </ol>
+        <div class="small text-muted">Gotowe filmy zostają w domu. Do Instagrama i Facebooka trafiają przez Portal, który je tylko przekazuje, bez zapisu na serwerze. Gdy dom jest offline, podgląd i publikacja tych filmów poczekają na jego powrót.</div>
+    </details>
+</PanelCard>
+
+@code {
+    [Parameter] public EventCallback<(bool Ok, string Message)> Flash { get; set; }
+
+    private const string Script = "https://raw.githubusercontent.com/Graba994/PTScheduler.Web/master/deploy/home-renderer.sh";
+
+    private RendererClient.HomeConfig _cfg = new("", null, true, true);
+    private RendererClient.Health? _home, _local;
+    private HomeVideoMover.Summary? _summary;
+    private string _url = "";
+    private string? _newToken, _command;
+    private bool _fallback = true, _keep = true, _saving, _checking, _moving, _copied;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync(fresh: false);
+
+    private async Task LoadAsync(bool fresh)
+    {
+        _cfg = await Renderer.HomeAsync();
+        (_url, _fallback, _keep) = (_cfg.Url, _cfg.Fallback, _cfg.KeepVideosHome);
+        var home = Renderer.HomeHealthAsync(_cfg, fresh);
+        var local = Renderer.LocalHealthAsync();
+        (_home, _local) = (await home, await local);
+        _summary = await Mover.SummaryAsync();
+    }
+
+    private string ToneClass => _home is not null ? "pp-tone-ok" : _local is not null ? (_cfg.Configured ? "pp-tone-warn" : "pp-tone-ok") : "pp-tone-danger";
+
+    private string Now => RendererClient.Choose(_cfg.Configured, _home is not null, _cfg.Fallback) switch
+    {
+        true => "Teraz filmy robi renderer w domu.",
+        false when _local is null => "Teraz żaden renderer nie odpowiada — filmy poczekają w kolejce.",
+        false when _cfg.Configured => "Teraz filmy robi serwer (zapas) — dom nie odpowiada.",
+        false => "Teraz filmy robi serwer.",
+        null => "Dom nie odpowiada, a zapas jest wyłączony — filmy poczekają w kolejce.",
+    };
+
+    private static string Details(RendererClient.Health h) =>
+        (h.Commit is { Length: > 0 } c ? $" · wersja {c}" : "")
+        + (h.Rendering is { Length: > 0 } ? $" · renderuje ({h.Progress}%)" : h.Busy is { Length: > 0 } b ? $" · pracuje ({b})" : "");
+
+    private void NewToken()
+    {
+        _newToken = RendererClient.NewToken();
+        _command = CommandFor(_newToken);
+        _copied = false;
+    }
+
+    private void ShowCommand()
+    {
+        if (_cfg.Token is { Length: > 0 } t) _command = CommandFor(t);
+    }
+
+    private static string CommandFor(string token) => $"curl -fsSL {Script} -o home-renderer.sh && bash home-renderer.sh --token {token}";
+
+    private async Task CopyAsync()
+    {
+        if (_command is null) return;
+        try { await JS.InvokeVoidAsync("navigator.clipboard.writeText", _command); _copied = true; }
+        catch (JSException) { await Flash.InvokeAsync((false, "Przeglądarka nie pozwoliła skopiować — zaznacz polecenie i skopiuj ręcznie.")); }
+    }
+
+    private async Task SaveAsync()
+    {
+        var url = RendererClient.NormalizeUrl(_url);
+        if (url.Length > 0 && !Uri.TryCreate(url, UriKind.Absolute, out _))
+        {
+            await Flash.InvokeAsync((false, "To nie wygląda na adres — wpisz np. http://100.101.102.103:3000."));
+            return;
+        }
+        if (url.Length > 0 && _newToken is null && _cfg.Token is not { Length: > 0 })
+        {
+            await Flash.InvokeAsync((false, "Najpierw wygeneruj token — renderer w domu przyjmuje tylko żądania z tokenem."));
+            return;
+        }
+        _saving = true;
+        try
+        {
+            await Renderer.SaveHomeAsync(url, _newToken, _fallback, _keep);
+            _newToken = null;
+            await LoadAsync(fresh: true);
+            var msg = !_cfg.Configured ? "Zapisano — filmy robi serwer."
+                : _home is not null ? "Zapisano — renderer w domu odpowiada i przejmuje filmy."
+                : "Zapisano, ale renderer w domu nie odpowiada — sprawdź Tailscale, adres i token.";
+            await Flash.InvokeAsync((_home is not null || !_cfg.Configured, msg));
+        }
+        finally { _saving = false; }
+    }
+
+    private async Task CheckAsync()
+    {
+        _checking = true;
+        try
+        {
+            await LoadAsync(fresh: true);
+            if (_cfg.Configured)
+                await Flash.InvokeAsync(_home is not null ? (true, "Renderer w domu odpowiada.") : (false, $"Renderer w domu nie odpowiada ({_cfg.Url}) — sprawdź, czy serwer w domu i Tailscale działają."));
+        }
+        finally { _checking = false; }
+    }
+
+    private async Task MoveAsync()
+    {
+        _moving = true;
+        try
+        {
+            var n = await Mover.MoveAsync(CancellationToken.None);
+            _summary = await Mover.SummaryAsync();
+            await Flash.InvokeAsync((true, n > 0 ? $"Przeniesiono do domu: {n}." : "Nic do przeniesienia (filmy w trakcie pracy poczekają)."));
+        }
+        catch (Exception ex) when (ex is RendererException or IOException)
+        {
+            await Flash.InvokeAsync((false, ex.Message));
+        }
+        finally { _moving = false; }
+    }
+}

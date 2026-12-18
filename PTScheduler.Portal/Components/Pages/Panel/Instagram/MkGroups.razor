@@ -1,0 +1,225 @@
+@using PTScheduler.Portal.Services.Social
+@inject GroupService Groups
+@inject IJSRuntime JS
+
+@* Grupy i społeczności: publikuje właściciel — Portal pilnuje zasad, przypomina o dniach autopromocji,
+   pisze szkic posta pod zasady grupy i daje osobny link śledzący. Bez automatycznego publikowania. *@
+
+<div class="pp-hero pp-tone-info mb-3">
+    <div class="pp-hero-icon"><i class="bi bi-people"></i></div>
+    <div class="pp-hero-body">
+        <div class="pp-hero-title">Publikujesz Ty — system pomaga</div>
+        <div class="pp-hero-text">
+            Meta nie pozwala aplikacjom publikować w grupach, a automat groziłby blokadą konta i strony Hantly. Tu masz zasady każdej grupy,
+            przypomnienie o dniu autopromocji, szkic posta i osobny link, który liczy zapisy. Szukaj grup na Facebooku po frazach:
+            @foreach (var q in GroupService.SearchPhrases)
+            {
+                <a class="pp-chip pp-tone-info ms-1" href="https://www.facebook.com/search/groups/?q=@Uri.EscapeDataString(q)" target="_blank" rel="noopener">@q</a>
+            }
+        </div>
+    </div>
+</div>
+
+<div class="mkt-groups">
+    <section class="pp-card pp-card-flush mkt-group-list" aria-label="Twoje grupy">
+        <div class="pp-card-head">
+            <h2 class="pp-card-title">Twoje grupy</h2>
+            <div class="pp-card-actions"><button class="btn btn-primary btn-sm" @onclick="New"><i class="bi bi-plus-lg me-1"></i>Dodaj grupę</button></div>
+        </div>
+        @if (_groups.Count == 0)
+        {
+            <p class="pp-card-sub px-4 pb-4 mb-0">Dodaj pierwszą grupę: nazwę, link i zasady (czy wolno się promować i kiedy).</p>
+        }
+        @foreach (var g in _groups)
+        {
+            var (rule, tone) = GroupService.RuleChip(g);
+            var today = GroupService.CanPostOn(g, GroupService.PolandNow());
+            <button type="button" class="mkt-group @(_sel?.Id == g.Id ? "on" : "")" aria-pressed="@(_sel?.Id == g.Id ? "true" : "false")" @onclick="() => SelectAsync(g)">
+                <span class="d-flex justify-content-between gap-2 w-100"><strong class="text-truncate">@g.Name</strong><span class="pp-chip pp-tone-@tone">@rule</span></span>
+                <span class="small text-muted">@(string.IsNullOrEmpty(g.Members) ? "" : g.Members + " członków · ")@GroupService.When(g)@(today && g.Rule == GroupRule.Days ? " · dziś można" : "")</span>
+            </button>
+        }
+    </section>
+
+    <section class="pp-card mkt-group-detail">
+        @if (_edit is not null)
+        {
+            <h2 class="pp-card-title mb-3">@(_edit.Id == 0 ? "Nowa grupa" : "Edytuj grupę")</h2>
+            <div class="row g-2">
+                <div class="col-md-7"><label class="form-label mb-1" for="g-name">Nazwa</label><input id="g-name" class="form-control" maxlength="160" @bind="_edit.Name" /></div>
+                <div class="col-md-5"><label class="form-label mb-1" for="g-members">Członkowie</label><input id="g-members" class="form-control" maxlength="40" placeholder="np. 8,4 tys." @bind="_edit.Members" /></div>
+                <div class="col-12"><label class="form-label mb-1" for="g-url">Link do grupy</label><input id="g-url" class="form-control" placeholder="https://www.facebook.com/groups/…" @bind="_edit.Url" /></div>
+            </div>
+            <div class="pp-label mt-3">Czy wolno się promować?</div>
+            <div class="mkt-pills mb-2">
+                <button type="button" class="mkt-pill @(_edit.Rule == GroupRule.Allowed ? "on" : "")" @onclick="() => _edit.Rule = GroupRule.Allowed">Tak, zawsze</button>
+                <button type="button" class="mkt-pill @(_edit.Rule == GroupRule.Days ? "on" : "")" @onclick="() => _edit.Rule = GroupRule.Days">W wybrane dni</button>
+                <button type="button" class="mkt-pill @(_edit.Rule == GroupRule.Banned ? "on" : "")" @onclick="() => _edit.Rule = GroupRule.Banned">Nie (tylko po zgodzie admina)</button>
+            </div>
+            @if (_edit.Rule == GroupRule.Days)
+            {
+                <div class="mkt-pills mb-2">
+                    @for (var d = 1; d <= 7; d++)
+                    {
+                        var day = d;
+                        var on = GroupService.Days(_edit).Contains(day);
+                        <button type="button" class="mkt-pill @(on ? "on" : "")" aria-pressed="@(on ? "true" : "false")" @onclick="() => ToggleDay(day)">@GroupService.DayNames[day]</button>
+                    }
+                </div>
+            }
+            <label class="form-label mb-1 mt-2" for="g-rules">Zasady grupy (własnymi słowami)</label>
+            <textarea id="g-rules" class="form-control" rows="3" maxlength="1000" placeholder="np. reklamy tylko w czwartek, jeden post tygodniowo, bez linków w komentarzach" @bind="_edit.Rules"></textarea>
+            <div class="d-flex gap-2 mt-3">
+                <button class="btn btn-primary" @onclick="SaveAsync">Zapisz</button>
+                <button class="btn btn-outline-secondary" @onclick="() => _edit = null">Anuluj</button>
+                @if (_edit.Id != 0) { <button class="btn btn-link text-danger ms-auto" @onclick="ArchiveAsync">Usuń z listy</button> }
+            </div>
+        }
+        else if (_sel is null)
+        {
+            <p class="pp-card-sub mb-0">Wybierz grupę z listy albo dodaj nową.</p>
+        }
+        else
+        {
+            var (rule, tone) = GroupService.RuleChip(_sel);
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                <h2 class="pp-card-title flex-grow-1 mb-0">@_sel.Name</h2>
+                <span class="pp-chip pp-tone-@tone">@rule</span>
+                <button class="btn btn-outline-secondary btn-sm" @onclick="() => _edit = Copy(_sel)"><i class="bi bi-pencil me-1"></i>Edytuj</button>
+            </div>
+            <div class="mkt-facts mb-3">
+                <div><span class="pp-label">Kiedy można</span><strong>@GroupService.When(_sel)</strong></div>
+                <div><span class="pp-label">Ostatni post</span><strong>@(_sel.LastPostAt is { } lp ? RegistrationLockService.Friendly(lp) : "jeszcze nie")</strong></div>
+                <div><span class="pp-label">Kliknięcia</span><strong>@_clicks</strong></div>
+                <div><span class="pp-label">Zapisy i konta</span><strong>@_signups</strong></div>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(_sel.Rules)) { <p class="mkt-note"><b>Zasady grupy:</b> @_sel.Rules</p> }
+
+            @if (_sel.Rule == GroupRule.Banned)
+            {
+                <div class="mkt-confirm">
+                    <strong>Tu nie wolno się reklamować — zapytaj administratora</strong>
+                    <p class="mt-2 mb-3">@GroupService.AdminMessage(_sel)</p>
+                    <button class="btn btn-primary btn-sm" @onclick="() => CopyAsync(GroupService.AdminMessage(_sel), false)"><i class="bi bi-clipboard me-1"></i>Kopiuj wiadomość</button>
+                    @if (!string.IsNullOrEmpty(_sel.Url)) { <a class="btn btn-outline-secondary btn-sm ms-2" href="@_sel.Url" target="_blank" rel="noopener">Otwórz grupę</a> }
+                </div>
+            }
+            else
+            {
+                <div class="pp-label">Szkic posta</div>
+                <div class="mkt-pills mb-2">
+                    @foreach (var t in GroupService.Tones)
+                    {
+                        <button type="button" class="mkt-pill @(_tone == t.Key ? "on" : "")" title="@t.Hint" @onclick="() => DraftAsync(t.Key)">@t.Label</button>
+                    }
+                    @if (_busy) { <span class="small text-muted align-self-center"><span class="spinner-border spinner-border-sm me-1"></span>AI pisze…</span> }
+                </div>
+                @if (_note is not null) { <div class="small text-muted mb-1">@_note</div> }
+                <label class="visually-hidden" for="g-draft">Treść posta</label>
+                <textarea id="g-draft" class="form-control" rows="8" @bind="_draft" @bind:event="oninput"></textarea>
+                <div class="small text-muted mt-1">Link w poście: <b>@(_linkUrl ?? "—")</b> — osobny dla tej grupy.</div>
+                @if (!GroupService.CanPostOn(_sel, GroupService.PolandNow()))
+                {
+                    <div class="small text-warning-emphasis mt-1"><i class="bi bi-clock me-1"></i>Dziś nie jest dzień autopromocji w tej grupie (@GroupService.When(_sel)).</div>
+                }
+                <div class="d-flex flex-wrap gap-2 mt-3">
+                    <button class="btn btn-primary" disabled="@string.IsNullOrWhiteSpace(_draft)" @onclick="() => CopyAsync(_draft, true)"><i class="bi bi-clipboard-check me-1"></i>@(_copied ? "Skopiowane · zapisano w historii" : "Kopiuj i zapisz w historii")</button>
+                    @if (!string.IsNullOrEmpty(_sel.Url)) { <a class="btn btn-outline-secondary" href="@_sel.Url" target="_blank" rel="noopener">Otwórz grupę na Facebooku</a> }
+                </div>
+            }
+
+            @if (_history.Count > 0)
+            {
+                <div class="pp-label mt-4">Historia</div>
+                @foreach (var h in _history)
+                {
+                    <details class="mkt-history"><summary>@RegistrationLockService.Friendly(h.CreatedAt) · @(GroupService.Tones.FirstOrDefault(t => t.Key == h.Tone)?.Label ?? h.Tone)</summary><p>@h.Text</p></details>
+                }
+            }
+        }
+    </section>
+</div>
+
+@code {
+    [Parameter] public EventCallback<(bool, string)> Flash { get; set; }
+
+    private List<CommunityGroup> _groups = [];
+    private CommunityGroup? _sel, _edit;
+    private string _tone = "wartosc", _draft = "";
+    private string? _note, _linkUrl;
+    private int _clicks, _signups;
+    private bool _busy, _copied;
+    private List<CommunityGroupPost> _history = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _groups = await Groups.ListAsync();
+        if (_groups.Count > 0) await SelectAsync(_groups.FirstOrDefault(g => g.Rule == GroupRule.Days && GroupService.CanPostOn(g, GroupService.PolandNow())) ?? _groups[0]);
+    }
+
+    private static CommunityGroup Copy(CommunityGroup g) => new()
+    {
+        Id = g.Id, Name = g.Name, Url = g.Url, Members = g.Members, Rule = g.Rule, PromoDays = g.PromoDays, Rules = g.Rules, Notes = g.Notes
+    };
+
+    private void New() => _edit = new CommunityGroup { Rule = GroupRule.Days, PromoDays = "4" };
+
+    private void ToggleDay(int day)
+    {
+        var days = GroupService.Days(_edit!);
+        if (!days.Remove(day)) days.Add(day);
+        _edit!.PromoDays = string.Join(",", days.Order());
+    }
+
+    private async Task SaveAsync()
+    {
+        var (ok, message, id) = await Groups.SaveAsync(_edit!);
+        await Flash.InvokeAsync((ok, message));
+        if (!ok) return;
+        _edit = null;
+        _groups = await Groups.ListAsync();
+        if (_groups.FirstOrDefault(g => g.Id == id) is { } saved) await SelectAsync(saved);
+    }
+
+    private async Task ArchiveAsync()
+    {
+        await Groups.ArchiveAsync(_edit!.Id);
+        _edit = null;
+        _sel = null;
+        _groups = await Groups.ListAsync();
+        await Flash.InvokeAsync((true, "Grupa usunięta z listy."));
+    }
+
+    private async Task SelectAsync(CommunityGroup g)
+    {
+        _sel = g;
+        _edit = null;
+        _copied = false;
+        (_linkUrl, _clicks, _signups) = await Groups.LinkAsync(g);
+        _history = await Groups.HistoryAsync(g.Id);
+        _draft = GroupService.Fallback(_tone, "") + (_linkUrl is null ? "" : $"\n\n{_linkUrl}");
+        _note = "Gotowy tekst — popraw albo wybierz styl, żeby AI napisało go pod zasady grupy.";
+    }
+
+    private async Task DraftAsync(string tone)
+    {
+        _tone = tone;
+        _busy = true;
+        _copied = false;
+        StateHasChanged();
+        (_draft, _note) = await Groups.DraftAsync(_sel!, tone, _linkUrl);
+        _busy = false;
+    }
+
+    private async Task CopyAsync(string text, bool log)
+    {
+        try { await JS.InvokeVoidAsync("navigator.clipboard.writeText", text); }
+        catch (JSException) { await Flash.InvokeAsync((false, "Przeglądarka nie pozwoliła skopiować — zaznacz tekst i skopiuj ręcznie.")); return; }
+        if (!log) { await Flash.InvokeAsync((true, "Skopiowano wiadomość do administratora.")); return; }
+        await Groups.MarkPostedAsync(_sel!.Id, _tone, text);
+        _copied = true;
+        _history = await Groups.HistoryAsync(_sel.Id);
+        _sel.LastPostAt = DateTime.UtcNow;
+        await Flash.InvokeAsync((true, "Skopiowano. Wklej post w grupie — zapisaliśmy go w historii."));
+    }
+}

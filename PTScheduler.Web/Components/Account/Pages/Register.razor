@@ -16,13 +16,15 @@
 @inject NavigationManager NavigationManager
 @inject IdentityRedirectManager RedirectManager
 @inject PTScheduler.Infrastructure.Data.ApplicationDbContext DbContext
+@inject PTScheduler.Application.Interfaces.IReferralService Referrals
+@inject PTScheduler.Web.Services.EntitlementService Entitlements
 
 <PageTitle>Rejestracja</PageTitle>
 
 <div class="card" style="border-radius:16px;box-shadow:0 8px 32px rgba(0,0,0,0.10)">
     <div class="card-body p-4">
         <h5 class="fw-bold mb-1 text-center">Załóż konto</h5>
-        <p class="text-muted small text-center mb-4">Konto klienta — trener zatwierdzi dostęp</p>
+        <p class="text-muted small text-center mb-4">@(_invitedBy is null ? "Konto klienta — trener zatwierdzi dostęp" : $"Zaproszenie od trenera {_invitedBy.Name} — konto od razu aktywne")</p>
 
         <StatusMessage Message="@Message" />
 
@@ -68,7 +70,7 @@
                 <div class="input-group">
                     <span class="input-group-text"><i class="bi bi-lock-fill"></i></span>
                     <InputText type="password" @bind-Value="Input.ConfirmPassword" id="Input.ConfirmPassword"
-                               class="form-control" autocomplete="new-password" placeholder="••••••••" />
+                               class="form-control" autocomplete="new-password" />
                 </div>
                 <ValidationMessage For="() => Input.ConfirmPassword" class="text-danger small" />
             </div>
@@ -78,6 +80,13 @@
                 <div class="alert py-2 small mb-3" style="background:var(--c-warning-bg);color:var(--c-warning-text);border-radius:8px">
                     <i class="bi bi-exclamation-triangle me-1"></i>
                     Brak aktywnych trenerów. Skontaktuj się z administratorem.
+                </div>
+            }
+            else if (_invitedBy is not null)
+            {
+                <div class="alert py-2 small mb-3" style="background:var(--c-primary-light);color:var(--c-primary);border-radius:8px">
+                    <i class="bi bi-person-check me-1"></i>
+                    Dołączasz do <strong>@_invitedBy.Name</strong>
                 </div>
             }
             else if (trainers.Count == 1)
@@ -91,13 +100,15 @@
             {
                 <div class="mb-4">
                     <label class="form-label">Wybierz trenera <span class="text-danger">*</span></label>
-                    <select class="form-select" @bind="selectedTrainerId">
+                    @* Pole formularza (InputSelect), a nie @bind — strona jest renderowana statycznie,
+                       więc wybór musi trafić do POST-a razem z resztą danych. *@
+                    <InputSelect class="form-select" @bind-Value="Input.TrainerId">
                         <option value="">— wybierz trenera —</option>
                         @foreach (var t in trainers)
                         {
                             <option value="@t.Id">@t.Name</option>
                         }
-                    </select>
+                    </InputSelect>
                 </div>
             }
 
@@ -124,15 +135,17 @@
     </div>
 </div>
 
-<div class="text-center mt-3 small">
+<div class="text-center mt-3 small auth-below-card">
     Masz już konto? <a href="/Account/Login">Zaloguj się</a>
 </div>
 
 @code {
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+
     private IEnumerable<IdentityError>? identityErrors;
     private List<TrainerItem> trainers = [];
-    private string selectedTrainerId = string.Empty;
     private bool _registering;
+    private TrainerItem? _invitedBy;
 
     [SupplyParameterFromForm]
     private InputModel Input { get; set; } = default!;
@@ -156,9 +169,10 @@
             .DistinctBy(t => t.Id)
             .OrderBy(t => t.Name)
             .ToList();
+        // Wejście z linku zaproszenia od trenera (/dolacz/…) — trener z ciasteczka, tylko jeśli jest na liście.
+        if (HttpContext?.Request.Cookies[PTScheduler.Web.Services.JoinLink.Cookie] is { Length: > 0 } invited)
+            _invitedBy = trainers.FirstOrDefault(t => t.Id == invited);
 
-        if (trainers.Count == 1)
-            selectedTrainerId = trainers[0].Id;
     }
 
     public async Task RegisterUser(EditContext editContext)
@@ -169,7 +183,8 @@
 
     private async Task DoRegister()
     {
-        if (trainers.Count > 1 && string.IsNullOrEmpty(selectedTrainerId))
+        // Tylko trener z listy — identyfikator z formularza nie może wskazać dowolnego konta.
+        if (_invitedBy is null && trainers.Count > 1 && !trainers.Any(t => t.Id == Input.TrainerId))
         {
             identityErrors = [new IdentityError { Description = "Wybierz trenera." }];
             return;
@@ -190,26 +205,39 @@
         if (!result.Succeeded)
         {
             identityErrors = result.Errors;
+            Input.Password = "";
+            Input.ConfirmPassword = "";
             return;
         }
 
         await UserManager.AddToRoleAsync(user, Roles.Client);
 
-        var trainerId = trainers.Count == 1 ? trainers[0].Id : selectedTrainerId;
-        DbContext.Clients.Add(new Client
+        var trainerId = _invitedBy?.Id ?? (trainers.Count == 1 ? trainers[0].Id : Input.TrainerId);
+        var client = new Client
         {
             ApplicationUserId = user.Id,
             FirstName = Input.FirstName,
             LastName = Input.LastName,
             TrainerUserId = string.IsNullOrEmpty(trainerId) ? null : trainerId,
-            Status = PTScheduler.Domain.Enums.ClientStatus.Pending,
+            // Zaproszony przez trenera — od razu aktywny; zwykła rejestracja czeka na zatwierdzenie.
+            Status = _invitedBy is null ? PTScheduler.Domain.Enums.ClientStatus.Pending : PTScheduler.Domain.Enums.ClientStatus.Active,
             CreatedAt = DateTime.UtcNow,
             TermsAcceptedAt = DateTime.UtcNow
-        });
+        };
+        DbContext.Clients.Add(client);
         await DbContext.SaveChangesAsync();
 
+        // Rejestracja z linku polecającego (/r/{kod}) — kod czeka w ciasteczku.
+        if (Entitlements.IsAllowed("ReferralProgram") && HttpContext?.Request.Cookies["pt_ref"] is { Length: > 0 } refCode)
+        {
+            try { await Referrals.RecordAsync(client.Id, refCode); }
+            catch (Exception ex) { Logger.LogWarning(ex, "Referral for new client {ClientId} not recorded.", client.Id); }
+            HttpContext.Response.Cookies.Delete("pt_ref");
+        }
+
+        if (_invitedBy is not null) HttpContext?.Response.Cookies.Delete(PTScheduler.Web.Services.JoinLink.Cookie);
         Logger.LogInformation("New client self-registered: {Email}", Input.Email);
-        await SignInManager.SignInAsync(user, isPersistent: false);
+        await SignInManager.SignInAsync(user, isPersistent: true);
         RedirectManager.RedirectTo(ReturnUrl ?? "/my");
     }
 
@@ -251,5 +279,7 @@
 
         [Range(typeof(bool), "true", "true", ErrorMessage = "Musisz zaakceptować regulamin.")]
         public bool AcceptTerms { get; set; }
+
+        public string? TrainerId { get; set; }
     }
 }

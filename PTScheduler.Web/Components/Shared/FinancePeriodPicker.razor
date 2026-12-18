@@ -1,0 +1,174 @@
+@using PTScheduler.Application.Finance
+
+@* Wybór okresu w finansach: strzałki ‹ › (poprzedni/następny okres tej samej długości), szybkie skróty i kalendarz miesięcy
+   z kwotą i słupkiem przychodu przy każdym miesiącu — klik wybiera miesiąc, a w trybie „Zakres” pierwszy i ostatni miesiąc. *@
+<div class="fp">
+    @* Kalendarz rozwija się pod przyciskiem (kotwica = pasek ze strzałkami), na telefonie na całą szerokość. *@
+    <div class="fp-anchor">
+    <div class="fp-bar">
+        <button type="button" class="fp-arrow" title="Poprzedni okres" aria-label="Poprzedni okres" @onclick="() => PickAsync(Value.Shift(-1))"><i class="bi bi-chevron-left"></i></button>
+        <button type="button" class="fp-current @(_open ? "is-open" : "")" aria-expanded="@(_open ? "true" : "false")" aria-haspopup="dialog" @onclick="ToggleAsync">
+            <i class="bi bi-calendar3"></i>
+            <span class="fp-current-txt"><b>@Value.Label</b><small>@Value.Length</small></span>
+            <i class="bi bi-chevron-down fp-caret"></i>
+        </button>
+        <button type="button" class="fp-arrow" title="Następny okres" aria-label="Następny okres" disabled="@Value.ReachesToday(Today)" @onclick="() => PickAsync(Value.Shift(1))"><i class="bi bi-chevron-right"></i></button>
+    </div>
+
+    @if (_open)
+    {
+        <div class="fp-backdrop" @onclick="Close"></div>
+        <div class="fp-pop" role="dialog" aria-label="Wybierz okres" @onkeydown="OnKey">
+            <div class="fp-pop-head">
+                <button type="button" class="fp-arrow fp-arrow-sm" aria-label="Poprzedni rok" @onclick="() => YearAsync(-1)"><i class="bi bi-chevron-left"></i></button>
+                <b class="fp-year">@_year</b>
+                <button type="button" class="fp-arrow fp-arrow-sm" aria-label="Następny rok" disabled="@(_year >= Today.Year)" @onclick="() => YearAsync(1)"><i class="bi bi-chevron-right"></i></button>
+                <div class="fp-mode" role="group" aria-label="Tryb wyboru">
+                    <button type="button" class="@(!_rangeMode ? "on" : "")" @onclick="() => SetMode(false)">Miesiąc</button>
+                    <button type="button" class="@(_rangeMode ? "on" : "")" @onclick="() => SetMode(true)">Zakres</button>
+                </div>
+            </div>
+
+            <div class="fp-quarters">
+                @for (var q = 1; q <= 4; q++)
+                {
+                    var quarter = FinancePeriod.Quarter(_year, q);
+                    <button type="button" class="fp-q @(quarter == Value ? "on" : "")" disabled="@(quarter.From > Today)" @onclick="() => PickAsync(quarter)">@(q switch { 1 => "I", 2 => "II", 3 => "III", _ => "IV" }) kw.</button>
+                }
+                <button type="button" class="fp-q fp-q-year @(FinancePeriod.Year(_year) == Value ? "on" : "")" @onclick="() => PickAsync(FinancePeriod.Year(_year))">Cały @_year</button>
+            </div>
+
+            <div class="fp-months">
+                @for (var m = 1; m <= 12; m++)
+                {
+                    var month = new DateTime(_year, m, 1);
+                    var future = month > Today;
+                    var total = _totals is { Length: 12 } ? _totals[m - 1] : (decimal?)null;
+                    var state = MonthState(month);
+                    <button type="button" class="fp-month @state" disabled="@future" @onclick="() => MonthClickAsync(month)"
+                            aria-pressed="@(state.Contains("sel") ? "true" : "false")" title="@($"{FinancePeriod.MonthNames[m - 1]} {_year}")">
+                        <span class="fp-month-name">@FinancePeriod.MonthShort[m - 1]</span>
+                        <span class="fp-month-sum">@(future ? "" : total is decimal t ? Money(t) : "…")</span>
+                        <span class="fp-month-bar" aria-hidden="true"><i style="height:@BarHeight(total)"></i></span>
+                    </button>
+                }
+            </div>
+            <div class="fp-hint">
+                @if (_rangeMode)
+                {
+                    @(_rangeStart is DateTime s ? $"Od {FinancePeriod.MonthGenitive[s.Month - 1]} {s.Year} — teraz kliknij ostatni miesiąc (możesz zmienić rok)." : "Kliknij pierwszy miesiąc zakresu.")
+                }
+                else
+                {
+                    <span>Kwoty: przychód opłacony w danym miesiącu.</span>
+                }
+            </div>
+        </div>
+    }
+    </div>
+
+    <div class="fp-chips" role="group" aria-label="Szybki wybór okresu">
+        @foreach (var (label, period) in Shortcuts)
+        {
+            var p = period;
+            <button type="button" class="fp-chip @(p == Value ? "on" : "")" aria-pressed="@(p == Value ? "true" : "false")" @onclick="() => PickAsync(p)">@label</button>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public FinancePeriod Value { get; set; } = null!;
+    [Parameter] public EventCallback<FinancePeriod> ValueChanged { get; set; }
+    [Parameter, EditorRequired] public DateTime Today { get; set; }
+    /// <summary>Przychód w kolejnych miesiącach roku (12 liczb) — do kwot i słupków w kalendarzu.</summary>
+    [Parameter] public Func<int, Task<decimal[]>>? YearTotals { get; set; }
+
+    private bool _open, _rangeMode;
+    private int _year;
+    private DateTime? _rangeStart;
+    private decimal[]? _totals;
+
+    private IEnumerable<(string Label, FinancePeriod Period)> Shortcuts
+    {
+        get
+        {
+            var prev = Today.AddMonths(-1);
+            yield return ("Ten miesiąc", FinancePeriod.Month(Today.Year, Today.Month));
+            yield return ("Poprzedni", FinancePeriod.Month(prev.Year, prev.Month));
+            yield return ("3M", FinancePeriod.LastMonths(3, Today));
+            yield return ("6M", FinancePeriod.LastMonths(6, Today));
+            yield return ("12M", FinancePeriod.LastMonths(12, Today));
+            yield return ("Ten rok", FinancePeriod.Year(Today.Year));
+            yield return ("Poprzedni rok", FinancePeriod.Year(Today.Year - 1));
+            yield return ("2 lata", FinancePeriod.LastMonths(24, Today));
+        }
+    }
+
+    private async Task PickAsync(FinancePeriod p)
+    {
+        _open = false;
+        _rangeStart = null;
+        if (p != Value) await ValueChanged.InvokeAsync(p);
+    }
+
+    private async Task ToggleAsync()
+    {
+        _open = !_open;
+        if (!_open) return;
+        _rangeStart = null;
+        _rangeMode = Value.Kind == "range";
+        _year = Math.Min(Value.To.AddMonths(-1).Year, Today.Year);
+        await LoadTotalsAsync();
+    }
+
+    private void Close() { _open = false; _rangeStart = null; }
+
+    private void OnKey(KeyboardEventArgs e) { if (e.Key == "Escape") Close(); }
+
+    private void SetMode(bool range) { _rangeMode = range; _rangeStart = null; }
+
+    private async Task YearAsync(int delta)
+    {
+        _year = Math.Min(_year + delta, Today.Year);
+        await LoadTotalsAsync();
+    }
+
+    private async Task LoadTotalsAsync()
+    {
+        _totals = null;
+        if (YearTotals is null) return;
+        try { _totals = await YearTotals(_year); }
+        catch (Exception) { _totals = null; } // kalendarz działa też bez kwot
+    }
+
+    private async Task MonthClickAsync(DateTime month)
+    {
+        if (!_rangeMode) { await PickAsync(FinancePeriod.Month(month.Year, month.Month)); return; }
+        if (_rangeStart is not DateTime start) { _rangeStart = month; return; }
+        await PickAsync(FinancePeriod.Range(start, month));
+    }
+
+    private string MonthState(DateTime month)
+    {
+        if (_rangeMode && _rangeStart is DateTime s) return month == s ? "sel edge" : "";
+        if (!Value.Contains(month)) return "";
+        var first = month == Value.From;
+        var last = month == Value.To.AddMonths(-1);
+        return Value.IsSingleMonth ? "sel edge" : first || last ? "sel edge in" : "sel in";
+    }
+
+    /// <summary>Wysokość słupka w CSS (z kropką dziesiętną — polski przecinek CSS by odrzucił).</summary>
+    private string BarHeight(decimal? total)
+    {
+        if (total is not decimal t || _totals is not { Length: 12 } all || all.Max() is var max && max <= 0 || t <= 0) return "0%";
+        return Math.Max(6, (double)(t / max) * 100).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "%";
+    }
+
+    private static string Money(decimal v) => v switch
+    {
+        0 => "—",
+        >= 100_000 => $"{v / 1000:0} tys.",
+        >= 10_000 => $"{v / 1000:0.#} tys.",
+        _ => $"{v:N0} zł",
+    };
+}

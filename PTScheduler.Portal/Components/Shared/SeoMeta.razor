@@ -1,0 +1,54 @@
+@using PTScheduler.Portal.Services.Seo
+@inject SeoService Seo
+@inject NavigationManager Nav
+
+@* Znaczniki dla Google i podglądu linku (Facebook, Messenger, WhatsApp, LinkedIn): opis, adres kanoniczny (bez ?promo= itp.),
+   Open Graph z grafiką 1200×630 i — na stronie głównej — dane strukturalne firmy. *@
+<HeadContent>
+    <meta name="description" content="@Description" />
+    <link rel="canonical" href="@Canonical" />
+    <meta property="og:site_name" content="Hantly" />
+    <meta property="og:locale" content="pl_PL" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="@(OgTitle ?? Title)" />
+    <meta property="og:description" content="@Description" />
+    <meta property="og:url" content="@Canonical" />
+    <meta property="og:image" content="@ImageUrl" />
+    @if (Image is null)
+    {
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta property="og:image:alt" content="Hantly — aplikacja dla trenerów personalnych" />
+    }
+    <meta name="twitter:card" content="summary_large_image" />
+    @if (Organization)
+    {
+        @((MarkupString)SeoService.OrganizationJsonLd(Base, _profiles))
+    }
+    @ChildContent
+</HeadContent>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? OgTitle { get; set; }
+    [Parameter] public string Description { get; set; } = SeoService.DefaultDescription;
+    /// <summary>Ścieżka kanoniczna; domyślnie bieżąca bez zapytania.</summary>
+    [Parameter] public string? Path { get; set; }
+    /// <summary>Własna grafika podglądu (ścieżka na stronie); domyślnie wspólna grafika marki.</summary>
+    [Parameter] public string? Image { get; set; }
+    [Parameter] public bool Organization { get; set; }
+    /// <summary>Dodatkowe znaczniki strony (na stronie działa tylko jeden HeadContent — ten).</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private IReadOnlyList<string> _profiles = [];
+
+    private string Base => Seo.PublicBase(Nav.BaseUri);
+    private string CurrentPath => "/" + Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].TrimEnd('/');
+    private string Canonical => Base + (Path ?? CurrentPath);
+    private string ImageUrl => Base + (Image ?? SeoService.OgImagePath);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Organization) _profiles = (await Seo.HeadAsync()).Profiles;
+    }
+}

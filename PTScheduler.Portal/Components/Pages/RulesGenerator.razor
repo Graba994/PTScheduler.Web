@@ -1,0 +1,104 @@
+@page "/wzor-regulaminu-treningow"
+@layout PublicLayout
+
+@* Darmowy generator regulaminu treningów personalnych (narzędzie do linkowania). Tekst składa się w przeglądarce
+   (trainer-docs.js) — nic nie wysyłamy. Bez JS widać przykładowy regulamin z domyślnymi wartościami. *@
+
+<PageTitle>Wzór regulaminu treningów personalnych — generator | Hantly</PageTitle>
+<SeoMeta Title="Wzór regulaminu treningów personalnych — generator | Hantly" Path="/wzor-regulaminu-treningow"
+         OgTitle="Wzór regulaminu treningów personalnych"
+         Description="Darmowy generator regulaminu dla trenera personalnego: zapisy, płatności i pakiety, odwołania, spóźnienia, zdrowie i RODO. Uzupełnij pola, skopiuj albo wydrukuj do PDF.">
+    @((MarkupString)FaqJsonLd)
+</SeoMeta>
+
+<section class="seo-hero td-noprint">
+    <div class="pts-container">
+        <div class="seo-eyebrow">Darmowe narzędzie dla trenerów</div>
+        <h1>Wzór regulaminu treningów personalnych</h1>
+        <p class="seo-lead">Uzupełnij kilka pól — regulamin składa się od razu. Skopiuj go, pobierz albo wydrukuj do PDF. Tekst powstaje w Twojej przeglądarce, nic nie wysyłamy.</p>
+    </div>
+</section>
+
+<section class="seo-sec td" data-rules-gen>
+    <div class="pts-container td-grid">
+        <form class="rc-form td-noprint" onsubmit="return false" aria-label="Dane do regulaminu">
+            <fieldset>
+                <legend>Kto prowadzi treningi</legend>
+                <label>Nazwa firmy albo imię i nazwisko
+                    <input type="text" name="nazwa" value="Studio Treningu Personalnego" maxlength="120" /></label>
+                <label>Miasto
+                    <input type="text" name="miasto" value="Warszawa" maxlength="60" /></label>
+                <label>Kontakt (e-mail lub telefon)
+                    <input type="text" name="kontakt" value="kontakt@twojestudio.pl" maxlength="120" /></label>
+            </fieldset>
+            <fieldset>
+                <legend>Zasady</legend>
+                <label>Długość treningu <span class="rc-unit">min</span>
+                    <input type="number" name="czas" min="15" max="180" step="5" value="60" inputmode="numeric" /></label>
+                <label>Bezpłatne odwołanie najpóźniej <span class="rc-unit">godzin przed</span>
+                    <input type="number" name="odwolanie" min="0" max="72" step="1" value="12" inputmode="numeric" /></label>
+                <label>Ważność pakietu <span class="rc-unit">tygodni</span>
+                    <input type="number" name="waznosc" min="1" max="52" step="1" value="6" inputmode="numeric" /></label>
+                <label>Płatność
+                    <select name="platnosc">
+                        <option value="gory" selected>z góry — przy zapisie albo za pakiet</option>
+                        <option value="przed">przed rozpoczęciem treningu</option>
+                        <option value="po">po treningu, w dniu treningu</option>
+                    </select></label>
+                <label class="td-check"><input type="checkbox" name="online" /> Prowadzę też treningi online</label>
+                <label class="td-check"><input type="checkbox" name="para" checked /> Prowadzę treningi w parach</label>
+            </fieldset>
+        </form>
+
+        <div class="td-doc-wrap">
+            <div class="td-actions td-noprint">
+                <button type="button" class="pts-btn pts-btn-primary" data-doc-copy><i class="bi bi-clipboard"></i> Kopiuj</button>
+                <button type="button" class="pts-btn pts-btn-ghost" data-doc-download><i class="bi bi-download"></i> Pobierz .txt</button>
+                <button type="button" class="pts-btn pts-btn-ghost" onclick="window.print()"><i class="bi bi-printer"></i> Drukuj / PDF</button>
+            </div>
+            <article class="td-doc" data-doc-out aria-live="polite">
+                <h2>Regulamin treningów personalnych</h2>
+                <p>Uzupełnij pola obok — regulamin pojawi się tutaj. (Ten podgląd wymaga włączonego JavaScriptu.)</p>
+            </article>
+            <p class="td-disclaimer td-noprint"><i class="bi bi-info-circle"></i> To wzór do dopasowania, a nie porada prawna. Jeśli sprzedajesz pakiety online konsumentom, sprawdź z prawnikiem m.in. prawo odstąpienia od umowy i dane wymagane w regulaminie sklepu.</p>
+        </div>
+    </div>
+</section>
+
+<section class="seo-sec td-noprint">
+    <div class="pts-container">
+        <h2>Co powinien zawierać regulamin trenera</h2>
+        <div class="seo-features">
+            <div class="seo-feature"><i class="bi bi-calendar2-check"></i><h3>Zapisy i odwołania</h3><p>Do kiedy można odwołać trening bez kosztów i co się dzieje przy spóźnieniu albo nieobecności.</p></div>
+            <div class="seo-feature"><i class="bi bi-box-seam"></i><h3>Płatności i pakiety</h3><p>Kiedy klient płaci, jak długo ważny jest pakiet i co z niewykorzystanymi treningami.</p></div>
+            <div class="seo-feature"><i class="bi bi-heart-pulse"></i><h3>Zdrowie i bezpieczeństwo</h3><p>Ankieta zdrowotna przed pierwszym treningiem i obowiązek informowania o dolegliwościach.</p></div>
+            <div class="seo-feature"><i class="bi bi-shield-lock"></i><h3>Dane osobowe</h3><p>Kto jest administratorem danych, a dane o zdrowiu — tylko za wyraźną zgodą klienta.</p></div>
+        </div>
+        <p class="seo-note mt-3">Potrzebujesz też ankiety przed pierwszym treningiem? <a href="/ankieta-zdrowotna-wzor">Wzór ankiety zdrowotnej</a>. W Hantly klient akceptuje regulamin i wypełnia ankietę w aplikacji, a zasady odwołań pilnują się same.</p>
+    </div>
+</section>
+
+<section class="seo-sec td-noprint">
+    <div class="pts-container">
+        <h2>Częste pytania</h2>
+        <div class="seo-faq">
+            @foreach (var (q, a) in Faq)
+            {
+                <details><summary>@q</summary><p>@a</p></details>
+            }
+        </div>
+    </div>
+</section>
+
+@code {
+    private static readonly (string Q, string A)[] Faq =
+    [
+        ("Czy trener personalny musi mieć regulamin?", "Nie zawsze jest to obowiązek, ale spisane zasady chronią obie strony: klient wie, do kiedy może odwołać trening i co się dzieje z pakietem, a Ty nie negocjujesz za każdym razem od nowa."),
+        ("Ile godzin przed treningiem klient może go odwołać?", "Najczęściej 12–24 godziny. Krótszy czas jest wygodny dla klientów, dłuższy daje Ci szansę zapełnić zwolniony termin."),
+        ("Co z niewykorzystanym pakietem?", "Dobrą praktyką jest jasna data ważności (np. 6–8 tygodni) i możliwość przedłużenia w uzasadnionych sytuacjach, np. przy chorobie potwierdzonej zaświadczeniem."),
+        ("Czy mogę zbierać informacje o zdrowiu klienta?", "Tak, ale to dane szczególnej kategorii — potrzebna jest wyraźna zgoda klienta i ich dobre zabezpieczenie. Zbieraj tylko to, co potrzebne do bezpiecznego treningu."),
+        ("Czy generator zapisuje moje dane?", "Nie. Regulamin składa się w Twojej przeglądarce i nigdzie go nie wysyłamy.")
+    ];
+
+    private static string FaqJsonLd => SeoFaq.JsonLd(Faq);
+}

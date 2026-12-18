@@ -5,7 +5,11 @@
 @using PTScheduler.Application.Interfaces
 @inject IPublicBookingService BookingService
 @inject NavigationManager Nav
-@rendermode Microsoft.AspNetCore.Components.Web.RenderMode.InteractiveServer
+@inject IHttpContextAccessor HttpContextAccessor
+@inject IReferralService Referrals
+@inject PTScheduler.Web.Services.EntitlementService Entitlements
+@inject ILogger<Book> Logger
+@rendermode PTScheduler.Web.RenderModes.Server
 
 <PageTitle>Umów sesję wstępną</PageTitle>
 
@@ -22,13 +26,17 @@
         <div class="book-card text-center">
             <div class="book-icon-soft">📅</div>
             <h2 class="book-h">Rezerwacja chwilowo niedostępna</h2>
-            <p class="book-lead">Trener nie udostępnił obecnie sesji wstępnej. Zajrzyj za chwilę albo skontaktuj się bezpośrednio.</p>
+            <p class="book-lead">Zapisy dla nowych osób są teraz wyłączone. Masz już konto? Zaloguj się i wybierz termin w aplikacji — albo napisz lub zadzwoń do trenera.</p>
+            <div class="d-flex flex-wrap gap-2 justify-content-center mt-3">
+                <a class="btn btn-primary" href="/Account/Login">Zaloguj się</a>
+                <a class="btn btn-outline-secondary" href="/">Strona główna i kontakt</a>
+            </div>
         </div>
     }
     else if (_step == Step.Offer)
     {
         <div class="book-card">
-            <div class="book-icon-soft">💪</div>
+            <div class="book-phase">1 z 3 · Oferta</div>
             <h2 class="book-h">Umów się na sesję wstępną</h2>
             <p class="book-lead">Pierwsze spotkanie z trenerem <strong>@_offer.TrainerName</strong> — porozmawiamy o Twoich celach i sprawdzimy jak możemy Ci pomóc.</p>
 
@@ -46,12 +54,12 @@
                         }
                         else if (_offer.HasActivePromo)
                         {
-                            <span class="offer-old">@_offer.Price.ToString("N0", _pl) zł</span>
-                            <span class="text-danger">@_offer.PromoPrice!.Value.ToString("N0", _pl) zł</span>
+                            <span class="offer-old">@_offer.Price.ToString("0.##", _pl) zł</span>
+                            <span class="text-danger">@_offer.PromoPrice!.Value.ToString("0.##", _pl) zł</span>
                         }
                         else
                         {
-                            <span>@_offer.Price.ToString("N0", _pl) zł</span>
+                            <span>@_offer.Price.ToString("0.##", _pl) zł</span>
                         }
                     </div>
                 </div>
@@ -73,7 +81,12 @@
             <button class="book-back" @onclick="() => _step = Step.Offer">
                 <i class="bi bi-chevron-left"></i> Wstecz
             </button>
+            <div class="book-phase">2 z 3 · Termin</div>
             <h2 class="book-h">Wybierz termin</h2>
+            @if (_slotNotice is not null)
+            {
+                <div role="status" class="alert alert-info">@_slotNotice</div>
+            }
             <p class="book-lead">@_offer.DurationMinutes-min spotkanie · trener @_offer.TrainerName</p>
 
             @if (_loadingSlots)
@@ -88,31 +101,48 @@
             }
             else
             {
-                <div class="day-list">
-                    @foreach (var day in _days)
-                    {
-                        <div class="day-block">
-                            <div class="day-header">@day.DayLabel</div>
-                            <div class="slot-grid">
-                                @foreach (var slot in day.Slots)
-                                {
-                                    var isSelected = _selectedSlot == slot.Start;
-                                    <button type="button"
-                                            class="slot-btn @(isSelected ? "slot-selected" : "")"
-                                            @onclick="() => SelectSlot(slot.Start)">
-                                        @slot.Label
-                                    </button>
-                                }
-                            </div>
-                        </div>
-                    }
+                var currentDay = _days[_dayIndex];
+                <div class="slot-day-nav">
+                    <button class="slot-nav-btn" @onclick="PublicPrevDay" disabled="@(_dayIndex <= 0)">
+                        <i class="bi bi-chevron-left"></i>
+                    </button>
+                    <div class="slot-nav-center">
+                        <div class="slot-nav-weekday">@currentDay.Date.ToString("dddd", _pl)</div>
+                        <div class="slot-nav-full">@currentDay.Date.ToString("d MMMM yyyy", _pl)</div>
+                    </div>
+                    <button class="slot-nav-btn" @onclick="PublicNextDay" disabled="@(_dayIndex >= _days.Count - 1)">
+                        <i class="bi bi-chevron-right"></i>
+                    </button>
                 </div>
+
+                @if (currentDay.Slots.Count > 0)
+                {
+                    <div class="slot-tile-grid mt-3">
+                        @foreach (var slot in currentDay.Slots)
+                        {
+                            var isSelected = _selectedSlot == slot.Start;
+                            var slotEnd = slot.Start.AddMinutes(_offer.DurationMinutes);
+                            <button type="button" class="slot-tile @(isSelected ? "slot-tile-active" : "")"
+                                    @onclick="() => SelectSlot(slot.Start)">
+                                <div class="slot-tile-time">@slot.Start.ToString("HH:mm")</div>
+                                <div class="slot-tile-end">— @slotEnd.ToString("HH:mm")</div>
+                            </button>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="slot-empty mt-3">
+                        <i class="bi bi-calendar-x"></i>
+                        Brak wolnych terminów w tym dniu
+                    </div>
+                }
             }
 
             @if (_selectedSlot.HasValue)
             {
                 <button class="book-btn book-btn-primary mt-3" @onclick="GoToForm">
-                    Dalej <i class="bi bi-arrow-right ms-1"></i>
+                    Dalej · @_selectedSlot.Value.ToString("HH:mm") <i class="bi bi-arrow-right ms-1"></i>
                 </button>
             }
         </div>
@@ -120,38 +150,43 @@
     else if (_step == Step.Form)
     {
         <div class="book-card">
-            <button class="book-back" @onclick="() => _step = Step.Slot">
+            <button class="book-back" disabled="@_submitting" @onclick="() => _step = Step.Slot">
                 <i class="bi bi-chevron-left"></i> Wstecz
             </button>
-            <h2 class="book-h">Twoje dane</h2>
+            <div class="book-phase">3 z 3 · Twoje dane</div>
+            <h2 class="book-h">Potwierdź rezerwację</h2>
             <p class="book-lead">
-                <strong>@FormatSelectedSlot()</strong> · trener @_offer.TrainerName
+                <strong>@FormatSelectedSlot()</strong> <br />@_offer.TrainerName · @_offer.DurationMinutes min · @PriceLabel
             </p>
 
             @if (!string.IsNullOrEmpty(_formError))
             {
-                <div class="alert alert-danger">@_formError</div>
+                <div role="alert" class="alert alert-danger">@_formError</div>
             }
 
             <div class="form-stack">
                 <div class="form-row">
                     <div class="form-field">
                         <label>Imię <span class="text-danger">*</span></label>
-                        <input class="form-control" maxlength="60" @bind="_form.FirstName" />
+                        <input autocomplete="given-name" aria-label="Imię" class="form-control" maxlength="60" @bind="_form.FirstName" />
                     </div>
                     <div class="form-field">
                         <label>Nazwisko <span class="text-danger">*</span></label>
-                        <input class="form-control" maxlength="60" @bind="_form.LastName" />
+                        <input autocomplete="family-name" aria-label="Nazwisko" class="form-control" maxlength="60" @bind="_form.LastName" />
                     </div>
                 </div>
                 <div class="form-field">
                     <label>Email <span class="text-danger">*</span></label>
-                    <input type="email" class="form-control" maxlength="120" @bind="_form.Email" />
+                    <input type="email" autocomplete="email" aria-label="E-mail" class="form-control" maxlength="120" @bind="_form.Email" />
                     <div class="form-hint">Wyślemy tu potwierdzenie i link do ustawienia hasła.</div>
                 </div>
                 <div class="form-field">
                     <label>Telefon</label>
-                    <input type="tel" class="form-control" maxlength="20" @bind="_form.Phone" />
+                    <input type="tel" autocomplete="tel" aria-label="Telefon" class="form-control" maxlength="20" @bind="_form.Phone" />
+                </div>
+                @* Pole-pułapka na boty: niewidoczne dla ludzi i czytników ekranu. *@
+                <div style="position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden" aria-hidden="true">
+                    <label>Strona WWW <input type="text" tabindex="-1" autocomplete="off" @bind="_form.Website" /></label>
                 </div>
                 <div class="form-field">
                     <label>Cel treningowy <span class="text-muted small">(opcjonalnie)</span></label>
@@ -178,7 +213,7 @@
                 }
                 else
                 {
-                    <span>Zarezerwuj sesję</span>
+                    <span>Rezerwuję · @PriceLabel</span>
                 }
             </button>
         </div>
@@ -187,8 +222,8 @@
     {
         <div class="book-card text-center">
             <div class="book-icon-soft success">🎉</div>
-            <h2 class="book-h">Gotowe!</h2>
-            <p class="book-lead">Twoja sesja jest umówiona.</p>
+            <h2 class="book-h">Sesja zarezerwowana</h2>
+
 
             <div class="confirm-box">
                 <div class="confirm-row"><span>📅 Termin</span><strong>@FormatSelectedSlot()</strong></div>
@@ -229,9 +264,12 @@
 
     private PublicIntroOfferDto? _offer;
     private List<BookingDayDto>? _days;
+    private int _dayIndex;
     private DateTime? _selectedSlot;
 
     private CreatePublicBookingDto _form = new();
+    private string? _slotNotice;
+    private string PriceLabel => _offer is null || _offer.IsFree ? "Bezpłatnie" : $"{_offer.EffectivePrice.ToString("0.##", _pl)} zł";
     private string? _formError;
     private BookingResultDto? _result;
 
@@ -251,6 +289,8 @@
     {
         if (_offer is null || !_offer.IsAvailable) return;
         _step = Step.Slot;
+        _dayIndex = 0;
+        _selectedSlot = null;
         if (_days is null)
         {
             _loadingSlots = true;
@@ -267,17 +307,31 @@
 
     private void SelectSlot(DateTime start)
     {
+        _slotNotice = null;
+        _formError = null;
         _selectedSlot = start;
+    }
+
+    private void PublicPrevDay()
+    {
+        if (_dayIndex > 0) { _dayIndex--; _selectedSlot = null; }
+    }
+
+    private void PublicNextDay()
+    {
+        if (_days is not null && _dayIndex < _days.Count - 1) { _dayIndex++; _selectedSlot = null; }
     }
 
     private void GoToForm()
     {
-        if (_selectedSlot.HasValue) _step = Step.Form;
+        if (!_selectedSlot.HasValue) return;
+        _step = Step.Form;
+        _form.FormShownAtUtc ??= DateTime.UtcNow;
     }
 
     private async Task Submit()
     {
-        if (_offer is null || !_selectedSlot.HasValue) return;
+        if (_submitting || _offer is null || !_selectedSlot.HasValue) return;
 
         _formError = null;
 
@@ -289,6 +343,7 @@
         { _formError = "Zaakceptuj zgodę na kontakt, by zarezerwować."; return; }
 
         _form.SlotStart = _selectedSlot.Value;
+        _form.ClientIp = HttpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString();
         _form.TrainerUserId = _offer.TrainerUserId;
 
         _submitting = true;
@@ -298,7 +353,26 @@
             _result = await BookingService.CreateBookingAsync(_form, baseUrl);
             if (_result.Success)
             {
+                // Rezerwacja z linku polecającego (/r/{kod}).
+                var refCode = HttpContextAccessor.HttpContext?.Request.Cookies["pt_ref"];
+                if (_result.ClientId is int newClientId && !string.IsNullOrEmpty(refCode) && Entitlements.IsAllowed("ReferralProgram"))
+                {
+                    try { await Referrals.RecordAsync(newClientId, refCode); }
+                    catch (Exception ex) { Logger.LogWarning(ex, "Referral for booking client {ClientId} not recorded.", newClientId); }
+                }
                 _step = Step.Done;
+            }
+            else if (_result.SlotUnavailable)
+            {
+                var day = DateOnly.FromDateTime(_form.SlotStart);
+                _slotNotice = _result.ErrorMessage;
+                _days = null;
+                await GoToSlots();
+                if (_days is not null)
+                {
+                    var index = _days.ToList().FindIndex(d => d.Date == day);
+                    if (index >= 0) _dayIndex = index;
+                }
             }
             else
             {
@@ -307,7 +381,9 @@
         }
         catch (Exception ex)
         {
-            _formError = "Coś poszło nie tak: " + ex.Message;
+            Logger.LogError(ex, "Public booking request failed");
+            _formError = "Nie udało się potwierdzić rezerwacji. Sprawdź pocztę lub skontaktuj się z trenerem.";
+            if (_step == Step.Slot) _slotNotice = "Nie udało się odświeżyć terminów. Wróć do oferty i spróbuj ponownie.";
         }
         finally
         {

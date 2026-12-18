@@ -1,0 +1,176 @@
+@using PTScheduler.Portal.Services.Social
+@inject LinkService Links
+@inject InstagramService Ig
+@inject DmService Dm
+@inject RegistrationLockService RegistrationLock
+@inject IDbContextFactory<PortalDbContext> DbFactory
+
+@* Pulpit → Marketing: skąd przychodzą trenerzy (linki śledzące), co czeka w mediach, reklamy i stan zapisów.
+   Każda część liczy się osobno — brak połączenia z Meta czy pusta baza nie zasłania reszty. *@
+<div class="pp-section-title">Marketing</div>
+<PanelCard Title="Skąd przychodzą trenerzy" Subtitle="@($"Linki śledzące, media i reklamy — ostatnie {_days} dni")" Icon="bi-megaphone" IconClass="pp-icon-pink" Class="mb-3">
+    <Actions>
+        <div class="pp-seg" role="group" aria-label="Okres">
+            @foreach (var d in new[] { 7, 30, 90 })
+            {
+                var days = d;
+                <button type="button" class="@(_days == days ? "active" : "")" aria-pressed="@(_days == days ? "true" : "false")" @onclick="() => LoadAsync(days)">@days dni</button>
+            }
+        </div>
+    </Actions>
+    <ChildContent>
+        @if (_loading)
+        {
+            <div class="text-center py-4"><div class="spinner-border spinner-border-sm text-primary"></div></div>
+        }
+        else
+        {
+            <div class="pp-stats mb-3">
+                <StatTile Label="Kliknięcia z linków" Value="@(_report?.Clicks.ToString("N0", Pl) ?? "—")" Icon="bi-cursor" Tone="info" Href="/panel/marketing?t=linki"
+                          Meta="@(_report is { BioViews: > 0 } r ? $"+ {r.BioViews:N0} wejść na link w bio" : null)" />
+                <StatTile Label="Rejestracje z linków" Value="@(_report?.Signups.ToString() ?? "—")" Icon="bi-person-plus" Tone="ok" Href="/panel/marketing?t=linki"
+                          Meta="@(_report is { } rr ? $"wszystkich rejestracji: {rr.SignupsTotal}" : null)" />
+                <StatTile Label="Płacący z linków" Value="@(_report?.Paid.ToString() ?? "—")" Icon="bi-credit-card" Tone="@(_report is { Paid: > 0 } ? "ok" : "muted")"
+                          Meta="@ConversionText()" />
+                <StatTile Label="Obserwujący na Instagramie" Value="@(_ig?.Account?.Followers.ToString("N0", Pl) ?? "—")" Icon="bi-instagram" Tone="info" Href="/panel/marketing?t=statystyki"
+                          Meta="@FollowersText()" />
+            </div>
+
+            <div class="row g-3">
+                <div class="col-lg-7">
+                    <div class="mk-box h-100">
+                        <div class="mk-head"><b>Najlepsze kanały</b><a href="/panel/marketing?t=linki" class="small">Wszystkie linki</a></div>
+                        @if (_channels.Count == 0)
+                        {
+                            <p class="small text-muted mb-0">Jeszcze nikt nie kliknął w link śledzący. Dodaj link w bio i w postach (Media → Linki i wyniki) — tu zobaczysz, który kanał przyprowadza trenerów.</p>
+                        }
+                        else
+                        {
+                            var max = Math.Max(1, _channels.Max(c => c.Clicks));
+                            <ul class="mk-channels">
+                                @foreach (var c in _channels)
+                                {
+                                    var meta = LinkService.Channels.FirstOrDefault(x => x.Key == c.Channel);
+                                    <li>
+                                        <span class="mk-ch-name"><i class="bi @(meta.Icon ?? "bi-link-45deg")"></i>@(meta.Label ?? c.Channel)</span>
+                                        <span class="mk-ch-bar" aria-hidden="true"><i style="width:@Pct(c.Clicks, max)"></i></span>
+                                        <span class="mk-ch-num"><b>@c.Clicks.ToString("N0", Pl)</b> kliknięć · <b>@c.Signups</b> rej.@(c.Paid > 0 ? $" · {c.Paid} płaci" : "")</span>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                        @if (_daily.Count > 1 && _daily.Any(d => d.Clicks > 0))
+                        {
+                            var top = Math.Max(1, _daily.Max(d => d.Clicks));
+                            <div class="mk-spark" role="img" aria-label="@($"Kliknięcia dzień po dniu, najwięcej {top} jednego dnia")">
+                                @foreach (var d in _daily)
+                                {
+                                    <span title="@($"{d.Day:dd.MM}: {d.Clicks} kliknięć")" style="height:@Pct(d.Clicks, top)"></span>
+                                }
+                            </div>
+                            <div class="d-flex justify-content-between small text-muted"><span>@_daily[0].Day.ToString("dd.MM")</span><span>kliknięcia dziennie</span><span>@_daily[^1].Day.ToString("dd.MM")</span></div>
+                        }
+                    </div>
+                </div>
+                <div class="col-lg-5">
+                    <div class="mk-box h-100">
+                        <div class="mk-head"><b>Do zrobienia</b></div>
+                        <ul class="mk-todo">
+                            @foreach (var t in Todo())
+                            {
+                                <li><a href="@t.Href" class="mk-todo-item pp-tone-@t.Tone"><i class="bi @t.Icon"></i><span>@t.Text</span><i class="bi bi-chevron-right ms-auto"></i></a></li>
+                            }
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        }
+    </ChildContent>
+</PanelCard>
+
+@code {
+    private static readonly System.Globalization.CultureInfo Pl = new("pl-PL");
+    private int _days = 7;
+    private bool _loading = true;
+    private LinkService.Report? _report;
+    private List<LinkService.ChannelRow> _channels = [];
+    private List<(DateOnly Day, int Clicks)> _daily = [];
+    private InstagramService.Overview? _ig;
+    private int _dms, _adsActive;
+    private decimal _adsSpend;
+    private string _adsCurrency = "PLN";
+    private RegistrationLockService.LockState? _lock;
+    private int _waiting;
+
+    protected override Task OnInitializedAsync() => LoadAsync(_days);
+
+    private async Task LoadAsync(int days)
+    {
+        _days = days;
+        _loading = true;
+        try
+        {
+            _report = await Links.ReportAsync(days);
+            _channels = _report.Channels.Where(c => c.Clicks > 0 || c.Signups > 0).OrderByDescending(c => c.Signups).ThenByDescending(c => c.Clicks).Take(5).ToList();
+            _daily = _report.Daily.ToList();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or DbUpdateException or Npgsql.NpgsqlException) { _report = null; _channels = []; _daily = []; }
+        try { _ig = await Ig.OverviewAsync(); } catch (Exception ex) when (ex is InvalidOperationException or Npgsql.NpgsqlException or HttpRequestException) { _ig = null; }
+        try { _dms = await Dm.OpenCountAsync(); } catch (Exception ex) when (ex is InvalidOperationException or Npgsql.NpgsqlException) { _dms = 0; }
+        try
+        {
+            var since = DateTime.UtcNow.AddDays(-days);
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var promos = await db.AdPromotions.AsNoTracking().Where(p => p.EndAt >= since).ToListAsync();
+            _adsActive = promos.Count(p => p.Status == AdPromotionStatus.Active);
+            _adsSpend = promos.Sum(p => p.Spend);
+            _adsCurrency = promos.FirstOrDefault()?.Currency ?? "PLN";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Npgsql.NpgsqlException) { _adsActive = 0; _adsSpend = 0; }
+        try
+        {
+            _lock = await RegistrationLock.GetAsync();
+            _waiting = (await RegistrationLock.WaitlistAsync(1)).Waiting;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Npgsql.NpgsqlException) { _lock = null; }
+        _loading = false;
+    }
+
+    private static string Pct(int value, int max) =>
+        (value <= 0 ? 0 : Math.Max(3, value * 100.0 / max)).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "%";
+
+    private string? ConversionText() =>
+        _report is { Signups: > 0 } r ? $"{r.Paid * 100 / r.Signups}% rejestracji płaci" : _report is not null ? "jeszcze nikt z linków" : null;
+
+    private string? FollowersText() =>
+        _ig?.Account is null ? "Instagram niepołączony" : _ig.FollowersDelta7 switch
+        {
+            > 0 => $"+{_ig.FollowersDelta7} w 7 dni",
+            < 0 => $"{_ig.FollowersDelta7} w 7 dni",
+            _ => _ig.Reach7 is int reach ? $"zasięg 7 dni: {reach:N0}" : "bez zmian w 7 dni",
+        };
+
+    private sealed record TodoItem(string Icon, string Text, string Href, string Tone);
+
+    /// <summary>Najważniejsze rzeczy do kliknięcia — najpierw problemy, potem to, co czeka, na końcu stan zapisów i reklam.</summary>
+    private IEnumerable<TodoItem> Todo()
+    {
+        var any = false;
+        if (_ig is { Failed: > 0 } f) { any = true; yield return new("bi-x-octagon", $"{f.Failed} {PanelUi.Plural(f.Failed, "post nie wyszedł", "posty nie wyszły", "postów nie wyszło")} — sprawdź powód", "/panel/marketing?t=plan", "danger"); }
+        if (_ig is { ToApprove: > 0 } a) { any = true; yield return new("bi-hourglass-split", $"{a.ToApprove} {PanelUi.Plural(a.ToApprove, "post czeka", "posty czekają", "postów czeka")} na akceptację", "/panel/marketing?t=plan", "warn"); }
+        if (_ig is { OpenComments: > 0 } c) { any = true; yield return new("bi-chat-dots", $"{c.OpenComments} {PanelUi.Plural(c.OpenComments, "komentarz", "komentarze", "komentarzy")} bez odpowiedzi", "/panel/marketing?t=komentarze", "info"); }
+        if (_dms > 0) { any = true; yield return new("bi-envelope", $"{_dms} {PanelUi.Plural(_dms, "wiadomość czeka", "wiadomości czekają", "wiadomości czeka")} na odpowiedź", "/panel/marketing?t=wiadomosci", "info"); }
+        if (_ig is { Scheduled: var s })
+            yield return new("bi-calendar-check", s > 0 ? $"W planie: {s} {PanelUi.Plural(s, "post", "posty", "postów")}" : "Plan publikacji jest pusty — dodaj post albo włącz autopilota", "/panel/marketing?t=kalendarz", s > 0 ? "ok" : "warn");
+        if (_adsActive > 0 || _adsSpend > 0)
+            yield return new("bi-megaphone", $"Reklamy: {_adsActive} {PanelUi.Plural(_adsActive, "aktywna", "aktywne", "aktywnych")} · wydano {_adsSpend:N0} {_adsCurrency}", "/panel/marketing?t=promocje", "info");
+        if (_lock is { Closed: true } l)
+            yield return new("bi-door-closed", (l.OpensAt is DateTime o ? $"Zapisy zamknięte do {RegistrationLockService.Friendly(o)}" : "Zapisy zamknięte do odwołania") + (_waiting > 0 ? $" · {_waiting} na liście „powiadom mnie”" : ""), "/panel/homepage#zapisy", "warn");
+        else if (_lock is { Scheduled: true, ClosedFrom: DateTime from })
+            yield return new("bi-door-closed", $"Zapisy zamkną się {RegistrationLockService.Friendly(from)}", "/panel/homepage#zapisy", "info");
+        else if (_waiting > 0)
+            yield return new("bi-send", $"{_waiting} {PanelUi.Plural(_waiting, "osoba czeka", "osoby czekają", "osób czeka")} na wiadomość o starcie — zapisy są otwarte", "/panel/homepage#zapisy", "warn");
+        if (!any && _ig?.Account is null)
+            yield return new("bi-plug", "Połącz Instagram i Facebook, żeby widzieć tu posty, komentarze i wiadomości", "/panel/marketing?t=polaczenie", "muted");
+    }
+}

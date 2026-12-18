@@ -1,0 +1,91 @@
+@using PTScheduler.Portal.Services.Studio
+@inject TipVideos Tips
+@inject StudioScreens Screens
+@inject NavigationManager Nav
+
+@* Poradniki wideo ok. 30 s „jak to zrobić w Hantly”: gotowe scenariusze z katalogu (Services/Studio/Tips.json),
+   robot przechodzi kroki na koncie demo i robi zrzuty, Hantelek czyta tekst głosem z ElevenLabs. Logika: TipVideos. *@
+
+<PanelCard Title="Poradniki 30 s" Icon="bi-lightbulb" IconClass="pp-tone-info"
+           Subtitle="@($"{TipCatalog.All.Count} gotowych scenariuszy · {_made.Count} nagranych")">
+    <p class="small text-muted mb-2">
+        Krótkie filmy „jak to kliknąć”: prawdziwe ekrany z konta demo, palec stuka dokładnie w przycisk, Hantelek mówi, co robić.
+        Klienci uczą się aplikacji, zanim o nią zapytają. Robot niczego nie zapisuje — ostatni przycisk tylko pokazuje.
+    </p>
+    @if (_problem is not null)
+    {
+        <div class="small text-warning mb-2"><i class="bi bi-info-circle me-1"></i>@_problem</div>
+    }
+
+    <div class="pp-seg flex-wrap mb-2" role="group" aria-label="Kategoria poradników">
+        <button type="button" class="@(_cat is null ? "active" : "")" @onclick="() => _cat = null">Wszystkie</button>
+        @foreach (var c in Categories)
+        {
+            var cat = c;
+            <button type="button" class="@(_cat == cat ? "active" : "")" @onclick="() => _cat = cat">@cat</button>
+        }
+    </div>
+
+    <ul class="tp-list">
+        @foreach (var t in TipCatalog.All.Where(t => _cat is null || t.Category == _cat))
+        {
+            var tip = t;
+            var film = _made.GetValueOrDefault(tip.Key);
+            <li class="tp-item" @key="tip.Key">
+                <span class="tp-no">#@tip.Number</span>
+                <div class="min-w-0 flex-grow-1">
+                    <div class="tp-title">@tip.Title</div>
+                    <div class="tp-hook">@tip.Hook</div>
+                    <div class="tp-meta">
+                        <span class="pp-chip pp-tone-@(tip.As == "client" ? "ok" : "muted")">@TipCatalog.RoleLabel(tip)</span>
+                        <span>@TipCatalog.Steps(tip.Steps.Count)</span>
+                        @if (film is not null)
+                        {
+                            <a href="/panel/studio/film/@film.Id">@Label(film.Status)</a>
+                        }
+                    </div>
+                </div>
+                <button class="btn btn-sm @(film is null ? "btn-primary" : "btn-outline-secondary") text-nowrap" @onclick="() => CreateAsync(tip.Key)"
+                        disabled="@(_busy || _problem is not null)" title="@(film is null ? "Robot przejdzie kroki na koncie demo (ok. minuty)" : "Nowa wersja filmu — np. po zmianach w aplikacji")">
+                    <i class="bi @(film is null ? "bi-film" : "bi-arrow-repeat") me-1"></i>@(film is null ? "Zrób film" : "Jeszcze raz")
+                </button>
+            </li>
+        }
+    </ul>
+</PanelCard>
+
+@code {
+    [Parameter] public EventCallback<(bool Ok, string Message)> Flash { get; set; }
+
+    private static readonly string[] Categories = TipCatalog.All.Select(t => t.Category).Distinct().ToArray();
+    private Dictionary<string, StudioVideo> _made = [];
+    private string? _cat, _problem;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _made = await Tips.MadeAsync();
+        _problem = (await Screens.DemoTenantAsync()).Problem;
+    }
+
+    private async Task CreateAsync(string key)
+    {
+        _busy = true;
+        var (id, error) = await Tips.CreateAsync(key);
+        _busy = false;
+        if (error is not null) { await Flash.InvokeAsync((false, error)); return; }
+        Nav.NavigateTo($"/panel/studio/film/{id}");
+    }
+
+    private static string Label(StudioVideoStatus s) => s switch
+    {
+        StudioVideoStatus.Writing => "robot zbiera kroki…",
+        StudioVideoStatus.ScriptReview => "czeka na akceptację tekstu",
+        StudioVideoStatus.Voicing or StudioVideoStatus.Rendering => "w produkcji…",
+        StudioVideoStatus.VideoReview => "czeka na akceptację wideo",
+        StudioVideoStatus.ReadyToPublish => "gotowy do publikacji",
+        StudioVideoStatus.Published => "opublikowany",
+        StudioVideoStatus.Failed => "błąd — otwórz",
+        _ => "otwórz",
+    };
+}

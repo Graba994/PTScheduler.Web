@@ -9,7 +9,8 @@ namespace PTScheduler.Infrastructure.Services;
 
 public class SessionSeriesService(
     IDbContextFactory<ApplicationDbContext> dbFactory,
-    ITrainerAvailabilityService availabilityService) : ISessionSeriesService
+    ITrainerAvailabilityService availabilityService,
+    IAppClock clock) : ISessionSeriesService
 {
     public async Task<SeriesPreviewDto> PreviewAsync(CreateSessionSeriesDto dto)
     {
@@ -45,6 +46,7 @@ public class SessionSeriesService(
     public async Task<SessionSeriesDto> CreateAsync(CreateSessionSeriesDto dto, bool skipConflicts = true)
     {
         await using var db = dbFactory.CreateDbContext();
+        await using var tx = await TrainerSchedule.BeginAsync(db, dto.TrainerUserId);
         var sessionType = await db.SessionTypes.FindAsync(dto.SessionTypeId)
             ?? throw new InvalidOperationException("Typ sesji nie istnieje.");
 
@@ -89,7 +91,12 @@ public class SessionSeriesService(
             }
 
             // Advance to a package that still has credits
-            while (pkgIdx < packages.Count && packages[pkgIdx].UsedSessions >= packages[pkgIdx].TotalSessions)
+            // Pakiety są posortowane po dacie ważności — ten, który wygaśnie przed
+            // tym terminem, nie obejmie też kolejnych.
+            var startUtc = clock.ToUtc(start);
+            while (pkgIdx < packages.Count
+                   && (packages[pkgIdx].UsedSessions >= packages[pkgIdx].TotalSessions
+                       || (packages[pkgIdx].ExpiresAt is { } exp && exp < startUtc)))
                 pkgIdx++;
 
             int? linkedPackageId = null;
@@ -120,8 +127,9 @@ public class SessionSeriesService(
         }
 
         await db.SaveChangesAsync();
+        if (tx is not null) await tx.CommitAsync();
 
-        return (await BuildDtosAsync(db, [series])).First();
+        return (await BuildDtosAsync(db, [series], clock.LocalNow)).First();
     }
 
     public async Task<List<SessionSeriesDto>> GetSeriesForClientAsync(int clientId)
@@ -133,7 +141,7 @@ public class SessionSeriesService(
             .OrderByDescending(s => s.CreatedAt)
             .ToListAsync();
 
-        return await BuildDtosAsync(db, list);
+        return await BuildDtosAsync(db, list, clock.LocalNow);
     }
 
     public async Task<List<SessionSeriesDto>> GetSeriesForTrainerAsync(string trainerUserId)
@@ -145,7 +153,7 @@ public class SessionSeriesService(
             .OrderByDescending(s => s.CreatedAt)
             .ToListAsync();
 
-        return await BuildDtosAsync(db, list);
+        return await BuildDtosAsync(db, list, clock.LocalNow);
     }
 
     public async Task CancelSeriesAsync(int seriesId, bool cancelFutureSessions = true)
@@ -157,7 +165,7 @@ public class SessionSeriesService(
 
         if (cancelFutureSessions)
         {
-            var now = DateTime.UtcNow;
+            var now = clock.LocalNow;   // zegar ścienny — porównywany ze StartTime
             var futureSessions = await db.Sessions
                 .Where(s => s.SeriesId == seriesId
                             && s.StartTime >= now
@@ -216,11 +224,12 @@ public class SessionSeriesService(
         return packages.Sum(p => p.TotalSessions - p.UsedSessions);
     }
 
-    private static async Task<List<SessionSeriesDto>> BuildDtosAsync(ApplicationDbContext db, List<SessionSeries> seriesList)
+    // 'now' to zegar ścienny (clock.LocalNow), przekazywany przez metody
+    // instancyjne — statyczna metoda nie ma dostępu do parametru clock.
+    private static async Task<List<SessionSeriesDto>> BuildDtosAsync(ApplicationDbContext db, List<SessionSeries> seriesList, DateTime now)
     {
         if (seriesList.Count == 0) return [];
 
-        var now = DateTime.UtcNow;
         var seriesIds = seriesList.Select(s => s.Id).ToList();
         var clientIds = seriesList.Select(s => s.ClientId).Distinct().ToList();
 
