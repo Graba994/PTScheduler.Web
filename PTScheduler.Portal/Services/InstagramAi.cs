@@ -16,6 +16,26 @@ public class InstagramAi(AiService ai, SiteSettingsService settings, IDbContextF
 {
     public const string Feature = "instagram";
 
+    public async Task<List<CampaignPack.Piece>> PackAsync(string brief, string? suggestion, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(brief) || brief.Length > 1200)
+            throw new InvalidOperationException("Opisz temat serii w maksymalnie 1200 znakach.");
+        var plan = string.Join("\n", CampaignPack.Slots.Select((s,i) => $"{i+1}. {s.Label} – {s.Angle}"));
+        var user = $$"""
+            Przygotuj spójną serię dla polskich trenerów. Temat użytkownika: {{brief}}
+            Wskazówka z Instagrama do wyboru ujęcia tematu, nigdy do cytowania w reklamie: {{suggestion ?? "brak danych"}}
+            {{plan}}
+            Zwróć wyłącznie JSON {"items":[{"day":1,"title":"...","caption":"...","direction":"..."}]}.
+            Wszystkie 14 dni po kolei. Każdy tytuł do 80 znaków, inny naturalny opis gotowy do publikacji do 400 znaków.
+            W relacji caption to krótki tekst na ekran. W direction do 600 znaków opisz ujęcia i kwestie lektora
+            lub kompozycję grafiki, a dla karuzeli podaj treść każdego slajdu. Pokaż konkretną sytuację,
+            unikaj powtarzalnych wstępów, nie wymyślaj wyników ani wypowiedzi klientów. Sprawdź odmianę i interpunkcję.
+            """;
+        var r = await ai.CompleteAsync(Feature, null, await SystemAsync(), user, maxTokens: 7000,
+            ct: ct, modelOverride: await settings.GetAsync(K.MarketingWriter), timeoutSeconds: 240);
+        return CampaignPack.Parse(r.Text ?? throw new InvalidOperationException(r.Error ?? "Nie udało się przygotować serii."));
+    }
+
     public sealed class Slide
     {
         [JsonPropertyName("template")] public string Template { get; set; } = "tip";
@@ -50,6 +70,7 @@ public class InstagramAi(AiService ai, SiteSettingsService settings, IDbContextF
         sb.AppendLine("Piszesz po polsku do trenerów personalnych, na „Ty”, konkretnie i życzliwie, bez korpomowy i bez przesadnych obietnic.");
         sb.AppendLine("Używaj form neutralnych płciowo: zamiast „zrobiłeś/aś” pisz np. „warto”, „Twoi klienci”, „udało się”. Nie podawaj nazwisk ani danych osób.");
         sb.AppendLine("Nie wymyślaj funkcji, liczb ani cen — korzystaj tylko z faktów poniżej. Jeśli czegoś nie ma w faktach, nie pisz o tym.");
+        sb.AppendLine(Studio.StudioService.PolishRules);
         if (voice.Length > 0) sb.AppendLine($"Styl marki (od właściciela): {voice}");
         sb.AppendLine();
         sb.AppendLine("FAKTY O HANTLY:");
@@ -87,7 +108,7 @@ public class InstagramAi(AiService ai, SiteSettingsService settings, IDbContextF
             Odpowiedz WYŁĄCZNIE poprawnym JSON:
             {"pillar":"...","format":"image|carousel","title":"krótki temat roboczy","slides":[{"template":"tip|list|myth|question|cta","eyebrow":"...","headline":"...","body":"...","points":["..."]}],"caption":"...","hashtags":["#..."]}
             """);
-        var r = await ai.CompleteAsync(Feature, null, await SystemAsync(), user.ToString(), maxTokens: carousel ? 1600 : 1000, ct: ct);
+        var r = await ai.CompleteAsync(Feature, null, await SystemAsync(), user.ToString(), maxTokens: carousel ? 1600 : 1000, ct: ct, modelOverride: await settings.GetAsync(K.MarketingWriter));
         if (r.Text is null) return (null, r.Error);
         var idea = Parse(r.Text);
         if (idea is null) return (null, "AI zwróciło odpowiedź w złym formacie — spróbuj jeszcze raz.");
@@ -127,6 +148,7 @@ public class InstagramAi(AiService ai, SiteSettingsService settings, IDbContextF
     {
         var task = action switch
         {
+            "proofread" => "Zredaguj ten opis po polsku. Popraw szyk, odmianę, interpunkcję i rytm. Usuń kalki językowe. Zachowaj fakty, ton, format i długość. Nie dodawaj nowego wezwania.",
             "improve" => "Popraw ten opis: lepszy rytm, krótkie akapity, jasne wezwanie na końcu. Zachowaj sens.",
             "shorten" => "Skróć ten opis do ok. 300 znaków, zachowaj haczyk i wezwanie.",
             "hook" => "Przepisz tylko pierwsze zdanie tak, żeby zatrzymało kciuk trenera na scrollu; resztę zostaw.",
@@ -134,7 +156,7 @@ public class InstagramAi(AiService ai, SiteSettingsService settings, IDbContextF
             _ => "Napisz opis do posta (400–900 znaków): haczyk w pierwszym zdaniu, krótkie akapity, jedno wezwanie na końcu, bez hashtagów."
         };
         var user = $"{task}\n\nTemat: {title}\nTreść grafik: {slidesText}\n\nObecny opis:\n{caption}\n\nOdpowiedz samym tekstem, bez cudzysłowów i komentarzy.";
-        var r = await ai.CompleteAsync(Feature, null, await SystemAsync(), user, maxTokens: 700, ct: ct);
+        var r = await ai.CompleteAsync(Feature, null, await SystemAsync(), user, maxTokens: 700, ct: ct, modelOverride: await settings.GetAsync(K.MarketingEditor));
         return (r.Text?.Trim().Trim('"'), r.Error);
     }
 
@@ -153,7 +175,7 @@ public class InstagramAi(AiService ai, SiteSettingsService settings, IDbContextF
 
             Odpowiedz samym gotowym tekstem, bez cudzysłowów i komentarzy.
             """;
-        var r = await ai.CompleteAsync(Feature, null, await SystemAsync(), user, maxTokens: Math.Clamp(maxLength / 2, 200, 1200), ct: ct);
+        var r = await ai.CompleteAsync(Feature, null, await SystemAsync(), user, maxTokens: Math.Clamp(maxLength / 2, 200, 1200), ct: ct, modelOverride: await settings.GetAsync(K.MarketingEditor));
         var text = r.Text?.Trim().Trim('"');
         if (text is not null && text.Length > maxLength) text = text[..maxLength].TrimEnd();
         return (text, r.Error);

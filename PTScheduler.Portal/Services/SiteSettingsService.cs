@@ -271,6 +271,8 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
         public const string StudioKnowledgeRequested = "studio_knowledge_requested";
         public const string StudioKnowledgeError = "studio_knowledge_error";
         /// <summary>Model AI dla Studia (pusty = ten z ustawień AI).</summary>
+        public const string MarketingWriter = "marketing_writer";
+        public const string MarketingEditor = "marketing_editor";
         public const string StudioModel = "studio_model";
         /// <summary>manual (domyślnie: gotowe materiały czekają na Ciebie) | auto (posty same trafiają do planu Instagrama)</summary>
         public const string StudioPublishMode = "studio_publish_mode";

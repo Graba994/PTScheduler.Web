@@ -225,18 +225,38 @@ else
                     <textarea id="fm-pin" class="form-control form-control-sm" rows="3" @bind="_pinned" disabled="@(!Editable)"></textarea>
                 </div>
             </div>
+            <nav class="fm-board" aria-label="Przejdź do sceny">
+                @foreach (var item in _scenes)
+                {
+                    <a href="@($"/panel/studio/film/{Id}#shot-{item.Id}")">
+                        <small>Scena @(item.Order + 1) · ok. @(AdRules.Length(new[] { item.Text }).Seconds) s</small>
+                        <strong>@item.Headline</strong>
+                        <span>@Summary(item)</span>
+                    </a>
+                }
+            </nav>
             @if (_hooks.Count > 0)
             {
                 <details class="mb-3">
                     <summary class="small fw-semibold">Inne pomysły na otwarcie (@_hooks.Count)</summary>
-                    <ul class="small ps-3 mb-0 mt-1">@foreach (var h in _hooks) { <li>@h</li> }</ul>
+                    @foreach (var line in _hooks)
+                    {
+                        <div class="my-2 small">
+                            @if (Editable && _scenes.Count > 0)
+                            {
+                                <button class="btn btn-outline-primary btn-sm me-2" @onclick="() => _scenes[0].Text = line">Użyj w pierwszej scenie</button>
+                            }
+                            @line
+                        </div>
+                    }
+                    <small>Po zmianie sprawdź, czy ujęcie pasuje do słów lektora, i zapisz scenariusz.</small>
                 </details>
             }
 
             @foreach (var s in _scenes)
             {
                 var scene = s;
-                <div class="fm-scene" @key="scene.Id">
+                <div class="fm-scene" id="shot-@scene.Id" @key="scene.Id">
                     <div class="fm-scene-head">
                         <span class="fm-scene-no">@(scene.Order + 1)</span>
                         <input class="form-control form-control-sm fm-icon" @bind="scene.Icon" disabled="@(!Editable)" aria-label="Ikona sceny" />
@@ -489,7 +509,7 @@ else
         {
             "ad-story" => $"Hantelek · {Get("mode")}",
             "ad-screen" => $"zrzut {Get("screen")}",
-            "ad-hook" => $"hak „{Get("big")}”",
+            "ad-hook" => $"otwarcie „{Get("big")}”",
             "ad-mascot" => $"Hantelek: „{Get("bubble")}”",
             "ad-assistant" => "czat z asystentem",
             "ad-compare" => "przed / po",

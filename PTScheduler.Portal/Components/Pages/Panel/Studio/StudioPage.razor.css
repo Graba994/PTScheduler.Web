@@ -37,3 +37,8 @@
     color: var(--bs-primary-text-emphasis);
 }
 .episode-card:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
+.st-guide { display:grid; gap:.55rem; margin-bottom:1rem; padding:1rem; background:var(--bs-tertiary-bg); border-radius:1rem }
+.st-guide label { font-weight:650; font-size:.9rem }
+.st-guide small { color:var(--bs-secondary-color); line-height:1.55 }
+.st-guide select + label { margin-top:.4rem }
