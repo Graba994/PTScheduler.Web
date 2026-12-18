@@ -436,6 +436,13 @@ app.MapGet("/promo/{code}", async (string code, string? dalej, string? src, Http
 // Wyszukiwarki: mapa publicznych stron i robots.txt (Panel, API i linki prywatne poza indeksem).
 string PublicBase(HttpContext ctx) => PortalUrls.ForRequest(app.Configuration, $"{ctx.Request.Scheme}://{ctx.Request.Host}");
 
+// Panel admina jako aplikacja (PWA) — manifest tylko dla zalogowanego admina.
+app.MapGet(PanelPwa.ManifestPath, (HttpContext ctx) =>
+{
+    ctx.Response.Headers.CacheControl = "private, no-cache";
+    return Results.Json(PanelPwa.Manifest(), contentType: "application/manifest+json");
+}).RequireAuthorization(p => p.RequireRole("Admin"));
+
 app.MapGet("/sitemap.xml", async (HttpContext ctx, RegistrationLockService registration) =>
 {
     var root = PublicBase(ctx);

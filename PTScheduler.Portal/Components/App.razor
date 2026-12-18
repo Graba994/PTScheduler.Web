@@ -5,11 +5,27 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="/" />
-    <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
-    <link rel="icon" href="/brand/favicon-32.png" sizes="32x32" type="image/png" />
-    <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png" />
-    <link rel="manifest" href="/site.webmanifest" />
-    <meta name="theme-color" content="#7C3AED" />
+    @if (AdminPanel)
+    {
+        @* Panel admina instaluje się jako osobna aplikacja — manifest i ikony tylko dla zalogowanego admina. *@
+        <link rel="icon" href="/brand/panel-favicon.svg" type="image/svg+xml" />
+        <link rel="apple-touch-icon" href="/brand/panel-apple-touch-icon.png" />
+        <link rel="manifest" href="@PanelPwa.ManifestPath" crossorigin="use-credentials" />
+        <meta name="theme-color" content="@PanelPwa.ThemeColor" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-title" content="Hantly Panel" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+        <script src="panel-pwa.js" defer></script>
+    }
+    else
+    {
+        <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
+        <link rel="icon" href="/brand/favicon-32.png" sizes="32x32" type="image/png" />
+        <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png" />
+        <link rel="manifest" href="/site.webmanifest" />
+        <meta name="theme-color" content="#7C3AED" />
+    }
     <link href="lib/bootstrap/bootstrap.min.css" rel="stylesheet" />
     <link href="lib/bootstrap-icons/bootstrap-icons.min.css" rel="stylesheet" />
     <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -42,3 +58,11 @@
 </body>
 
 </html>
+
+@code {
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+
+    private bool AdminPanel => HttpContext is not null
+        && PanelPwa.IsPanelPath(HttpContext.Request.Path.Value)
+        && HttpContext.User.IsInRole("Admin");
+}
