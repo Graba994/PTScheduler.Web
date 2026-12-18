@@ -231,7 +231,7 @@ else
                     <span class="pp-icon pp-icon-sm pp-tone-info"><i class="bi bi-cloud-download"></i></span>
                     <div class="min-w-0">
                         <h2 class="pp-card-title">Pobierz z Fakturowni</h2>
-                        <span class="small text-muted">Dokumenty wystawione bezpośrednio w Fakturowni trafią tutaj — jeden rejestr wszystkiego.@(_s.FakturowniaAutoImport ? " Nowe pobieramy też same co 15 minut." : "")</span>
+                        <span class="small text-muted">Dokumenty wystawione bezpośrednio w Fakturowni trafią tutaj — jeden rejestr wszystkiego.@(_s.FakturowniaAutoImport ? " Nowe pobieramy same co 15 minut: sprzedaż spoza Hantly od razu do ewidencji, koszty do Kosztów." : "")</span>
                     </div>
                     <button class="btn btn-sm btn-outline-primary ms-auto" @onclick="() => _importOpen = !_importOpen">@(_importOpen ? "Zwiń" : "Pobierz…")</button>
                 </div>
@@ -938,7 +938,7 @@ else
                 {
                     <p class="acc-fine">Dokumenty wystawia Hantly. Podłączone konto Fakturowni służy wtedy tylko do pobierania dokumentów, które wystawisz bezpośrednio w Fakturowni.</p>
                 }
-                <label class="form-check small mb-2"><input class="form-check-input" type="checkbox" @bind="_form.FakturowniaAutoImport" /> <span class="form-check-label">Pobieraj same nowe dokumenty wystawione w Fakturowni (co 15 minut, bez dopisywania do ewidencji)</span></label>
+                <label class="form-check small mb-2"><input class="form-check-input" type="checkbox" @bind="_form.FakturowniaAutoImport" /> <span class="form-check-label">Pobieraj same z Fakturowni (co 15 minut): <b>faktury i rachunki</b> wystawione poza Hantly — od razu do ewidencji i limitu (dokumenty dublujące wpłaty trenerów z Hantly tylko do rejestru) — oraz <b>koszty</b> z PDF jako dowodem</span></label>
                     <div class="row g-2 align-items-end">
                         <div class="col-md-4"><label class="form-label small mb-1">Subdomena konta</label>
                             <div class="input-group input-group-sm"><input class="form-control" @bind="_form.FakturowniaDomain" placeholder="mojafirma" /><span class="input-group-text">.fakturownia.pl</span></div></div>

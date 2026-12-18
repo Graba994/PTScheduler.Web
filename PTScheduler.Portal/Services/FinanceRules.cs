@@ -62,6 +62,52 @@ public static class FinanceRules
         return Math.Round(soFar / elapsed * total, 2);
     }
 
+    /// <summary>
+    /// Dokument z Fakturowni dubluje wpłatę z platformy, gdy nabywca to trener z Hantly, a w ewidencji jest jego wpłata
+    /// na tę samą kwotę w ciągu ±31 dni. Taki dokument zostaje w rejestrze, ale nie wlicza się drugi raz do przychodu.
+    /// </summary>
+    public static bool IsPlatformDuplicate(decimal gross, DateOnly date, int? tenantId,
+        IEnumerable<(int? TenantId, decimal Amount, DateOnly Date)> platformPayments) =>
+        tenantId is not null && platformPayments.Any(p => p.TenantId == tenantId
+            && Math.Abs(p.Amount - gross) <= 0.01m && Math.Abs(p.Date.DayNumber - date.DayNumber) <= 31);
+
+    /// <summary>Kategoria kosztu z nazwy dostawcy i pozycji (np. Hostinger → serwer, OVH domena → domeny).</summary>
+    public static string GuessExpenseCategory(string? vendor, string? description)
+    {
+        var t = $"{vendor} {description}".ToLowerInvariant();
+        bool Has(params string[] words) => words.Any(t.Contains);
+        if (Has("domen", "domain", ".pl ", "dns")) return "domeny";
+        if (Has("hosting", "serwer", "server", "vps", "hostinger", "ovh", "hetzner", "cloud", "bunny", "cdn")) return "serwer";
+        if (Has("biuro rachunk", "księgow", "ksiegow", "fakturownia", "infakt", "wfirma")) return "księgowość";
+        if (Has("reklam", "facebook", "meta ", "google ads", "marketing", "ads")) return "marketing";
+        if (Has("orange", "play ", "plus ", "t-mobile", "internet", "abonament tel", "telefon")) return "telefon i internet";
+        if (Has("kurs", "szkolen", "udemy", "konferenc")) return "szkolenia";
+        if (Has("laptop", "komputer", "monitor", "telefon ", "sprzęt", "x-kom", "media expert", "morele")) return "sprzęt";
+        if (Has("licencj", "subskryp", "oprogramow", "software", "github", "openai", "anthropic", "openrouter", "elevenlabs", "adobe", "canva")) return "oprogramowanie";
+        return "inne";
+    }
+
+    /// <summary>
+    /// Próg powiadomienia o limicie kwartału: 100 — przekroczony, 90/80 — wykorzystany procent,
+    /// 60 — w tym tempie limit pęknie przed końcem kwartału (prognoza), 0 — nic do wysłania.
+    /// </summary>
+    public static int AlertLevel(decimal total, decimal limit, decimal forecast, bool exceeded) =>
+        exceeded || (limit > 0 && total > limit) ? 100
+        : limit <= 0 ? 0
+        : total >= limit * 0.9m ? 90
+        : total >= limit * 0.8m ? 80
+        : forecast > limit && total >= limit * 0.4m ? 60
+        : 0;
+
+    /// <summary>Czy próg trzeba zgłosić: inny kwartał niż ostatnie powiadomienie albo wyższy próg (liczbowo, nie tekstowo).</summary>
+    public static bool ShouldAlert(string? lastSent, int year, int quarter, int level)
+    {
+        if (level <= 0) return false;
+        var prefix = $"{year}-Q{quarter}-";
+        if (string.IsNullOrEmpty(lastSent) || !lastSent.StartsWith(prefix, StringComparison.Ordinal)) return true;
+        return !int.TryParse(lastSent[prefix.Length..], out var sent) || level > sent;
+    }
+
     /// <summary>„ok” do 80% limitu, „warn” do 100%, „danger” powyżej.</summary>
     public static string Tone(decimal value, decimal limit) =>
         limit <= 0 ? "muted" : value > limit ? "danger" : value >= limit * 0.8m ? "warn" : "ok";

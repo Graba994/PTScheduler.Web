@@ -19,6 +19,7 @@ public class AccountingService(
     SiteSettingsService settings,
     FakturowniaClient fakturownia,
     EmailService email,
+    IConfiguration config,
     ILogger<AccountingService> logger)
 {
     public static readonly TimeZoneInfo Tz = FindWarsaw();
@@ -29,6 +30,7 @@ public class AccountingService(
         TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(d.ToDateTime(TimeOnly.MinValue), DateTimeKind.Unspecified), Tz);
 
     public const int MaxProviderAttempts = 12;
+    private string PanelUrl(string path) => PortalUrls.Public(config) + path;
     public static readonly string[] ExpenseCategories = ["serwer", "domeny", "oprogramowanie", "księgowość", "marketing", "sprzęt", "szkolenia", "telefon i internet", "inne"];
 
     // ── Ustawienia ──
@@ -817,11 +819,24 @@ public class AccountingService(
     /// Zapisuje wybrane dokumenty z Fakturowni w Hantly (jeden rejestr wszystkich dokumentów). Do ewidencji dopisuje je
     /// tylko na życzenie — sprzedaż z platformy już w niej jest, więc dopisanie jej drugi raz zawyżyłoby przychód i limit.
     /// </summary>
-    public async Task<int> ImportAsync(IEnumerable<ImportCandidate> chosen, bool addToLedger, string actor)
+    public async Task<int> ImportAsync(IEnumerable<ImportCandidate> chosen, bool addToLedger, string actor) =>
+        (await ImportCoreAsync(chosen, addToLedger ? LedgerAll : LedgerNone, actor)).Imported;
+
+    private const int LedgerNone = 0, LedgerAll = 1, LedgerSmart = 2;
+
+    // LedgerSmart (pobieranie automatyczne): sprzedaż spoza platformy trafia do ewidencji, a dokument, który dubluje
+    // wpłatę trenera z Hantly (ten sam nabywca, kwota i ±31 dni), zostaje tylko w rejestrze — przychód nie liczy się dwa razy.
+    private async Task<(int Imported, int Ledger)> ImportCoreAsync(IEnumerable<ImportCandidate> chosen, int ledgerMode, string actor)
     {
         var s = await GetSettingsAsync();
         await using var db = await dbFactory.CreateDbContextAsync();
         var count = 0;
+        var ledgerAdded = 0;
+        var platform = ledgerMode == LedgerSmart
+            ? (await db.SalesLedger.AsNoTracking().Where(l => l.Source == "payment" && !l.Excluded && l.TenantId != null)
+                .Select(l => new { l.TenantId, l.Amount, l.Date }).ToListAsync())
+                .Select(l => (l.TenantId, l.Amount, l.Date)).ToList()
+            : [];
         foreach (var c in chosen.Where(c => c.Importable))
         {
             var r = c.Doc;
@@ -871,11 +886,19 @@ public class AccountingService(
             db.SalesDocuments.Add(doc);
             await db.SaveChangesAsync();
             Log(db, actor, "doc-import", "document", doc.Id, $"Pobrano {SalesDocumentKinds.Label(kind).ToLowerInvariant()} {r.Number} z Fakturowni · {r.BuyerName} · {FinanceRules.Money(r.Gross)}");
-            if (addToLedger) AddImportedEntry(db, doc, actor);
+            var toLedger = ledgerMode switch
+            {
+                LedgerAll => true,
+                LedgerSmart when kind == SalesDocumentKinds.Correction =>
+                    corrects is int oid && await db.SalesLedger.AnyAsync(l => l.DocumentId == oid && l.Source == "import" && !l.Excluded),
+                LedgerSmart => !FinanceRules.IsPlatformDuplicate(doc.Gross, doc.PaidDate ?? doc.SaleDate, doc.TenantId, platform),
+                _ => false
+            };
+            if (toLedger) { AddImportedEntry(db, doc, actor); ledgerAdded++; }
             await db.SaveChangesAsync();
             count++;
         }
-        return count;
+        return (count, ledgerAdded);
     }
 
     private static void AddImportedEntry(PortalDbContext db, SalesDocument doc, string actor)
@@ -920,8 +943,71 @@ public class AccountingService(
         var from = (last ?? s.Start ?? Today).AddDays(-3);
         var (list, error) = await PreviewImportAsync(from, Today, ct);
         if (list is null) return (0, error);
-        var count = await ImportAsync(list.Where(c => c.Importable), addToLedger: false, actor);
+        var (count, ledger) = await ImportCoreAsync(list.Where(c => c.Importable), LedgerSmart, actor);
+        if (ledger > 0)
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
+            Log(db, actor, "doc-import", null, null, $"Z Fakturowni do ewidencji: {ledger} dok. (sprzedaż spoza platformy)");
+            await db.SaveChangesAsync(ct);
+        }
         await settings.SetAsync(K.FinanceFakturowniaImportedTo, Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+
+        // Koszty (wydatki) z Fakturowni — osobny znacznik, żeby pierwsze pobranie sięgnęło od początku księgowości.
+        var lastCost = DateOnly.TryParseExact(await settings.GetAsync(K.FinanceFakturowniaCostsImportedTo), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var dc) ? dc : (DateOnly?)null;
+        var (costs, costError) = await ImportExpensesAsync((lastCost ?? s.Start ?? Today.AddDays(-90)).AddDays(-7), Today, actor, ct);
+        if (costError is null)
+            await settings.SetAsync(K.FinanceFakturowniaCostsImportedTo, Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        return (count + costs, costError);
+    }
+
+    /// <summary>
+    /// Koszty z Fakturowni → Koszty w Hantly (z PDF jako dowodem). Bez dublowania: po Id z Fakturowni,
+    /// a koszt wpisany wcześniej ręcznie (ten sam numer dokumentu i kwota) zostaje powiązany zamiast dodany drugi raz.
+    /// </summary>
+    public async Task<(int Count, string? Error)> ImportExpensesAsync(DateOnly from, DateOnly to, string actor, CancellationToken ct = default)
+    {
+        var (items, error) = await fakturownia.ListExpensesAsync(from, to, ct);
+        if (items is null) return (0, error);
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var count = 0;
+        foreach (var x in items.OrderBy(i => i.Date))
+        {
+            if (await db.Expenses.AnyAsync(e => e.ExternalId == x.Id, ct)) continue;
+            var manual = await db.Expenses.FirstOrDefaultAsync(e => e.ExternalId == null && e.DeletedAt == null
+                && e.DocumentNumber == x.Number && e.Amount == x.Gross, ct);
+            if (manual is not null)
+            {
+                manual.ExternalId = x.Id;
+                await db.SaveChangesAsync(ct);
+                continue;
+            }
+            var e = new Expense
+            {
+                Date = x.Date,
+                Amount = x.Gross,
+                Vendor = Clip(x.Vendor, 200),
+                Description = Clip(x.Currency == "PLN" ? x.Description : $"{x.Description} ({x.Currency})", 500),
+                Category = FinanceRules.GuessExpenseCategory(x.Vendor, x.Description),
+                DocumentNumber = Clip(x.Number, 100),
+                ExternalId = x.Id,
+                CreatedBy = "import: Fakturownia"
+            };
+            try
+            {
+                if (await fakturownia.PdfAsync(x.Id, ct) is { Length: > 0 and < 8_000_000 } pdf)
+                {
+                    e.Attachment = pdf;
+                    e.AttachmentName = Clip($"{x.Number}.pdf".Replace('/', '-'), 200);
+                    e.AttachmentType = "application/pdf";
+                }
+            }
+            catch (Exception ex) { logger.LogInformation(ex, "PDF kosztu {Number} z Fakturowni niedostępny.", x.Number); }
+            db.Expenses.Add(e);
+            await db.SaveChangesAsync(ct);
+            Log(db, actor, "expense-import", "expense", e.Id, $"{x.Vendor} · {x.Number} · {FinanceRules.Money(x.Gross)} (Fakturownia)");
+            await db.SaveChangesAsync(ct);
+            count++;
+        }
         return (count, null);
     }
 
@@ -1269,17 +1355,26 @@ public class AccountingService(
     {
         var o = await OverviewAsync();
         if (o.Quarter is not { } q) return;
-        var level = q.ExceededOn is not null ? 100 : q.Total >= q.Limit * 0.8m ? 80 : 0;
-        if (level == 0) return;
+        var level = FinanceRules.AlertLevel(q.Total, q.Limit, q.Forecast, q.ExceededOn is not null);
         var key = $"{q.Year}-Q{q.Quarter}-{level}";
         var sent = await settings.GetAsync(K.FinanceLimitAlertSent);
-        if (string.Compare(sent, key, StringComparison.Ordinal) >= 0 && sent.StartsWith($"{q.Year}-Q{q.Quarter}-", StringComparison.Ordinal)) return;
+        if (!FinanceRules.ShouldAlert(sent, q.Year, q.Quarter, level)) return;
         var to = await settings.GetAsync(K.AdminNotificationEmail);
         if (string.IsNullOrWhiteSpace(to)) return;
-        var body = level == 100
-            ? $"<p>Przychód w {q.Quarter}. kwartale przekroczył limit działalności nierejestrowanej ({Enc(FinanceRules.Money(q.Limit))}) dnia <b>{q.ExceededOn:dd.MM.yyyy}</b>.</p><p>Działalność staje się firmą od dnia przekroczenia, jeśli w ciągu 7 dni — do <b>{q.Deadline:dd.MM.yyyy}</b> — złożysz wniosek do CEIDG. Sprawdź szczegóły z księgową.</p>"
-            : $"<p>Wykorzystano {q.Percent}% limitu działalności nierejestrowanej w {q.Quarter}. kwartale: {Enc(FinanceRules.Money(q.Total))} z {Enc(FinanceRules.Money(q.Limit))}.</p><p>Zostało {Enc(FinanceRules.Money(q.Left))}. Warto przygotować wniosek do CEIDG.</p>";
-        var (ok, _) = await email.SendAsync(to, level == 100 ? "Księgowość: przekroczony limit kwartalny" : $"Księgowość: {q.Percent}% limitu kwartalnego", body);
+        var link = "<p><a href=\"" + Enc(PanelUrl("/panel/ksiegowosc")) + "\">Otwórz Księgowość</a></p>";
+        var body = level switch
+        {
+            100 => $"<p>Przychód w {q.Quarter}. kwartale przekroczył limit działalności nierejestrowanej ({Enc(FinanceRules.Money(q.Limit))}) dnia <b>{q.ExceededOn:dd.MM.yyyy}</b>.</p><p>Działalność staje się firmą od dnia przekroczenia, jeśli w ciągu 7 dni — do <b>{q.Deadline:dd.MM.yyyy}</b> — złożysz wniosek do CEIDG. Sprawdź szczegóły z księgową.</p>",
+            60 => $"<p>W tym tempie przekroczysz limit działalności nierejestrowanej w {q.Quarter}. kwartale.</p><p>Do dziś: {Enc(FinanceRules.Money(q.Total))} z {Enc(FinanceRules.Money(q.Limit))}. Prognoza na koniec kwartału: <b>{Enc(FinanceRules.Money(q.Forecast))}</b>. Zostało {Enc(FinanceRules.Money(q.Left))}.</p><p>Warto już przygotować wniosek do CEIDG albo przesunąć część sprzedaży na kolejny kwartał.</p>",
+            _ => $"<p>Wykorzystano <b>{q.Percent}%</b> limitu działalności nierejestrowanej w {q.Quarter}. kwartale: {Enc(FinanceRules.Money(q.Total))} z {Enc(FinanceRules.Money(q.Limit))}.</p><p>Zostało {Enc(FinanceRules.Money(q.Left))}. Prognoza na koniec kwartału: {Enc(FinanceRules.Money(q.Forecast))}. Przygotuj wniosek do CEIDG, żeby założyć firmę bez nerwów.</p>"
+        } + link;
+        var subject = level switch
+        {
+            100 => "Księgowość: przekroczony limit kwartalny",
+            60 => "Księgowość: w tym tempie limit kwartału pęknie",
+            _ => $"Księgowość: {q.Percent}% limitu kwartalnego"
+        };
+        var (ok, _) = await email.SendAsync(to, subject, body);
         if (!ok) return;
         await settings.SetAsync(K.FinanceLimitAlertSent, key);
         await using var db = await dbFactory.CreateDbContextAsync();
