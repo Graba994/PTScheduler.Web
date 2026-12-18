@@ -15,6 +15,15 @@ public interface IBrandingService
     Task DeletePwaIconAsync();
     Task DeleteLoginBackgroundAsync();
 
+    /// <summary>Czy przy wgraniu automatycznie usunięto jednolite tło logo (oryginał czeka na przywrócenie).</summary>
+    bool LogoBackgroundRemoved => false;
+
+    /// <summary>Usuwa jednolite tło z obecnego logo; zwraca nową ścieżkę albo null, gdy tła nie wykryto.</summary>
+    Task<string?> RemoveLogoBackgroundAsync() => Task.FromResult<string?>(null);
+
+    /// <summary>Przywraca logo z oryginalnym tłem; zwraca nową ścieżkę albo null, gdy nie ma oryginału.</summary>
+    Task<string?> RestoreLogoBackgroundAsync() => Task.FromResult<string?>(null);
+
     /// <summary>Konfigurator startu: zmienia tylko nazwę studia i/lub kolor marki (null = bez zmian), resztę zostawia.</summary>
     async Task SetIdentityAsync(string? companyName, string? theme)
     {

@@ -101,6 +101,49 @@ public class BrandStartTests
         fav.GetPixel(0, 0).Alpha.Should().Be(0);
     }
 
+    private static byte[] LogoOn(SKColor bg)
+    {
+        using var bmp = new SKBitmap(200, 200);
+        using (var c = new SKCanvas(bmp))
+        {
+            c.Clear(bg);
+            using var purple = new SKPaint { Color = new SKColor(0x7C, 0x3A, 0xED), IsAntialias = true };
+            c.DrawCircle(100, 100, 70, purple);
+            using var white = new SKPaint { Color = SKColors.White };
+            c.DrawRect(90, 70, 20, 60, white); // biały element WEWNĄTRZ logo — ma zostać
+        }
+        using var img = SKImage.FromBitmap(bmp);
+        return img.Encode(SKEncodedImageFormat.Png, 100).ToArray();
+    }
+
+    [Fact]
+    public void White_background_is_removed_but_white_inside_logo_stays()
+    {
+        var png = LogoBackgroundRemover.TryRemove(LogoOn(SKColors.White));
+        png.Should().NotBeNull();
+        using var bmp = SKBitmap.Decode(png);
+        bmp.GetPixel(2, 2).Alpha.Should().Be(0);           // tło przezroczyste
+        bmp.GetPixel(100, 40).Alpha.Should().Be(255);      // fiolet zostaje
+        var inner = bmp.GetPixel(100, 100);                 // biały element w środku koła
+        inner.Alpha.Should().Be(255);
+        inner.Red.Should().BeGreaterThan(240);
+    }
+
+    [Fact]
+    public void Colored_flat_background_is_removed_too() =>
+        LogoBackgroundRemover.TryRemove(LogoOn(new SKColor(0xF3, 0xF4, 0xF6))).Should().NotBeNull();
+
+    [Fact]
+    public void Transparent_logo_and_busy_photo_are_left_alone()
+    {
+        LogoBackgroundRemover.TryRemove(Png(SKColors.Black)).Should().BeNull("obramowanie już przezroczyste");
+        using var bmp = new SKBitmap(120, 120);
+        var rnd = new Random(7);
+        for (var y = 0; y < 120; y++) for (var x = 0; x < 120; x++) bmp.SetPixel(x, y, new SKColor((byte)rnd.Next(256), (byte)rnd.Next(256), (byte)rnd.Next(256)));
+        using var img = SKImage.FromBitmap(bmp);
+        LogoBackgroundRemover.TryRemove(img.Encode(SKEncodedImageFormat.Png, 100).ToArray()).Should().BeNull("zdjęcie bez jednolitego tła");
+    }
+
     [Fact]
     public void Start_gate_opens_only_new_unfinished_installs()
     {

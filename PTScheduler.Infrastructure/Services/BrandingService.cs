@@ -47,7 +47,63 @@ public class BrandingService(IDbContextFactory<ApplicationDbContext> dbFactory, 
         using var buffer = new MemoryStream();
         await stream.CopyToAsync(buffer);
         var bytes = buffer.ToArray();
-        var path = await SaveFileAsync(new MemoryStream(bytes), fileName, "logo");
+        var dir = Path.Combine(webRoot.WebRootPath, "branding");
+        Directory.CreateDirectory(dir);
+        foreach (var old in Directory.GetFiles(dir, OriginalLogo + ".*")) File.Delete(old);
+
+        // Jednolite tło (np. białe z JPG) usuwamy od razu — logo ładnie leży na kolorze marki.
+        // Oryginał zostaje obok, żeby jednym kliknięciem przywrócić tło.
+        string path;
+        if (!fileName.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) && Photos.LogoBackgroundRemover.TryRemove(bytes) is { } clean)
+        {
+            await File.WriteAllBytesAsync(Path.Combine(dir, OriginalLogo + Path.GetExtension(fileName).ToLowerInvariant()), bytes);
+            path = await SaveFileAsync(new MemoryStream(clean), "logo.png", "logo");
+            bytes = clean;
+        }
+        else path = await SaveFileAsync(new MemoryStream(bytes), fileName, "logo");
+
+        await using var db = dbFactory.CreateDbContext();
+        await UpdatePath(db, b => b.LogoPath = path);
+        await IconsFromLogoAsync(db, bytes, path);
+        return path;
+    }
+
+    private const string OriginalLogo = "logo-original";
+
+    /// <summary>Czy przy wgraniu usunięto tło logo (jest oryginał do przywrócenia).</summary>
+    public bool LogoBackgroundRemoved =>
+        Directory.Exists(Path.Combine(webRoot.WebRootPath, "branding"))
+        && Directory.GetFiles(Path.Combine(webRoot.WebRootPath, "branding"), OriginalLogo + ".*").Length > 0;
+
+    /// <summary>Usuwa jednolite tło z obecnego logo (np. wgranego przed tą funkcją). Null = nie ma czego usunąć.</summary>
+    public async Task<string?> RemoveLogoBackgroundAsync()
+    {
+        await using var db = dbFactory.CreateDbContext();
+        var b = await db.AppBrandings.FirstOrDefaultAsync();
+        if (string.IsNullOrEmpty(b?.LogoPath) || b.LogoPath.EndsWith(".svg", StringComparison.OrdinalIgnoreCase)) return null;
+        var full = Path.Combine(webRoot.WebRootPath, b.LogoPath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
+        if (!File.Exists(full)) return null;
+        var bytes = await File.ReadAllBytesAsync(full);
+        if (Photos.LogoBackgroundRemover.TryRemove(bytes) is not { } clean) return null;
+        var dir = Path.Combine(webRoot.WebRootPath, "branding");
+        foreach (var old in Directory.GetFiles(dir, OriginalLogo + ".*")) File.Delete(old);
+        await File.WriteAllBytesAsync(Path.Combine(dir, OriginalLogo + Path.GetExtension(full).ToLowerInvariant()), bytes);
+        var path = await SaveFileAsync(new MemoryStream(clean), "logo.png", "logo");
+        b.LogoPath = path;
+        await db.SaveChangesAsync();
+        await IconsFromLogoAsync(db, clean, path);
+        return path;
+    }
+
+    /// <summary>Przywraca logo z tłem (oryginał z wgrania); ikony z logo robią się od nowa.</summary>
+    public async Task<string?> RestoreLogoBackgroundAsync()
+    {
+        var dir = Path.Combine(webRoot.WebRootPath, "branding");
+        var original = Directory.Exists(dir) ? Directory.GetFiles(dir, OriginalLogo + ".*").FirstOrDefault() : null;
+        if (original is null) return null;
+        var bytes = await File.ReadAllBytesAsync(original);
+        var path = await SaveFileAsync(new MemoryStream(bytes), Path.GetFileName(original), "logo");
+        File.Delete(original);
         await using var db = dbFactory.CreateDbContext();
         await UpdatePath(db, b => b.LogoPath = path);
         await IconsFromLogoAsync(db, bytes, path);
@@ -169,6 +225,9 @@ public class BrandingService(IDbContextFactory<ApplicationDbContext> dbFactory, 
         if (b is null) return;
         DeleteFile(b.LogoPath);
         b.LogoPath = null;
+        var brandingDir = Path.Combine(webRoot.WebRootPath, "branding");
+        if (Directory.Exists(brandingDir))
+            foreach (var old in Directory.GetFiles(brandingDir, OriginalLogo + ".*")) File.Delete(old);
         // Ikony zrobione z tego logo znikają razem z nim (ręcznie wgrane zostają).
         if (FaviconIsAuto(b.FaviconPath)) { DeleteFile(b.FaviconPath); b.FaviconPath = null; }
         if (PwaIsAuto)

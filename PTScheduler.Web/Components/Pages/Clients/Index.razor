@@ -278,6 +278,8 @@ else
     private bool _showImport;
     /// <summary>?import=1 — od razu okno importu (np. z konfiguratora „Pierwsze ustawienia”).</summary>
     [SupplyParameterFromQuery(Name = "import")] public int? ImportQuery { get; set; }
+    /// <summary>?wroc=witaj — import otwarty z konfiguratora startu: po zamknięciu okna wracamy do kroku „Pierwsi klienci”.</summary>
+    [SupplyParameterFromQuery(Name = "wroc")] public string? Back { get; set; }
     private bool _importing;
     private string? _importError;
     private CsvImportResult? _importResult;
@@ -416,6 +418,7 @@ else
         _impTable = null; _impCandidates = []; _impText = null;
         _importResult = null;
         _importError = null;
+        if (Back == "witaj") Nav.NavigateTo("/witaj?krok=client");
     }
 }
 
