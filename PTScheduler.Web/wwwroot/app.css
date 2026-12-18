@@ -5156,7 +5156,7 @@ a.wz-alt-card:hover { border-color: var(--c-primary); color: inherit; }
 .wz-app-head { display: flex; align-items: center; gap: 8px; }
 .wz-app-head b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wz-app-mono { flex-shrink: 0; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 13px; background: var(--c-primary); }
-.wz-app-logo { flex-shrink: 0; width: 34px; height: 34px; border-radius: 10px; object-fit: contain; background: #fff; }
+.wz-app-logo { flex-shrink: 0; width: 34px; height: 34px; border-radius: 10px; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .25)); }
 .wz-app-title { font-weight: 800; font-size: 17px; margin-top: 2px; }
 .wz-app-k { font-size: 10px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: #6b6680; margin-top: 2px; }
 .wz-app-block { display: flex; flex-direction: column; gap: 6px; border-radius: 14px; transition: box-shadow .3s, background .3s; }
@@ -5183,7 +5183,16 @@ a.wz-choice { color: inherit; text-decoration: none; }
 .wz-sub { font-size: .85rem; font-weight: 700; margin: .9rem 0 .4rem; }
 .wz-logo { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
 .wz-logo-prev { width: 84px; height: 84px; flex-shrink: 0; border-radius: 22px; display: grid; place-items: center; background: var(--bs-tertiary-bg); border: 1.5px dashed var(--bs-border-color); overflow: hidden; }
-.wz-logo-prev img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+.wz-logo-prev img { width: 100%; height: 100%; object-fit: contain; padding: 6px; }
+/* szachownica = widać, że logo nie ma tła */
+.wz-logo.got .wz-logo-prev { background: repeating-conic-gradient(#eceaf3 0% 25%, #fff 0% 50%) 50% / 14px 14px; }
+.wz-bg-line { display: flex; flex-wrap: wrap; gap: .25rem .9rem; align-items: center; }
+.wz-intro { padding: .85rem 1rem; border-radius: 1rem; border: 1px solid var(--bs-border-color); transition: border-color .2s, background .2s; }
+.wz-intro.on { border-color: color-mix(in srgb, var(--c-primary) 35%, var(--bs-border-color)); background: color-mix(in srgb, var(--c-primary) 4%, var(--bs-body-bg)); }
+.wz-intro-row { display: flex; flex-wrap: wrap; gap: .6rem 1.2rem; margin-top: .7rem; align-items: center; }
+.wz-login-top .wz-mark:has(img) { background: transparent; box-shadow: none; }
+.wz-login-top .wz-mark img { filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .3)); }
+.wz-bg-ok { display: inline-flex; gap: .35rem; align-items: center; font-size: .8rem; font-weight: 600; color: #059669; }
 .wz-logo-prev > span { font-weight: 800; font-size: 1.6rem; color: #fff; background: var(--c-primary); width: 100%; height: 100%; display: grid; place-items: center; }
 .wz-logo-act { display: flex; flex-direction: column; gap: .35rem; min-width: 0; flex: 1 1 200px; }
 .wz-logo-act > .btn { align-self: flex-start; }
@@ -5320,7 +5329,7 @@ button.wz-later { border: 0; background: none; padding: 0; cursor: pointer; }
 .wz-spark { position: absolute; width: 10px; height: 10px; border-radius: 50%; pointer-events: none; z-index: 4; box-shadow: 0 0 0 2px #fff; }
 .wz-scene { width: 100%; min-height: 540px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; animation: wz-in .35s ease both; }
 .wz-mark { display: grid; place-items: center; overflow: hidden; border-radius: 12px; background: var(--c-primary); color: var(--c-primary-text, #fff); font-weight: 800; }
-.wz-mark img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+.wz-mark img { width: 100%; height: 100%; object-fit: contain; }
 .wz-login { width: 270px; border-radius: 22px; overflow: hidden; background: #fff; color: #14121c; box-shadow: 0 30px 60px -30px rgba(15, 23, 42, .55); }
 .wz-login-top { height: 130px; display: grid; place-items: center; background: radial-gradient(circle at 20% 10%, color-mix(in srgb, var(--c-primary) 55%, #fff), var(--c-primary) 65%); background-size: cover; background-position: center; }
 .wz-login-top .wz-mark { width: 64px; height: 64px; font-size: 1.6rem; border-radius: 18px; background: #fff; color: var(--c-primary); box-shadow: 0 10px 24px rgba(0, 0, 0, .22); }
@@ -5349,7 +5358,7 @@ button.wz-later { border: 0; background: none; padding: 0; cursor: pointer; }
 .wz-mark-big img { background: transparent; }
 .wz-land { animation: wz-land .7s cubic-bezier(.2, 1.2, .4, 1) both; }
 /* telefon w podglądzie w kolorze marki */
-.wz-scr .wz-app-head { margin: 0 -12px; padding: 10px 12px; background: var(--c-primary); color: var(--c-primary-text, #fff); }
+.wz-scr .wz-app-head { margin: -9px -12px 0; padding: 10px 12px; background: var(--c-primary); color: var(--c-primary-text, #fff); }
 .wz-scr .wz-bar { margin: 0 -12px; padding: 10px 20px 0; background: var(--c-primary); color: var(--c-primary-text, #fff); }
 .wz-scr .wz-app-mono { background: var(--c-primary-text, #fff); color: var(--c-primary); }
 .wz-confetti { position: fixed; inset: 0; pointer-events: none; z-index: 3000; overflow: hidden; }

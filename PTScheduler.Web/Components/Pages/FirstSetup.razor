@@ -30,6 +30,7 @@
 @inject PTScheduler.Web.Services.PlatformHelpService Help
 @inject PTScheduler.Web.Services.MessageDraftService Drafts
 @inject IWebHostEnvironment Env
+@inject IIntroSessionService Intro
 
 @* Pierwsze ustawienia po publikacji z kreatora: kilka krótkich kroków w jednym miejscu, wszystko wypełnione z góry.
    (Kto prowadzi treningi) → godziny pracy → oferta → zasady odwołań → logo i asystent → strona główna →
@@ -271,6 +272,39 @@
                                 }
                             </div>
                             <button type="button" class="wz-add" @onclick="AddPack"><i class="bi bi-plus-lg"></i>Dodaj pakiet</button>
+
+                            @if (_trainerId is not null)
+                            {
+                                @* Bez tego przyciski „Umów pierwszy trening” na stronie głównej prowadzą do „Rezerwacja niedostępna”. *@
+                                <div class="wz-label mt-4">Pierwsze spotkanie dla nowych osób</div>
+                                <div class="wz-intro @(_introOn ? "on" : "")">
+                                    <div class="form-check form-switch m-0">
+                                        <input id="wz-intro" class="form-check-input" type="checkbox" role="switch" checked="@_introOn" @onchange="e => _introOn = e.Value is true" />
+                                        <label class="form-check-label fw-semibold" for="wz-intro">Nowe osoby zapisują się same ze strony</label>
+                                    </div>
+                                    <p class="wz-muted mt-1 mb-0">Przycisk „Umów pierwszy trening” na Twojej stronie prowadzi tutaj: nowa osoba wybiera wolny termin z Twoich godzin pracy i zostawia kontakt.</p>
+                                    @if (_introOn)
+                                    {
+                                        <div class="wz-intro-row">
+                                            <div class="wz-chips" role="radiogroup" aria-label="Czas pierwszego spotkania">
+                                                @foreach (var m in IntroDurations)
+                                                {
+                                                    var min = m;
+                                                    <button type="button" role="radio" aria-checked="@(_introMinutes == min ? "true" : "false")" class="wz-chip @(_introMinutes == min ? "on" : "")" @onclick="() => _introMinutes = min">@min min</button>
+                                                }
+                                            </div>
+                                            <div class="wz-chips" role="radiogroup" aria-label="Cena pierwszego spotkania">
+                                                <button type="button" role="radio" aria-checked="@(_introFree ? "true" : "false")" class="wz-chip @(_introFree ? "on" : "")" @onclick="() => _introFree = true">Bezpłatnie</button>
+                                                <button type="button" role="radio" aria-checked="@(!_introFree ? "true" : "false")" class="wz-chip @(!_introFree ? "on" : "")" @onclick="() => _introFree = false">Płatne</button>
+                                                @if (!_introFree)
+                                                {
+                                                    <span class="wz-money"><input type="number" min="0" step="10" class="form-control form-control-sm" aria-label="Cena pierwszego spotkania" @bind="_introPrice" @bind:event="oninput" /><span>zł</span></span>
+                                                }
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            }
                             @Error()
                             <div class="wz-nav">
                                 <button type="button" class="btn btn-link text-muted" @onclick="NextAsync">Pomiń</button>
@@ -398,7 +432,19 @@
                                         <small>PNG, SVG albo JPG do 2 MB — najlepiej kwadratowe, na przezroczystym tle.</small>
                                         @if (!string.IsNullOrEmpty(_logo))
                                         {
-                                            <button type="button" class="btn btn-link btn-sm text-danger p-0 align-self-start" @onclick="RemoveLogoAsync">Usuń logo</button>
+                                            <span class="wz-bg-line">
+                                                @if (_bgRemoved)
+                                                {
+                                                    <span class="wz-bg-ok"><i class="bi bi-magic"></i>Tło usunięte automatycznie</span>
+                                                    <button type="button" class="btn btn-link btn-sm p-0" disabled="@_logoBusy" @onclick="RestoreBgAsync">Przywróć tło</button>
+                                                }
+                                                else if (!_logo.EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
+                                                {
+                                                    <button type="button" class="btn btn-link btn-sm p-0" disabled="@_logoBusy" @onclick="RemoveBgAsync"><i class="bi bi-magic me-1"></i>Usuń tło z logo</button>
+                                                }
+                                                <button type="button" class="btn btn-link btn-sm text-danger p-0" @onclick="RemoveLogoAsync">Usuń logo</button>
+                                            </span>
+                                            @if (_bgNote is not null) { <small>@_bgNote</small> }
                                         }
                                     </div>
                                 </div>
@@ -721,7 +767,7 @@
                                     <span><b>Wyślij link do zapisów</b><small>Klient sam założy konto i wybierze termin.</small></span>
                                     <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => CopyAsync(BookUrl)">@(_copied == BookUrl ? "Skopiowano ✓" : "Kopiuj link")</button>
                                 </div>
-                                <a class="wz-alt-card" href="/clients?import=1">
+                                <a class="wz-alt-card" href="/clients?import=1&wroc=witaj">
                                     <i class="bi bi-file-earmark-spreadsheet"></i>
                                     <span><b>Masz listę klientów?</b><small>Zaimportuj ją z Excela albo pliku CSV.</small></span>
                                     <i class="bi bi-chevron-right"></i>
@@ -860,7 +906,7 @@
                                     <b>@AppHost</b>
                                     <div class="d-flex gap-2 flex-wrap mt-2">
                                         <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => CopyAsync(Nav.BaseUri)"><i class="bi bi-copy me-1"></i>@(_copied == Nav.BaseUri ? "Skopiowano ✓" : "Kopiuj")</button>
-                                        <a class="btn btn-sm btn-outline-secondary" href="/book" target="_blank" rel="noopener"><i class="bi bi-eye me-1"></i>Zobacz, co widzi klient</a>
+                                        <a class="btn btn-sm btn-outline-secondary" href="/" target="_blank" rel="noopener"><i class="bi bi-eye me-1"></i>Zobacz, co widzi klient</a>
                                     </div>
                                 </div>
                             </div>
@@ -1437,6 +1483,7 @@
             _favicon = brand.FaviconPath;
             _pwaIcon = brand.PwaIconPath;
             _loginBg = brand.LoginBackgroundPath;
+            _bgRemoved = Branding.LogoBackgroundRemoved;
         }
         catch (Exception) { }
         try { _assistant = await Platform.GetConfigAsync(); } catch (Exception) { }
@@ -1464,6 +1511,7 @@
             _steps.Add("offer");
         }
         await LoadOfferAsync();
+        await LoadIntroAsync();
         if (_trainerId is not null)
         {
             _steps.Add("rules");
@@ -1634,6 +1682,40 @@
         _packs.Add(new PackRow { Name = "Pakiet 10 treningów", Count = 10, Price = price, TypeKey = type?.Key ?? "" });
     }
 
+    // ── Pierwsze spotkanie (sesja wstępna, /book) ──
+    private static readonly int[] IntroDurations = [30, 45, 60];
+    private bool _introOn = true, _introFree = true;
+    private int _introMinutes = 30;
+    private decimal? _introPrice;
+    private IntroSessionConfigDto? _intro;
+
+    private async Task LoadIntroAsync()
+    {
+        if (_trainerId is null) return;
+        try { _intro = await Intro.GetConfigAsync(_trainerId); } catch (Exception) { _intro = null; }
+        if (_intro is null) return; // nowa aplikacja: domyślnie włączone, 30 min, bezpłatnie
+        _introOn = _intro.IsActive;
+        _introMinutes = _intro.DurationMinutes;
+        _introFree = _intro.IsFree;
+        _introPrice = _intro.IsFree ? null : Plain(_intro.Price);
+    }
+
+    private async Task SaveIntroAsync()
+    {
+        if (_trainerId is null) return;
+        await Intro.SaveConfigAsync(_trainerId, new SaveIntroConfigDto
+        {
+            DurationMinutes = _introMinutes,
+            IsFree = _introFree || _introPrice is not > 0,
+            Price = _introFree ? 0 : _introPrice ?? 0,
+            PromoPrice = _intro?.PromoPrice,
+            PromoValidUntil = _intro?.PromoValidUntil,
+            Description = _intro?.Description,
+            IsActive = _introOn,
+        });
+        _intro = await Intro.GetConfigAsync(_trainerId);
+    }
+
     private async Task SaveOfferAsync()
     {
         if (_types.Any(t => t.Active && string.IsNullOrWhiteSpace(t.Name) && t.Id > 0)) { _error = "Podaj nazwę każdego treningu."; return; }
@@ -1678,6 +1760,7 @@
                 if (p.Id == 0) p.Id = await Packages.CreateAsync(dto, _userId);
                 else await Packages.UpdateAsync(p.Id, dto);
             }
+            await SaveIntroAsync();
             await LoadOfferAsync();
             _saved.Add("offer");
         });
@@ -1797,6 +1880,8 @@
             _saved.Add("look");
             _siteVersion++;
             _logoVersion++;
+            _bgRemoved = Branding.LogoBackgroundRemoved;
+            _bgNote = null;
             await RefreshIconsAsync();
             _ = TourPreviewAsync();
         }
@@ -1804,9 +1889,35 @@
         finally { _logoBusy = false; }
     }
 
+    // Tło logo: usuwane same przy wgraniu (jednolite, np. białe); można przywrócić albo usunąć z wcześniej wgranego logo.
+    private bool _bgRemoved;
+    private string? _bgNote;
+
+    private async Task RemoveBgAsync() => await LogoChangeAsync(() => Branding.RemoveLogoBackgroundAsync(),
+        "Nie znalazłem jednolitego tła do usunięcia — logo zostaje bez zmian.");
+
+    private async Task RestoreBgAsync() => await LogoChangeAsync(() => Branding.RestoreLogoBackgroundAsync(), null);
+
+    private async Task LogoChangeAsync(Func<Task<string?>> change, string? whenNothing)
+    {
+        _logoBusy = true; _bgNote = null; _error = null;
+        try
+        {
+            var path = await change();
+            if (path is null) { _bgNote = whenNothing; return; }
+            _logo = path;
+            _bgRemoved = Branding.LogoBackgroundRemoved;
+            _siteVersion++;
+            _logoVersion++;
+            await RefreshIconsAsync();
+        }
+        catch (Exception) { _error = "Nie udało się zmienić logo. Spróbuj jeszcze raz."; }
+        finally { _logoBusy = false; }
+    }
+
     private async Task RemoveLogoAsync()
     {
-        try { await Branding.DeleteLogoAsync(); _logo = null; _siteVersion++; _logoVersion++; await RefreshIconsAsync(); }
+        try { await Branding.DeleteLogoAsync(); _logo = null; _bgRemoved = false; _bgNote = null; _siteVersion++; _logoVersion++; await RefreshIconsAsync(); }
         catch (Exception) { _error = "Nie udało się usunąć logo."; }
     }
 
