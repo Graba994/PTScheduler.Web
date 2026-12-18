@@ -18,6 +18,7 @@ public static class FinanceRules
         2024 => quarter <= 2 ? 4242m : 4300m,
         2025 => 4666m,
         2026 => 4806m,
+        2027 => 4950m,
         _ => null
     };
 
@@ -28,7 +29,7 @@ public static class FinanceRules
     {
         if (custom is > 0) return (custom.Value, false);
         if (MinimumWage(year, quarter) is { } wage) return (Math.Round(wage * LimitFactor, 2), false);
-        var last = MinimumWage(2026, 4)!.Value;
+        var last = MinimumWage(2027, 4)!.Value;
         return (Math.Round(last * LimitFactor, 2), true);
     }
 
