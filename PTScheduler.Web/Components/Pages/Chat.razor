@@ -28,6 +28,25 @@ else if (!_isStaff && _clientId is null)
 {
     <div class="alert alert-warning">Twoje konto nie jest powiązane z profilem klienta.</div>
 }
+else if (_isStaff && _conversations.Count == 0)
+{
+    @* Brak klientów: zamiast pustych ramek — wyjaśnienie i pierwszy krok. *@
+    <div class="chat-empty">
+        <div class="chat-empty-art" aria-hidden="true">
+            <div class="ce-bubble ce-in"><span></span><span></span><span></span></div>
+            <div class="ce-bubble ce-out"><i class="bi bi-hand-thumbs-up-fill"></i></div>
+            <div class="ce-bubble ce-in ce-typing"><b></b><b></b><b></b></div>
+            <div class="ce-lock"><i class="bi bi-shield-lock-fill"></i></div>
+        </div>
+        <h5 class="chat-empty-title">Tu jeszcze cicho — nie masz jeszcze klientów</h5>
+        <p class="chat-empty-lead">
+            Gdy dodasz klienta, pojawi się tutaj rozmowa z nią lub z nim. Klient pisze do Ciebie ze swojego konta,
+            a Ty odpowiadasz stąd — bez wymieniania numerów i bez komunikatorów prywatnych.
+        </p>
+        <a href="/clients" class="btn btn-primary"><i class="bi bi-person-plus me-1"></i>Dodaj pierwszego klienta</a>
+        <ChatSafetyNote />
+    </div>
+}
 else
 {
     <div class="chat-shell @(_isStaff && _clientId is not null ? "chat-has-thread" : "")">
@@ -57,7 +76,11 @@ else
         <section class="chat-thread">
             @if (_clientId is null)
             {
-                <div class="text-muted small text-center my-auto">Wybierz klienta, aby zobaczyć rozmowę.</div>
+                <div class="chat-pick my-auto">
+                    <i class="bi bi-chat-heart chat-pick-ico" aria-hidden="true"></i>
+                    <div class="text-muted small">Wybierz klienta z listy, aby zobaczyć rozmowę.</div>
+                    <ChatSafetyNote Compact="true" />
+                </div>
             }
             else
             {
@@ -66,13 +89,15 @@ else
                     <div class="chat-thread-header">
                         <button class="btn btn-sm btn-link chat-back" @onclick="Back"><i class="bi bi-arrow-left"></i></button>
                         <a href="/clients/@_clientId" class="fw-semibold text-decoration-none">@_title</a>
+                        <span class="chat-secure ms-auto" title="Rozmowę widzi tylko klient, jego trener i właściciel studia. Połączenie jest szyfrowane (HTTPS)."><i class="bi bi-lock-fill"></i>Prywatna rozmowa</span>
                     </div>
                 }
                 <div class="chat-messages" @ref="_scrollEl">
                     @if (_messages.Count == 0)
                     {
-                        <div class="text-muted small text-center my-4">
-                            @(_isStaff ? "Napisz pierwszą wiadomość do klienta." : "Masz pytanie do trenera? Napisz tutaj.")
+                        <div class="chat-first my-4">
+                            <div class="text-muted small">@(_isStaff ? "Napisz pierwszą wiadomość do klienta." : "Masz pytanie do trenera? Napisz tutaj.")</div>
+                            <ChatSafetyNote Compact="true" ForClient="@(!_isStaff)" />
                         </div>
                     }
                     @{ DateOnly? lastDay = null; string? lastSender = null; }

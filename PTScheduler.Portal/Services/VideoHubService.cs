@@ -176,7 +176,8 @@ public class VideoHubService(
         var quota = await QuotaBytesAsync(db, tenant);
         var used = await UsedBytesAsync(db, tenant.Id);
         var count = await db.TenantVideos.CountAsync(v => v.TenantId == tenant.Id);
-        string? reason = lib is null ? "Hosting wideo nie jest jeszcze skonfigurowany na platformie."
+        string? reason = !await settings.PlatformVideoOnAsync() ? "Wgrywanie filmów jest teraz wyłączone na platformie."
+            : lib is null ? "Hosting wideo nie jest jeszcze skonfigurowany na platformie."
             : quota <= 0 ? "Twój pakiet nie zawiera hostingu wideo." : null;
         return new Status(reason is null, reason, lib?.LibraryId, lib?.CdnHostname, quota, used, count, tenant.BunnyLibraryId);
     }
@@ -191,6 +192,7 @@ public class VideoHubService(
     {
         if (!VideoKinds.IsValid(kind)) return (null, "Nieznany rodzaj filmu.");
         if (sizeBytes <= 0) return (null, "Pusty plik.");
+        if (!await settings.PlatformVideoOnAsync()) return (null, "Wgrywanie filmów jest teraz wyłączone na platformie.");
         var lib = await LibraryAsync();
         if (lib is null) return (null, "Hosting wideo nie jest jeszcze skonfigurowany na platformie.");
 

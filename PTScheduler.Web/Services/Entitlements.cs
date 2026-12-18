@@ -40,6 +40,8 @@ public class Entitlements
     public bool SmsReminders { get; set; }
     /// <summary>Platforma ma bramkę SMS (Portal: token SMSAPI + włącznik). Bez niej nikt nie widzi opcji SMS — także zajawek.</summary>
     public bool SmsAvailable { get; set; } = true;
+    /// <summary>Platforma ma włączone wgrywanie filmów (Portal: Usługi → Wideo). Wyłączone: bez wgrywania, strony Wideo i limitów transferu — także bez zajawek.</summary>
+    public bool VideoHosting { get; set; } = true;
     public bool PushNotifications { get; set; }
 
     public bool RecurringSessions { get; set; } = true;

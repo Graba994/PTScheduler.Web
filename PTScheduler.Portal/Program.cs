@@ -1679,8 +1679,11 @@ app.MapGet("/api/store/{slug}", async (
 
     // Bez bramki SMS na platformie pakiety SMS nie trafiają do sklepu trenera.
     var smsOn = await siteSettings.PlatformSmsOnAsync();
+    // Bez hostingu filmów na platformie dodatki z miejscem i transferem wideo znikają ze sklepu.
+    var videoOn = await siteSettings.PlatformVideoOnAsync();
     var items = await db.ServiceItems.AsNoTracking()
-        .Where(s => s.IsActive && (smsOn || s.FulfillmentType != "credit_sms"))
+        .Where(s => s.IsActive && (smsOn || s.FulfillmentType != "credit_sms")
+            && (videoOn || (s.FulfillmentType != "credit_cdn_bandwidth" && s.FulfillmentType != "credit_cdn_storage")))
         .OrderBy(s => s.SortOrder)
         .ToListAsync();
 

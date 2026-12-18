@@ -16,7 +16,11 @@
     <h4 class="page-title"><i class="bi bi-camera-video-fill me-2" style="color:var(--c-primary)"></i>Wideo</h4>
 </div>
 
-@if (Entitlements.Current.VideoProvider != "bunny" || Entitlements.Current.MaxVideoStorageGB <= 0)
+@if (!Entitlements.Current.VideoHosting)
+{
+    <div class="alert alert-info small"><i class="bi bi-youtube me-1"></i>Wgrywanie filmów jest teraz wyłączone. Do ćwiczeń i kursów dodasz filmy z YouTube albo z linku.</div>
+}
+else if (Entitlements.Current.VideoProvider != "bunny" || Entitlements.Current.MaxVideoStorageGB <= 0)
 {
     <FeatureGate Flag="CoursesEnabled" RequiredPlan="Pro" Title="Hosting wideo jest w pakiecie z wideo">
         <Description>

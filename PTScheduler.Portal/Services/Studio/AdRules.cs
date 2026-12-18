@@ -12,7 +12,7 @@ namespace PTScheduler.Portal.Services.Studio;
 /// </summary>
 public static class AdRules
 {
-    public static readonly string[] Templates = ["ad-hook", "ad-story", "ad-mascot", "ad-screen", "ad-assistant", "ad-compare", "ad-benefits", "ad-cta"];
+    public static readonly string[] Templates = ["ad-hook", "ad-story", "ad-mascot", "ad-screen", "ad-assistant", "ad-compare", "ad-benefits", "ad-rebrand", "ad-cta"];
 
     /// <summary>Ujęcia poradników (Tips.json) — tylko z katalogu, nie dla scenarzysty AI.</summary>
     public static readonly string[] TipTemplates = ["tip-intro", "tip-step", "tip-done"];
@@ -41,6 +41,9 @@ public static class AdRules
           {"template":"ad-compare","before":["3× ≤ 30 znaków"],"after":["3× ≤ 30 znaków"],"beforeLabel":"≤ 16 znaków","afterLabel":"≤ 16 znaków"}
         - "ad-benefits" – lista korzyści wjeżdżająca z ptaszkami.
           {"template":"ad-benefits","title":"≤ 40 znaków z *wyróżnieniem*","items":["3–4× ≤ 34 znaki"],"mood":"happy"}
+        - "ad-rebrand" – zmiana brandingu na żywo: telefon z aplikacją studia, obok paleta; palec stuka w kolor i nowa marka rozlewa się po ekranie (kolor przycisków, logo z inicjałem, nazwa studia). Do filmów o własnym wyglądzie aplikacji, kolorach i logo trenera.
+          {"template":"ad-rebrand","title":"≤ 40 znaków z *wyróżnieniem*","themes":[{"name":"fikcyjna nazwa studia ≤ 18 znaków","color":"#RRGGBB"}],"mood":"happy|celebrate"}
+          themes: 2–4, wyraźnie różne, nasycone kolory (np. fiolet → morski → pomarańcz); pierwszy = punkt wyjścia, ostatni zostaje do końca. Lektor mówi o zmianie, nie wylicza kolorów.
         - "ad-cta" – finał: Hantelek salto, logo, cena, pulsujący przycisk, adres.
           {"template":"ad-cta","headline":"≤ 40 znaków z *wyróżnieniem*","price":"≤ 10 znaków, np. 0 zł","button":"≤ 24 znaki","note":"≤ 50 znaków"}
         """;
@@ -118,6 +121,7 @@ public static class AdRules
                 s.Story = new JsonObject { ["template"] = "ad-mascot", ["bubble"] = Cut(s.Headline.Length > 0 ? s.Headline : s.Text, 70), ["mood"] = "happy" };
             if (Str(s.Story["screen"]) is { Length: > 0 } f && usableScreens.Contains(f)) used.Add(f);
         }
+        foreach (var s in d.Scenes.Where(s => Template(s.Story) == "ad-rebrand")) SanitizeRebrand(s.Story);
         foreach (var s in d.Scenes.Where(s => Template(s.Story) == "ad-screen"))
         {
             if (usableScreens.Contains(Str(s.Story["screen"]))) continue;
@@ -152,6 +156,28 @@ public static class AdRules
         d.Tags = d.Tags.Select(t => t.Trim()).Where(t => t.Length > 0).Distinct().Take(15).ToList();
         d.Hooks = d.Hooks.Select(t => t.Trim()).Where(t => t.Length > 0).Take(3).ToList();
         return d;
+    }
+
+    /// <summary>Kolory i nazwy motywów w ad-rebrand: tylko #RRGGBB, 2–4 różne; złe wpisy wypadają, za mało → gotowa paleta.</summary>
+    public static void SanitizeRebrand(JsonObject story)
+    {
+        var themes = new JsonArray();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var t in (story["themes"] as JsonArray ?? []).OfType<JsonObject>())
+        {
+            var name = Cut(Str(t["name"]).Trim(), 18);
+            var color = Str(t["color"]).Trim();
+            if (name.Length == 0 || !System.Text.RegularExpressions.Regex.IsMatch(color, "^#[0-9A-Fa-f]{6}$") || !seen.Add(color)) continue;
+            themes.Add(new JsonObject { ["name"] = name, ["color"] = color.ToUpperInvariant() });
+            if (themes.Count == 4) break;
+        }
+        if (themes.Count < 2)
+            themes = new JsonArray(
+                new JsonObject { ["name"] = "Twoje studio", ["color"] = "#7C3AED" },
+                new JsonObject { ["name"] = "Studio Forma", ["color"] = "#0EA5E9" },
+                new JsonObject { ["name"] = "Moc Ruchu", ["color"] = "#F97316" });
+        story["themes"] = themes;
+        story["title"] = Cut(Str(story["title"]).Trim(), 44);
     }
 
     /// <summary>Akcentów dźwiękowych od scenarzysty na ujęcie (resztę dźwięków dobiera kompozycja).</summary>
