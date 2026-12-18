@@ -29,7 +29,7 @@ public class OffsiteBackupService(
     public const string GdriveStatePrefix = "drive.";
     public const int EncryptIterations = 200_000;
     private const string DriveScopes = "openid email https://www.googleapis.com/auth/drive.file";
-    private const string DriveFolderName = "PTScheduler — kopie zapasowe";
+    private const string DriveFolderName = "Hantly — kopie zapasowe";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static (string Token, DateTime ExpiresUtc)? _driveAccess;
@@ -39,19 +39,50 @@ public class OffsiteBackupService(
     private ITimeLimitedDataProtector StateProtector =>
         dataProtection.CreateProtector("backup-gdrive-oauth-state").ToTimeLimitedDataProtector();
 
+    public static readonly string[] AllTargets = [TargetSftp, TargetGdrive];
+
     public static string TargetLabel(string target) => target switch
     {
-        TargetSftp => "inny serwer (SFTP)",
-        TargetGdrive => "Google Drive",
+        TargetSftp => "serwer w domu (SFTP)",
+        TargetGdrive => "Dysk Google",
         _ => "wyłączona"
     };
 
     // ── Ustawienia i sekrety ────────────────────────────────────────────────
 
-    public async Task<string> GetTargetAsync()
+    /// <summary>Miejsca poza serwerem, do których idą kopie — SFTP i Dysk Google działają niezależnie, także razem.</summary>
+    public async Task<List<string>> GetTargetsAsync()
     {
-        var t = await settings.GetAsync(SiteSettingsService.Keys.BackupOffsiteTarget);
-        return t is TargetSftp or TargetGdrive ? t : TargetOff;
+        var s = await settings.GetAllAsync(SiteSettingsService.Keys.BackupSftpOn, SiteSettingsService.Keys.BackupGdriveOn,
+            SiteSettingsService.Keys.BackupOffsiteTarget);
+        var sftp = s[SiteSettingsService.Keys.BackupSftpOn];
+        var drive = s[SiteSettingsService.Keys.BackupGdriveOn];
+        // Starsze ustawienie: jedno miejsce wybierane przełącznikiem.
+        if (string.IsNullOrEmpty(sftp) && string.IsNullOrEmpty(drive))
+            return s[SiteSettingsService.Keys.BackupOffsiteTarget] is TargetSftp or TargetGdrive ? [s[SiteSettingsService.Keys.BackupOffsiteTarget]] : [];
+        var list = new List<string>();
+        if (sftp == "true") list.Add(TargetSftp);
+        if (drive == "true") list.Add(TargetGdrive);
+        return list;
+    }
+
+    public async Task SetTargetOnAsync(string target, bool on)
+    {
+        var current = await GetTargetsAsync();
+        if (on && !current.Contains(target)) current.Add(target);
+        if (!on) current.Remove(target);
+        await settings.SetManyAsync(new Dictionary<string, string>
+        {
+            [SiteSettingsService.Keys.BackupSftpOn] = current.Contains(TargetSftp) ? "true" : "false",
+            [SiteSettingsService.Keys.BackupGdriveOn] = current.Contains(TargetGdrive) ? "true" : "false",
+            [SiteSettingsService.Keys.BackupOffsiteTarget] = current.FirstOrDefault() ?? TargetOff
+        });
+    }
+
+    public async Task<int> RetentionDaysAsync()
+    {
+        var s = await settings.GetAsync(SiteSettingsService.Keys.BackupOffsiteRetentionDays);
+        return int.TryParse(s, out var days) && days > 0 ? days : 3;
     }
 
     public async Task<string?> GetSecretAsync(string key)
@@ -73,8 +104,11 @@ public class OffsiteBackupService(
 
     // ── Wysyłka ─────────────────────────────────────────────────────────────
 
-    /// <summary>Wysyła jedną kopię. Zwraca wpis z wynikiem (OffsiteOk / OffsiteInfo).</summary>
-    public async Task<BackupEntry?> UploadAsync(int backupId, CancellationToken ct = default)
+    /// <summary>
+    /// Wysyła jedną kopię do każdego włączonego miejsca, w którym jej jeszcze nie ma (albo tylko do <paramref name="onlyTarget"/>).
+    /// Wynik per miejsce trafia do <see cref="BackupCopy"/>, podsumowanie do OffsiteOk / OffsiteInfo wpisu.
+    /// </summary>
+    public async Task<BackupEntry?> UploadAsync(int backupId, CancellationToken ct = default, string? onlyTarget = null)
     {
         if (!InFlight.TryAdd(backupId, 0)) return null;
         try
@@ -83,44 +117,62 @@ public class OffsiteBackupService(
             var entry = await db.BackupEntries.FindAsync([backupId], ct);
             if (entry is null || entry.Status != BackupStatus.Completed) return entry;
 
-            var target = await GetTargetAsync();
-            if (target == TargetOff) return entry;
+            var enabled = await GetTargetsAsync();
+            if (enabled.Count == 0) return entry;
+            var copies = await db.BackupCopies.Where(c => c.BackupEntryId == backupId).ToListAsync(ct);
+            var todo = onlyTarget is not null ? [onlyTarget]
+                : enabled.Where(t => copies.All(c => c.Target != t || !c.Ok)).ToList();
 
             var temp = "";
             try
             {
-                if (string.IsNullOrEmpty(entry.FilePath) || !File.Exists(entry.FilePath))
-                    throw new InvalidOperationException("Plik kopii nie istnieje na dysku.");
-
-                var path = entry.FilePath;
-                var name = Path.GetFileName(path);
-                if (await GetSecretAsync(SiteSettingsService.Keys.BackupOffsitePassword) is { Length: > 0 } password)
+                string? path = null, name = null;
+                foreach (var target in todo)
                 {
-                    temp = path + ".enc.tmp";
-                    await using (var input = File.OpenRead(path))
-                    await using (var output = File.Create(temp))
-                        await EncryptAsync(input, output, password, ct);
-                    path = temp;
-                    name += ".enc";
+                    var copy = copies.FirstOrDefault(c => c.Target == target);
+                    if (copy is null) { copy = new BackupCopy { BackupEntryId = backupId, Target = target }; db.BackupCopies.Add(copy); copies.Add(copy); }
+                    try
+                    {
+                        if (path is null)
+                        {
+                            if (string.IsNullOrEmpty(entry.FilePath) || !File.Exists(entry.FilePath))
+                                throw new InvalidOperationException("Plik kopii nie istnieje na dysku.");
+                            path = entry.FilePath;
+                            name = Path.GetFileName(path);
+                            // Szyfrujemy raz — ten sam plik .enc idzie do wszystkich miejsc.
+                            if (await GetSecretAsync(SiteSettingsService.Keys.BackupOffsitePassword) is { Length: > 0 } password)
+                            {
+                                temp = path + ".enc.tmp";
+                                await using (var input = File.OpenRead(path))
+                                await using (var output = File.Create(temp))
+                                    await EncryptAsync(input, output, password, ct);
+                                path = temp;
+                                name += ".enc";
+                            }
+                        }
+                        var where = target == TargetSftp
+                            ? await UploadSftpAsync(path, entry.Slug, name!, ct)
+                            : await UploadDriveAsync(path, name!, ct);
+                        copy.Ok = true;
+                        copy.Info = where;
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        copy.Ok = false;
+                        copy.Info = Trim(ex.Message, 1000);
+                        logger.LogWarning(ex, "Wysyłka kopii {Id} do {Target} nie powiodła się.", backupId, target);
+                    }
+                    copy.At = DateTime.UtcNow;
                 }
-
-                var where = target == TargetSftp
-                    ? await UploadSftpAsync(path, entry.Slug, name, ct)
-                    : await UploadDriveAsync(path, name, ct);
-                entry.OffsiteOk = true;
-                entry.OffsiteInfo = $"{TargetLabel(target)}: {where}";
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                entry.OffsiteOk = false;
-                entry.OffsiteInfo = Trim($"{TargetLabel(target)}: {ex.Message}", 1000);
-                logger.LogWarning(ex, "Wysyłka kopii {Id} poza serwer nie powiodła się.", backupId);
             }
             finally
             {
                 if (temp.Length > 0) try { File.Delete(temp); } catch { }
             }
 
+            var relevant = copies.Where(c => enabled.Contains(c.Target)).ToList();
+            entry.OffsiteOk = relevant.Count > 0 && enabled.All(t => relevant.Any(c => c.Target == t && c.Ok));
+            entry.OffsiteInfo = Trim(string.Join(" · ", relevant.Select(c => $"{TargetLabel(c.Target)}: {(c.Ok ? "wysłana" : c.Info)}")), 1000);
             entry.OffsiteAt = DateTime.UtcNow;
             await db.SaveChangesAsync(CancellationToken.None);
             return entry;
@@ -128,15 +180,19 @@ public class OffsiteBackupService(
         finally { InFlight.TryRemove(backupId, out _); }
     }
 
-    /// <summary>Wysyła udane kopie z ostatnich 2 dni, których jeszcze nie ma poza serwerem.</summary>
+    /// <summary>Wysyła udane kopie z ostatnich 2 dni, których brakuje w którymś z włączonych miejsc.</summary>
     public async Task<List<BackupEntry>> UploadPendingAsync(CancellationToken ct = default)
     {
-        if (await GetTargetAsync() == TargetOff) return [];
+        var enabled = await GetTargetsAsync();
+        if (enabled.Count == 0) return [];
         await using var db = dbFactory.CreateDbContext();
         var since = DateTime.UtcNow.AddDays(-2);
-        var ids = await db.BackupEntries.AsNoTracking()
-            .Where(e => e.Status == BackupStatus.Completed && e.CreatedAt >= since && e.OffsiteOk != true)
+        var recent = await db.BackupEntries.AsNoTracking()
+            .Where(e => e.Status == BackupStatus.Completed && e.CreatedAt >= since)
             .OrderBy(e => e.CreatedAt).Select(e => e.Id).ToListAsync(ct);
+        var done = await db.BackupCopies.AsNoTracking().Where(c => recent.Contains(c.BackupEntryId) && c.Ok)
+            .Select(c => new { c.BackupEntryId, c.Target }).ToListAsync(ct);
+        var ids = recent.Where(id => enabled.Any(t => !done.Any(d => d.BackupEntryId == id && d.Target == t))).ToList();
         var results = new List<BackupEntry>();
         foreach (var id in ids)
             if (await UploadAsync(id, ct) is { } e) results.Add(e);
@@ -144,51 +200,124 @@ public class OffsiteBackupService(
     }
 
     /// <summary>
-    /// Usuwa poza serwerem kopie starsze niż retencja; po 2 dniach zostaje jedna kopia dziennie.
-    /// Najnowsza kopia każdej instancji zostaje zawsze. Zwraca liczbę usuniętych plików.
+    /// W każdym miejscu poza serwerem usuwa kopie starsze niż retencja (domyślnie 3 dni). Kopie „nie usuwaj”
+    /// i najnowsza kopia każdej instancji zostają zawsze. Zwraca liczbę usuniętych plików.
     /// </summary>
     public async Task<int> PruneAsync(CancellationToken ct = default)
     {
-        var target = await GetTargetAsync();
-        if (target == TargetOff) return 0;
-        var s = await settings.GetAsync(SiteSettingsService.Keys.BackupOffsiteRetentionDays);
-        if (!int.TryParse(s, out var days) || days <= 0) days = 30;
-        var now = DateTime.UtcNow;
-        var files = await ListRemoteAsync(ct);
-        var keep = files.GroupBy(f => f.Slug).Select(g => g.MaxBy(f => f.CreatedUtc)!.Ref).ToHashSet();
-        var daily = files.GroupBy(f => (f.Slug, f.CreatedUtc.Date)).Select(g => g.MaxBy(f => f.CreatedUtc)!.Ref).ToHashSet();
-        var doomed = files.Where(f => !keep.Contains(f.Ref)
-            && (f.CreatedUtc < now.AddDays(-days) || (f.CreatedUtc < now.AddDays(-2) && !daily.Contains(f.Ref)))).ToList();
-        if (doomed.Count == 0) return 0;
-
+        var days = await RetentionDaysAsync();
+        var pinned = await PinnedStemsAsync(ct);
         var removed = 0;
-        if (target == TargetSftp)
+        foreach (var target in await GetTargetsAsync())
         {
-            using var client = await ConnectSftpAsync(ct);
-            foreach (var f in doomed)
+            List<RemoteBackup> files;
+            try { files = await ListRemoteAsync(target, ct); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "Nie odczytano kopii w {Target}.", target); continue; }
+            foreach (var f in Doomed(files, days, pinned, DateTime.UtcNow))
             {
-                try { client.DeleteFile(f.Ref); removed++; }
-                catch (Exception ex) { logger.LogWarning(ex, "Nie usunięto {File} z serwera SFTP.", f.Ref); }
+                try { await DeleteRemoteAsync(f, ct); removed++; }
+                catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "Nie usunięto {File} z {Target}.", f.Name, target); }
             }
-        }
-        else
-        {
-            var (token, _) = await DriveAccessAsync(ct);
-            using var http = httpFactory.CreateClient();
-            http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            foreach (var f in doomed)
-                if ((await http.DeleteAsync($"https://www.googleapis.com/drive/v3/files/{Uri.EscapeDataString(f.Ref)}", ct)).IsSuccessStatusCode) removed++;
         }
         return removed;
     }
 
-    /// <summary>Kopia leżąca poza serwerem. <c>Ref</c> — ścieżka na serwerze SFTP albo identyfikator pliku na Dysku.</summary>
-    public sealed record RemoteBackup(string Slug, string Name, string Ref, DateTime CreatedUtc, long Size);
+    /// <summary>Kopie do usunięcia: starsze niż retencja, bez „nie usuwaj”, nie najnowsze swojej instancji.</summary>
+    public static List<RemoteBackup> Doomed(IReadOnlyCollection<RemoteBackup> files, int days, IReadOnlySet<string> pinned, DateTime now)
+    {
+        var newest = files.GroupBy(f => f.Slug).Select(g => g.MaxBy(f => f.CreatedUtc)!.Ref).ToHashSet();
+        return files.Where(f => f.CreatedUtc < now.AddDays(-days) && !newest.Contains(f.Ref) && !pinned.Contains(BackupService.Stem(f.Name))).ToList();
+    }
 
-    /// <summary>Wszystkie kopie poza serwerem (pliki o nazwach <c>slug_yyyyMMdd_HHmmss…</c>).</summary>
+    public async Task<HashSet<string>> PinnedStemsAsync(CancellationToken ct = default)
+    {
+        await using var db = dbFactory.CreateDbContext();
+        return (await db.BackupPins.AsNoTracking().Select(p => p.Stem).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
+    }
+
+    public async Task SetPinnedAsync(string stem, bool pinned)
+    {
+        await using var db = dbFactory.CreateDbContext();
+        var existing = await db.BackupPins.FirstOrDefaultAsync(p => p.Stem == stem);
+        if (pinned && existing is null) db.BackupPins.Add(new BackupPin { Stem = stem });
+        if (!pinned && existing is not null) db.BackupPins.Remove(existing);
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Usuwa kopię wszędzie: plik i wpis na tym serwerze oraz pliki w każdym włączonym miejscu poza serwerem.
+    /// Kopii „nie usuwaj” nie rusza. Zwraca opis, co zostało usunięte, i błędy miejsc, które nie odpowiedziały.
+    /// </summary>
+    public async Task<(int Removed, List<string> Errors)> DeleteEverywhereAsync(string stem, IReadOnlyCollection<RemoteBackup> remote, CancellationToken ct = default)
+    {
+        if ((await PinnedStemsAsync(ct)).Contains(stem)) return (0, ["Kopia jest oznaczona „nie usuwaj” — najpierw zdejmij oznaczenie."]);
+        var removed = 0;
+        var errors = new List<string>();
+        await using (var db = dbFactory.CreateDbContext())
+        {
+            var local = (await db.BackupEntries.Where(e => e.Status != BackupStatus.Running).ToListAsync(ct))
+                .Where(e => BackupService.Stem(Path.GetFileName(e.FilePath)) == stem).ToList();
+            foreach (var e in local)
+            {
+                try
+                {
+                    if (!string.IsNullOrEmpty(e.FilePath) && File.Exists(e.FilePath)) File.Delete(e.FilePath);
+                    db.BackupCopies.RemoveRange(db.BackupCopies.Where(c => c.BackupEntryId == e.Id));
+                    db.BackupEntries.Remove(e);
+                    removed++;
+                }
+                catch (Exception ex) { errors.Add($"Ten serwer: {ex.Message}"); }
+            }
+            await db.SaveChangesAsync(ct);
+        }
+        foreach (var f in remote.Where(r => BackupService.Stem(r.Name) == stem))
+        {
+            try { await DeleteRemoteAsync(f, ct); removed++; }
+            catch (Exception ex) when (ex is not OperationCanceledException) { errors.Add($"{TargetLabel(f.Target)}: {ex.Message}"); }
+        }
+        return (removed, errors);
+    }
+
+    /// <summary>Adres serwera w domu w sieci lokalnej — ten sam komputer co renderer filmów (np. 192.168.0.220).</summary>
+    public async Task<string> HomeHostGuessAsync()
+    {
+        var url = await settings.GetAsync(SiteSettingsService.Keys.StudioHomeRendererUrl);
+        return Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.Host : "";
+    }
+
+    public async Task DeleteRemoteAsync(RemoteBackup f, CancellationToken ct = default)
+    {
+        if (f.Target == TargetSftp)
+        {
+            using var client = await ConnectSftpAsync(ct);
+            client.DeleteFile(f.Ref);
+            return;
+        }
+        var (token, _) = await DriveAccessAsync(ct);
+        using var http = httpFactory.CreateClient();
+        using var req = new HttpRequestMessage(HttpMethod.Delete, $"https://www.googleapis.com/drive/v3/files/{Uri.EscapeDataString(f.Ref)}");
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        await EnsureDriveOk(await http.SendAsync(req, ct), "usunąć pliku z Dysku", ct);
+    }
+
+    /// <summary>Kopia leżąca poza serwerem. <c>Ref</c> — ścieżka na serwerze SFTP albo identyfikator pliku na Dysku.</summary>
+    public sealed record RemoteBackup(string Target, string Slug, string Name, string Ref, DateTime CreatedUtc, long Size);
+
+    /// <summary>Kopie ze wszystkich włączonych miejsc; miejsce, które nie odpowiada, jest pomijane.</summary>
     public async Task<List<RemoteBackup>> ListRemoteAsync(CancellationToken ct = default)
     {
-        var target = await GetTargetAsync();
+        var all = new List<RemoteBackup>();
+        foreach (var target in await GetTargetsAsync())
+        {
+            try { all.AddRange(await ListRemoteAsync(target, ct)); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "Nie odczytano kopii w {Target}.", target); }
+        }
+        return all;
+    }
+
+    /// <summary>Kopie w jednym miejscu (pliki o nazwach <c>slug_yyyyMMdd_HHmmss…</c>).</summary>
+    public async Task<List<RemoteBackup>> ListRemoteAsync(string target, CancellationToken ct = default)
+    {
         var result = new List<RemoteBackup>();
         if (target == TargetSftp)
         {
@@ -197,7 +326,7 @@ public class OffsiteBackupService(
             if (!client.Exists(root)) return result;
             foreach (var dir in client.ListDirectory(root).Where(d => d.IsDirectory && d.Name is not "." and not ".." and not "test"))
                 foreach (var f in client.ListDirectory(dir.FullName).Where(f => f.IsRegularFile && IsBackupName(f.Name)))
-                    result.Add(new RemoteBackup(dir.Name, f.Name, f.FullName, BackupService.FileStamp(f.Name) ?? f.LastWriteTimeUtc, f.Length));
+                    result.Add(new RemoteBackup(TargetSftp, dir.Name, f.Name, f.FullName, BackupService.FileStamp(f.Name) ?? f.LastWriteTimeUtc, f.Length));
         }
         else if (target == TargetGdrive)
         {
@@ -221,7 +350,7 @@ public class OffsiteBackupService(
                     if (slug is null || !IsBackupName(name)) continue;
                     var created = f.TryGetProperty("createdTime", out var c) && c.TryGetDateTime(out var dt) ? dt.ToUniversalTime() : DateTime.MinValue;
                     var size = f.TryGetProperty("size", out var sz) && long.TryParse(sz.GetString(), out var n) ? n : 0;
-                    result.Add(new RemoteBackup(slug, name, f.GetProperty("id").GetString()!, BackupService.FileStamp(name) ?? created, size));
+                    result.Add(new RemoteBackup(TargetGdrive, slug, name, f.GetProperty("id").GetString()!, BackupService.FileStamp(name) ?? created, size));
                 }
                 page = doc.RootElement.TryGetProperty("nextPageToken", out var np) ? np.GetString() : null;
             } while (page is not null);
@@ -247,7 +376,7 @@ public class OffsiteBackupService(
         {
             await using (var output = File.Create(partial))
             {
-                if (await GetTargetAsync() == TargetSftp)
+                if (remote.Target == TargetSftp)
                 {
                     using var client = await ConnectSftpAsync(ct);
                     await Task.Run(() => client.DownloadFile(remote.Ref, output), ct);
@@ -294,10 +423,8 @@ public class OffsiteBackupService(
     }
 
     /// <summary>Próba połączenia + zapis i usunięcie małego pliku — sprawdza też uprawnienia do zapisu.</summary>
-    public async Task<(bool Ok, string Message)> TestAsync(CancellationToken ct = default)
+    public async Task<(bool Ok, string Message)> TestAsync(string target, CancellationToken ct = default)
     {
-        var target = await GetTargetAsync();
-        if (target == TargetOff) return (false, "Najpierw wybierz, dokąd wysyłać kopie, i zapisz ustawienia.");
         var probe = Path.Combine(Path.GetTempPath(), $"ptscheduler-test-{Guid.NewGuid():N}.txt");
         try
         {
@@ -436,6 +563,65 @@ public class OffsiteBackupService(
 
     public Task ForgetSftpFingerprintAsync() => settings.SetAsync(SiteSettingsService.Keys.BackupSftpFingerprint, "");
 
+    // ── Serwer w domu (Kurvinox): klucz SSH z Portalu i gotowe polecenie ────
+
+    public const int HomeSftpPort = 2222;
+    public const string HomeSftpUser = "hantly";
+    public const string HomeSftpDir = "kopie";
+
+    /// <summary>
+    /// Nowa para kluczy RSA 3072 dla serwera SFTP w domu: prywatny zostaje zaszyfrowany w Portalu,
+    /// publiczny (format OpenSSH) trafia do polecenia dla serwera. Hasło SFTP przestaje być potrzebne.
+    /// </summary>
+    public async Task<string> GenerateSftpKeyAsync()
+    {
+        using var rsa = RSA.Create(3072);
+        var publicKey = OpenSshPublicKey(rsa.ExportParameters(false), "hantly-portal");
+        await SetSecretAsync(SiteSettingsService.Keys.BackupSftpPrivateKey, rsa.ExportRSAPrivateKeyPem());
+        await settings.SetAsync(SiteSettingsService.Keys.BackupSftpPublicKey, publicKey);
+        return publicKey;
+    }
+
+    /// <summary>Klucz publiczny w formacie authorized_keys: <c>ssh-rsa BASE64 komentarz</c>.</summary>
+    public static string OpenSshPublicKey(RSAParameters p, string comment)
+    {
+        using var ms = new MemoryStream();
+        void Write(byte[] data)
+        {
+            var len = BitConverter.GetBytes(data.Length);
+            if (BitConverter.IsLittleEndian) Array.Reverse(len);
+            ms.Write(len);
+            ms.Write(data);
+        }
+        // mpint: liczba bez znaku z zerowym bajtem na początku, gdy najstarszy bit jest ustawiony.
+        static byte[] Mpint(byte[] v)
+        {
+            var i = 0;
+            while (i < v.Length - 1 && v[i] == 0) i++;
+            var trimmed = v[i..];
+            return (trimmed[0] & 0x80) != 0 ? [0, .. trimmed] : trimmed;
+        }
+        Write(Encoding.ASCII.GetBytes("ssh-rsa"));
+        Write(Mpint(p.Exponent!));
+        Write(Mpint(p.Modulus!));
+        return $"ssh-rsa {Convert.ToBase64String(ms.ToArray())} {comment}";
+    }
+
+    /// <summary>
+    /// Polecenie dla Unraida (albo innego Linuxa z Dockerem): katalog na dysku HDD macierzy, stałe klucze serwera
+    /// (odcisk się nie zmienia po aktualizacji kontenera) i kontener SFTP z dostępem tylko przez klucz Portalu.
+    /// </summary>
+    public static string HomeSftpCommand(string publicKey) =>
+        "DIR=/mnt/disk1/hantly-kopie; [ -d /mnt/disk1 ] || DIR=/mnt/user/hantly-kopie; KEYS=/mnt/user/appdata/hantly-sftp; "
+        + "mkdir -p \"$DIR\" \"$KEYS\" && chown 99:100 \"$DIR\" && "
+        + $"echo '{publicKey}' > \"$KEYS/portal.pub\" && "
+        + "for t in ed25519 rsa; do [ -f \"$KEYS/ssh_host_${t}_key\" ] || ssh-keygen -q -t $t -N '' -f \"$KEYS/ssh_host_${t}_key\"; done; "
+        + "docker rm -f hantly-sftp >/dev/null 2>&1; "
+        + $"docker run -d --name hantly-sftp --restart unless-stopped -p {HomeSftpPort}:22 "
+        + "-v \"$DIR\":/home/hantly/kopie -v \"$KEYS/portal.pub\":/home/hantly/.ssh/keys/portal.pub:ro "
+        + "-v \"$KEYS/ssh_host_ed25519_key\":/etc/ssh/ssh_host_ed25519_key:ro -v \"$KEYS/ssh_host_rsa_key\":/etc/ssh/ssh_host_rsa_key:ro "
+        + "atmoz/sftp:alpine hantly::99:100 && echo \"Gotowe: kopie lądują w $DIR\"";
+
     // ── Google Drive ────────────────────────────────────────────────────────
 
     /// <summary>
@@ -489,9 +675,9 @@ public class OffsiteBackupService(
         await settings.SetManyAsync(new Dictionary<string, string>
         {
             [SiteSettingsService.Keys.BackupGdriveEmail] = EmailFromIdToken(token.IdToken) ?? "",
-            [SiteSettingsService.Keys.BackupGdriveFolderId] = "",
-            [SiteSettingsService.Keys.BackupOffsiteTarget] = TargetGdrive
+            [SiteSettingsService.Keys.BackupGdriveFolderId] = ""
         });
+        await SetTargetOnAsync(TargetGdrive, true);
         _driveAccess = null;
         return back + "connected";
     }
@@ -513,7 +699,7 @@ public class OffsiteBackupService(
             [SiteSettingsService.Keys.BackupGdriveEmail] = "",
             [SiteSettingsService.Keys.BackupGdriveFolderId] = ""
         });
-        if (await GetTargetAsync() == TargetGdrive) await settings.SetAsync(SiteSettingsService.Keys.BackupOffsiteTarget, TargetOff);
+        await SetTargetOnAsync(TargetGdrive, false);
         _driveAccess = null;
     }
 

@@ -558,6 +558,40 @@ namespace PTScheduler.Portal.Data.Migrations
                     b.ToTable("AppFeedbacks");
                 });
 
+            modelBuilder.Entity("PTScheduler.Portal.Entities.BackupCopy", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("BackupEntryId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Info")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<bool>("Ok")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Target")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BackupEntryId", "Target")
+                        .IsUnique();
+
+                    b.ToTable("BackupCopies");
+                });
+
             modelBuilder.Entity("PTScheduler.Portal.Entities.BackupEntry", b =>
                 {
                     b.Property<int>("Id")
@@ -619,6 +653,30 @@ namespace PTScheduler.Portal.Data.Migrations
                     b.HasIndex("Slug");
 
                     b.ToTable("BackupEntries");
+                });
+
+            modelBuilder.Entity("PTScheduler.Portal.Entities.BackupPin", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Stem")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Stem")
+                        .IsUnique();
+
+                    b.ToTable("BackupPins");
                 });
 
             modelBuilder.Entity("PTScheduler.Portal.Entities.BioItem", b =>
