@@ -576,6 +576,22 @@ app.MapGet("/plans/{planId:int}/pdf", async (
     return pdf is { } f ? Results.File(f.Bytes, "application/pdf", f.FileName) : Results.NotFound();
 }).RequireAuthorization();
 
+// Zaproszenie od trenera dla obecnych klientów (/dolacz/{kod} — początek Id trenera): klient zakłada konto
+// od razu u tego trenera i od razu aktywne (zaprosił go trener). Trener zapamiętany w ciasteczku na czas rejestracji.
+app.MapGet("/dolacz/{code?}", async (string? code, UserManager<ApplicationUser> users, HttpContext ctx) =>
+{
+    var trainers = await users.GetUsersInRoleAsync(PTScheduler.Domain.Constants.Roles.Trainer);
+    var c = (code ?? "").Trim();
+    var match = c.Length >= 6 ? trainers.Where(t => t.Id.StartsWith(c, StringComparison.OrdinalIgnoreCase)).ToList()
+        : trainers.Count == 1 ? trainers.ToList() : [];
+    if (match.Count == 1)
+        ctx.Response.Cookies.Append(PTScheduler.Web.Services.JoinLink.Cookie, match[0].Id, new CookieOptions
+        {
+            MaxAge = TimeSpan.FromDays(7), SameSite = SameSiteMode.Lax, Secure = ctx.Request.IsHttps, HttpOnly = true, IsEssential = true
+        });
+    return Results.Redirect("/Account/Register");
+});
+
 // Link polecający: zapamiętuje kod w ciasteczku na 30 dni i prowadzi na stronę trenera.
 // Kod trafia do polecenia przy rejestracji albo rezerwacji pierwszej wizyty.
 app.MapGet("/r/{code}", async (

@@ -16,6 +16,7 @@
 // Dane: DATA_DIR (/data) = udział „hantly-studio” na serwerze, ten sam, który Portal ma w /opt/ptscheduler/studio.
 // Renderer domowy (poza serwerem Portalu): RENDERER_TOKEN wymagany w nagłówku x-renderer-token (poza /health i żądaniami
 // z samego kontenera). Portal wysyła mu dane wejściowe przez PUT, a gotowe filmy zostają u niego.
+import { checkAudio } from "./audio-check.mjs";
 import http from "node:http";
 import fs from "node:fs/promises";
 import { createReadStream, createWriteStream } from "node:fs";
@@ -184,6 +185,10 @@ async function render(slug) {
   if (!Array.isArray(timeline.audio) || timeline.audio.length !== episode.scenes.length)
     throw httpError(409, "Głos nie pasuje do scen – najpierw wygeneruj głos.");
 
+  for (const [i, take] of timeline.audio.entries()) {
+    if (!/^scene-\d+\.mp3$/.test(take?.file ?? "")) throw httpError(409, "Niepoprawna nazwa nagrania.");
+    await checkAudio(path.join(dir, take.file), `Scena ${i+1}`);
+  }
   const { selectComposition, renderMedia } = await import("@remotion/renderer");
   const serveUrl = await getBundle();
   const inputProps = {
@@ -219,7 +224,13 @@ async function render(slug) {
   } finally {
     state.rendering = null;
   }
-  await fs.rename(tmp, path.join(dir, "video.mp4"));
+  try {
+    await checkAudio(tmp, "Gotowy film");
+    await fs.rename(tmp, path.join(dir, "video.mp4"));
+  } catch (error) {
+    await fs.rm(tmp, {force:true});
+    throw error;
+  }
   const seconds = composition.durationInFrames / composition.fps;
   log(`render ${slug} gotowy: ${seconds.toFixed(1)} s filmu w ${((Date.now() - started) / 1000).toFixed(0)} s`);
   return { durationSeconds: seconds, renderSeconds: (Date.now() - started) / 1000 };

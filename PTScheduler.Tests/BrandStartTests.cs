@@ -163,6 +163,23 @@ public class BrandStartTests
     }
 
     [Fact]
+    public void Join_link_is_short_and_message_has_the_link()
+    {
+        var url = JoinLink.Url("https://test1.hantly.pl/", "b53a6d89-8fde-4979-b509-d91fcdbe523b");
+        url.Should().Be("https://test1.hantly.pl/dolacz/b53a6d89");
+        JoinLink.Message("Forma Studio", url).Should().Contain(url).And.Contain("Forma Studio");
+    }
+
+    [Theory]
+    [InlineData("Trening online", "bi bi-laptop")]
+    [InlineData("Trening w parze", "bi bi-people")]
+    [InlineData("Konsultacja i pomiary", "bi bi-clipboard2-pulse")]
+    [InlineData("Trening personalny", "pt-ico-dumbbell")]
+    [InlineData(null, "pt-ico-dumbbell")]
+    public void Today_shows_an_icon_for_the_kind_of_training(string? type, string icon) =>
+        PTScheduler.Web.Components.Pages.Trainer.Today.KindIcon(type).Should().Be(icon);
+
+    [Fact]
     public void Dark_start_template_follows_brand_color()
     {
         var t = SiteWidgets.ThemeOf(SiteWidgets.BrandDarkTheme);

@@ -24,7 +24,7 @@
 <div class="card" style="border-radius:16px;box-shadow:0 8px 32px rgba(0,0,0,0.10)">
     <div class="card-body p-4">
         <h5 class="fw-bold mb-1 text-center">Załóż konto</h5>
-        <p class="text-muted small text-center mb-4">Konto klienta — trener zatwierdzi dostęp</p>
+        <p class="text-muted small text-center mb-4">@(_invitedBy is null ? "Konto klienta — trener zatwierdzi dostęp" : $"Zaproszenie od trenera {_invitedBy.Name} — konto od razu aktywne")</p>
 
         <StatusMessage Message="@Message" />
 
@@ -80,6 +80,13 @@
                 <div class="alert py-2 small mb-3" style="background:var(--c-warning-bg);color:var(--c-warning-text);border-radius:8px">
                     <i class="bi bi-exclamation-triangle me-1"></i>
                     Brak aktywnych trenerów. Skontaktuj się z administratorem.
+                </div>
+            }
+            else if (_invitedBy is not null)
+            {
+                <div class="alert py-2 small mb-3" style="background:var(--c-primary-light);color:var(--c-primary);border-radius:8px">
+                    <i class="bi bi-person-check me-1"></i>
+                    Dołączasz do <strong>@_invitedBy.Name</strong>
                 </div>
             }
             else if (trainers.Count == 1)
@@ -138,6 +145,7 @@
     private IEnumerable<IdentityError>? identityErrors;
     private List<TrainerItem> trainers = [];
     private bool _registering;
+    private TrainerItem? _invitedBy;
 
     [SupplyParameterFromForm]
     private InputModel Input { get; set; } = default!;
@@ -161,6 +169,9 @@
             .DistinctBy(t => t.Id)
             .OrderBy(t => t.Name)
             .ToList();
+        // Wejście z linku zaproszenia od trenera (/dolacz/…) — trener z ciasteczka, tylko jeśli jest na liście.
+        if (HttpContext?.Request.Cookies[PTScheduler.Web.Services.JoinLink.Cookie] is { Length: > 0 } invited)
+            _invitedBy = trainers.FirstOrDefault(t => t.Id == invited);
 
     }
 
@@ -173,7 +184,7 @@
     private async Task DoRegister()
     {
         // Tylko trener z listy — identyfikator z formularza nie może wskazać dowolnego konta.
-        if (trainers.Count > 1 && !trainers.Any(t => t.Id == Input.TrainerId))
+        if (_invitedBy is null && trainers.Count > 1 && !trainers.Any(t => t.Id == Input.TrainerId))
         {
             identityErrors = [new IdentityError { Description = "Wybierz trenera." }];
             return;
@@ -201,14 +212,15 @@
 
         await UserManager.AddToRoleAsync(user, Roles.Client);
 
-        var trainerId = trainers.Count == 1 ? trainers[0].Id : Input.TrainerId;
+        var trainerId = _invitedBy?.Id ?? (trainers.Count == 1 ? trainers[0].Id : Input.TrainerId);
         var client = new Client
         {
             ApplicationUserId = user.Id,
             FirstName = Input.FirstName,
             LastName = Input.LastName,
             TrainerUserId = string.IsNullOrEmpty(trainerId) ? null : trainerId,
-            Status = PTScheduler.Domain.Enums.ClientStatus.Pending,
+            // Zaproszony przez trenera — od razu aktywny; zwykła rejestracja czeka na zatwierdzenie.
+            Status = _invitedBy is null ? PTScheduler.Domain.Enums.ClientStatus.Pending : PTScheduler.Domain.Enums.ClientStatus.Active,
             CreatedAt = DateTime.UtcNow,
             TermsAcceptedAt = DateTime.UtcNow
         };
@@ -223,6 +235,7 @@
             HttpContext.Response.Cookies.Delete("pt_ref");
         }
 
+        if (_invitedBy is not null) HttpContext?.Response.Cookies.Delete(PTScheduler.Web.Services.JoinLink.Cookie);
         Logger.LogInformation("New client self-registered: {Email}", Input.Email);
         await SignInManager.SignInAsync(user, isPersistent: true);
         RedirectManager.RedirectTo(ReturnUrl ?? "/my");

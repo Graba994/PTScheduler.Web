@@ -8,6 +8,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <base href="/" />
 
+    <script>
+        // Edytor strony otwarty w oknie konfiguratora (?osadzony=1): bez menu, zakładek i banerów aplikacji.
+        if (/[?&]osadzony=1/.test(location.search)) document.documentElement.classList.add('pt-embed');
+    </script>
     <!-- Theme init: runs synchronously before paint to avoid flash -->
     <script>
         (function () {
@@ -144,6 +148,7 @@
     <script src="/js/upsell.js"></script>
     <script src="/js/hantly.js"></script>
     <script src="/js/app-tour.js"></script>
+    <script src="/js/site-tour.js"></script>
     <script src="/js/hantly-motion.js"></script>
     <script src="/js/export.js"></script>
     <script src="/js/workout-store.js"></script>

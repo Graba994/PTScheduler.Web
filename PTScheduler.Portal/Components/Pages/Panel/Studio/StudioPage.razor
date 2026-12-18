@@ -44,9 +44,14 @@
                     ? "Gotowy post od AI sam trafia do planu Instagrama na najbliższy wolny termin i opublikuje się o tej godzinie. Filmy i teksty reklam płatnych zawsze publikujesz sam."
                     : "Domyślnie: wszystko czeka na Ciebie. Sam przenosisz post do Instagrama, filmy pobierasz i publikujesz, reklamy kopiujesz albo pobierasz jako CSV.")
             </div>
-            <label class="form-label small fw-semibold" for="st-model">Model AI dla Studia</label>
+            <label class="form-label small fw-semibold" for="st-model">Model bazowy i analiza obrazu</label>
             <input id="st-model" class="form-control form-control-sm mb-1" @bind="_model" placeholder="pusty = ten z ustawień AI" />
-            <div class="small text-muted mb-2">Nazwa modelu z OpenRoutera. Do filmów potrzebny model, który widzi obrazy (opis zrzutów, kontrola klatek).</div>
+            <label class="form-label small fw-semibold" for="st-writer">Scenariusze, reklamy i posty</label>
+            <input id="st-writer" class="form-control form-control-sm mb-2" list="st-models" @bind="_writer" placeholder="Dotychczasowy model" />
+            <label class="form-label small fw-semibold" for="st-editor">Korekta i przygotowanie tekstu dla lektora</label>
+            <input id="st-editor" class="form-control form-control-sm mb-2" list="st-models" @bind="_editor" placeholder="Dotychczasowy model" />
+            <datalist id="st-models"><option value="anthropic/claude-sonnet-4.6"></option><option value="openai/gpt-5.4-mini"></option></datalist>
+            <p class="small text-muted">Modele OpenRouter. Dwa ostatnie pola dotyczą też tekstów w Marketingu. Puste pola zachowują dotychczasowe ustawienia. Do oceny klatek wybierz model obsługujący obrazy.</p>
             <div class="form-check form-switch mb-2">
                 <input class="form-check-input" type="checkbox" id="st-gdef" checked="@_opt.GarminDefault" @onchange="e => _gdef = e.Value is true" />
                 <label class="form-check-label small" for="st-gdef">Garmin domyślnie zaznaczony przy nowych materiałach</label>
@@ -112,7 +117,8 @@
             </div>
             @if (_kind == StudioKind.Video)
             {
-                <div class="p-3 rounded-3 bg-body-tertiary mb-3">
+                <details class="p-3 rounded-3 bg-body-tertiary mb-3">
+                    <summary class="fw-semibold">Skorzystaj z gotowej historii z Hantelkiem</summary>
                     <div class="d-flex align-items-center gap-2 mb-2">
                         <img src="/assistant/mascot/hello.png" width="46" height="46" alt="" />
                         <div><b>Historie z Hantelkiem</b><div class="small text-muted">Pełny spot · 7 scen, w tym 2 ujęcia aplikacji. Jeśli brakuje zrzutu, zastąpi go Hantelek.</div></div>
@@ -142,10 +148,21 @@
                         <i class="bi bi-film me-1"></i>Utwórz szkic · ok. @(AdRules.Length(preview.Select(x => x.Text)).Seconds) s
                     </button>
                     <div class="small text-muted mt-2">Głos powstanie dopiero po akceptacji tekstu. Źródło głosu ustawisz w sekcji „Głos i dźwięk”.</div>
+                </details>
+                <div class="st-guide">
+                    <label for="st-topic">1. Co pokazujemy?</label>
+                    <select id="st-topic" class="form-select" @bind="_topic">
+                        <option value="">Własny temat</option>
+                        @foreach (var topic in Topics) { <option value="@topic">@topic</option> }
+                    </select>
+                    <label for="st-direction">2. Jak ma brzmieć film?</label>
+                    <select id="st-direction" class="form-select" @bind="_direction">
+                        @foreach (var style in Directions) { <option value="@style.Key">@style.Key</option> }
+                    </select>
+                    <small>@Directions[_direction]</small>
                 </div>
-                <div class="small fw-bold mb-2">Albo przygotuj własny film</div>
             }
-            <label class="form-label small fw-semibold" for="st-brief">O czym? (brief)</label>
+            <label class="form-label small fw-semibold" for="st-brief">@(_kind == StudioKind.Video ? "3. Co jeszcze ma się znaleźć w filmie?" : "Co chcesz przekazać?")</label>
             <textarea id="st-brief" class="form-control form-control-sm" rows="3" @bind="_brief" @bind:event="oninput" maxlength="2000"
                       placeholder="np. Trenerzy tracą wieczory na umawianie klientów — pokaż rezerwacje i przypomnienia. Albo zostaw puste: AI wybierze najmocniejszą korzyść."></textarea>
             @if (_k.Knowledge is { } kn)
@@ -179,7 +196,7 @@
                 <button class="btn btn-primary btn-sm" @onclick="() => CreateAsync(false)" disabled="@(_busy || _aiOff is not null)" title="@(_aiOff ?? "")"><i class="bi bi-stars me-1"></i>Przygotuj z AI</button>
                 <button class="btn btn-outline-secondary btn-sm" @onclick="() => CreateAsync(true)" disabled="@_busy"><i class="bi bi-pencil me-1"></i>Napiszę sam</button>
                 @if (_aiOff is not null) { <span class="small text-muted">@_aiOff</span> }
-                else if (_k.Knowledge is null) { <span class="small text-warning"><i class="bi bi-info-circle me-1"></i>Najpierw zbuduj wiedzę o Hantly (obok) — bez niej AI zna tylko katalog funkcji.</span> }
+                else if (_k.Knowledge is null) { <span class="small text-warning"><i class="bi bi-info-circle me-1"></i>Uzupełnij sekcję „Wiedza o Hantly”, aby AI mogła przygotować materiał.</span> }
             </div>
         </PanelCard>
 
@@ -323,10 +340,23 @@
         (StudioKind.Video, "Film 9:16", "bi-film", "Reels/TikTok/Shorts 25–40 s: Hantelek jako lektor, prawdziwe ekrany aplikacji, dwie akceptacje."),
     ];
 
+    private static readonly string[] Topics = ["Grafik i rezerwacje", "Aplikacja z logo trenera", "Plany treningowe", "Pakiety i rozliczenia", "Asystent AI", "Pierwszy dzień z Hantly"];
+    private static readonly Dictionary<string,string> Directions = new()
+    {
+        ["Z życia trenera"] = "Pokaż zwyczajną sytuację z sali. Zakończ krótką, celną puentą.",
+        ["Spokojna prezentacja"] = "Daj czas na obejrzenie aplikacji. Oszczędne napisy, łagodne tempo i mało efektów.",
+        ["Energetyczna rolka"] = "Krótkie, rytmiczne zdania. Pokaż efekt już w pierwszym ujęciu.",
+        ["Poradnik"] = "Przeprowadź trenera przez jedną czynność w aplikacji krok po kroku.",
+        ["Historia klienta"] = "Opowiedz jeden dzień z perspektywy klienta. Użyj fikcyjnej sytuacji, bez udawanych opinii.",
+        ["Sprzedaż"] = "Pokaż problem, rozwiązanie na ekranie i jeden prosty krok na koniec."
+    };
+    private string _direction = "Z życia trenera", _topic = "";
+    [SupplyParameterFromQuery(Name = "temat")] public string? Topic { get; set; }
+    [SupplyParameterFromQuery(Name = "format")] public string? Format { get; set; }
     private StudioKind _kind = StudioKind.Video;
     private StudioVideos.ShortStory _story = StudioVideos.Stories[0];
     private bool _shortCut;
-    private string _brief = "", _model = "";
+    private string _brief = "", _model = "", _writer = "", _editor = "";
     private bool _garmin, _gdef, _busy, _editKnowledge, _settingsOpen;
     private Dictionary<int, StudioVideo> _films = [];
     private string? _aiOff, _flash;
@@ -343,9 +373,14 @@
 
     protected override async Task OnInitializedAsync()
     {
+        if (!string.IsNullOrWhiteSpace(Topic)) _brief = R.Cut(Topic, 1800);
+        if (Format == "post") _kind = StudioKind.Post;
+        if (Format == "reklama") _kind = StudioKind.Ads;
         _aiOff = await AiSvc.UnavailableReasonAsync();
         _opt = await Studio.OptionsAsync();
         _model = _opt.Model;
+        _writer = _opt.Writer;
+        _editor = _opt.Editor;
         _gdef = _garmin = _opt.GarminDefault;
         _server = await Studio.ServerAsync();
         _storage = Studio.StorageCheck();
@@ -383,6 +418,11 @@
     {
         _busy = true;
         var brief = story?.Title ?? _brief;
+        if (story is null && !manual && _kind == StudioKind.Video)
+        {
+            var subject = _topic.Length > 0 ? $"Temat: {_topic}. " : "";
+            brief = $"{subject}Styl: {_direction}. {Directions[_direction]}\n{_brief}".Trim();
+        }
         var garmin = story is null && _garmin;
         var (id, error) = await Studio.CreateAsync(_kind, brief, garmin, manual);
         if (error is null && _kind == StudioKind.Video)
@@ -455,7 +495,7 @@
 
     private async Task SaveOptionsAsync()
     {
-        _opt = _opt with { Model = _model, GarminDefault = _gdef };
+        _opt = _opt with { Model = _model, Writer = _writer, Editor = _editor, GarminDefault = _gdef };
         await Studio.SaveOptionsAsync(_opt);
         await FlashAsync((true, "Zapisano ustawienia Studia."));
     }

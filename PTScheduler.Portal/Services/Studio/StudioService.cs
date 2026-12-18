@@ -28,17 +28,19 @@ public class StudioService(
 
     // ── Ustawienia ────────────────────────────────────────────────────
 
-    public sealed record Options(string Model, string PublishMode, bool GarminDefault);
+    public sealed record Options(string Model, string PublishMode, bool GarminDefault, string Writer = "", string Editor = "");
 
     public async Task<Options> OptionsAsync()
     {
-        var s = await settings.GetAllAsync(K.StudioModel, K.StudioPublishMode, K.StudioGarminDefault);
-        return new(s[K.StudioModel].Trim(), s[K.StudioPublishMode] == "auto" ? "auto" : "manual", s[K.StudioGarminDefault] == "true");
+        var s = await settings.GetAllAsync(K.StudioModel, K.StudioPublishMode, K.StudioGarminDefault, K.MarketingWriter, K.MarketingEditor);
+        return new(s[K.StudioModel].Trim(), s[K.StudioPublishMode] == "auto" ? "auto" : "manual", s[K.StudioGarminDefault] == "true", s[K.MarketingWriter].Trim(), s[K.MarketingEditor].Trim());
     }
 
     public Task SaveOptionsAsync(Options o) => settings.SetManyAsync(new Dictionary<string, string>
     {
         [K.StudioModel] = o.Model.Trim(),
+        [K.MarketingWriter] = o.Writer.Trim(),
+        [K.MarketingEditor] = o.Editor.Trim(),
         [K.StudioPublishMode] = o.PublishMode == "auto" ? "auto" : "manual",
         [K.StudioGarminDefault] = o.GarminDefault ? "true" : "false",
     });
@@ -313,6 +315,10 @@ public class StudioService(
     }
 
     public const string PolishRules = """
+        Najpierw konkret z życia trenera. Pokaż jedną czynność i jej skutek. Zakończ jednym naturalnym zaproszeniem.
+        Usuń puste hasła („odkryj moc”, „przenieś biznes na wyższy poziom”, „zrewolucjonizuj”). Nie udawaj opinii klientów.
+        Zamiast „zarządzaj rezerwacjami” napisz np. „Klient wybiera wolną godzinę, a ty widzisz nowy trening w grafiku”.
+        Nie powielaj przykładu. Sprawdź spójność imion, godzin, form grzecznościowych i polskie znaki.
         POLSZCZYZNA: pisz jak rodowity Polak, nie tłumacz z angielskiego. Utarte połączenia („ma sens”, nie „robi sens”).
         Krótkie zdania mówione (do ok. 20 słów, jedna myśl). Bez serii „Więc/I/A” na początku zdań, bez powtórzeń w sąsiednich zdaniach.
         Poprawna odmiana i interpunkcja (przecinek przed „że”, „który”, „bo”, „ale”). Bez anglicyzmów.
@@ -371,7 +377,7 @@ public class StudioService(
         var user = p.Comment is not null && p.ResultJson is not null
             ? $"Popraw zgodnie z uwagami właściciela. Zachowaj to, co dobre; zmień tylko to, czego dotyczą uwagi.\nUwagi: {p.Comment}\n\nObecna wersja:\n{p.ResultJson}\n\nSchemat:\n{schema}"
             : $"Przygotuj {what}.\nBrief: {(string.IsNullOrWhiteSpace(p.Brief) ? "wybierz najmocniejszą korzyść z wiedzy" : p.Brief)}\n\nSchemat JSON:\n{schema}";
-        var r = await ai.CompleteAsync(Feature, null, system, user, maxTokens: 3000, ct: ct, modelOverride: o.Model, timeoutSeconds: 180);
+        var r = await ai.CompleteAsync(Feature, null, system, user, maxTokens: 3000, ct: ct, modelOverride: o.Writer.Length > 0 ? o.Writer : o.Model, timeoutSeconds: 180);
         if (r.Text is null) return (null, r.Error ?? "AI nie odpowiedziało.");
 
         if (p.Kind == StudioKind.Ads)
@@ -383,7 +389,7 @@ public class StudioService(
             {
                 var fix = await ai.CompleteAsync(Feature, null, system,
                     $"Skróć tylko pola przekraczające limity (Meta: nagłówek 40, opis 30; Google: nagłówek 30, tekst 90). Resztę zostaw bez zmian.\nProblemy: {string.Join("; ", R.Check(ads).Select(i => $"{i.Field}: {i.Problem}"))}\n\n{JsonSerializer.Serialize(ads, R.Json)}",
-                    maxTokens: 3000, ct: ct, modelOverride: o.Model, timeoutSeconds: 180);
+                    maxTokens: 3000, ct: ct, modelOverride: o.Editor.Length > 0 ? o.Editor : o.Model, timeoutSeconds: 180);
                 if (R.Parse<R.Ads>(fix.Text) is { Meta.Count: > 0 } fixedAds) ads = R.Clean(fixedAds);
             }
             return (JsonSerializer.Serialize(ads, R.Json), null);

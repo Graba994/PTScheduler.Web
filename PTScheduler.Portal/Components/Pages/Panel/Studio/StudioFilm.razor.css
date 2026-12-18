@@ -31,3 +31,9 @@
     .fm-video { max-width: 320px; margin: 0 auto; }
     .fm-head { flex-direction: column; }
 }
+
+.fm-board { display:flex; gap:.65rem; overflow-x:auto; padding:.25rem 0 1rem; scroll-snap-type:x proximity }
+.fm-board a { display:grid; align-content:start; gap:.4rem; flex:0 0 11rem; padding:.8rem; border-radius:.85rem; background:var(--bs-tertiary-bg); color:inherit; border:1px solid var(--bs-border-color); text-decoration:none; scroll-snap-align:start; overflow-wrap:anywhere }
+.fm-board a:hover,.fm-board a:focus-visible { border-color:#8551f5 }
+.fm-board small,.fm-board span { font-size:.78rem; color:var(--bs-secondary-color) }
+.fm-scene { scroll-margin-top:6rem }

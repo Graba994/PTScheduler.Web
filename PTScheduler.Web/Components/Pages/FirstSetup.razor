@@ -1,6 +1,7 @@
 @page "/witaj"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin,Trainer")]
 @rendermode PTScheduler.Web.RenderModes.Server
+@implements IDisposable
 @using PTScheduler.Domain.Rules
 @using PTScheduler.Domain.Enums
 @using PTScheduler.Application.DTOs
@@ -109,7 +110,7 @@
                 </div>
             </nav>
             <div class="wz-main">
-                <div class="wz-tip">
+                <div class="wz-tip @(Current == "ai" ? "d-none" : "")">
                     <span class="wz-tip-mascot" aria-hidden="true">
                         @if (_assistant?.AnimatedSvg is { Length: > 0 } svg)
                         {
@@ -351,7 +352,7 @@
                                 <label class="wz-switch"><input type="checkbox" class="form-check-input" role="switch" @bind="_cfg.OffPackageAtTrainer" /><span><b>Klient może zapłacić u Ciebie</b><small>Gotówką, przelewem albo kartą na treningu — odhaczysz to w Finansach.</small></span></label>
                                 <label class="wz-switch @(_paymentsOn ? "" : "dis")">
                                     <input type="checkbox" class="form-check-input" role="switch" @bind="_cfg.OffPackageOnline" disabled="@(!_paymentsOn)" />
-                                    <span><b>Klient może zapłacić online</b><small>@(_paymentsOn ? "BLIK albo karta przy zapisie." : "Włączysz po podłączeniu płatności online (Ustawienia → Płatności).")</small></span>
+                                    <span><b>Klient może zapłacić online</b><small>@(_paymentsOn ? "BLIK albo karta przy zapisie." : "Płatności online są wyłączone — włączysz je w kroku „Płatności” albo później w Ustawieniach.")</small></span>
                                 </label>
                                 <label class="wz-switch"><input type="checkbox" class="form-check-input" role="switch" @bind="_cfg.OffPackageNeedsApproval" /><span><b>Takie zapisy zatwierdzasz Ty</b><small>Dostaniesz powiadomienie z przyciskami „Akceptuj” i „Odrzuć”.</small></span></label>
                             </div>
@@ -461,41 +462,86 @@
                                 <div class="wz-note"><i class="bi bi-lock"></i><span>Własne logo jest w planie Starter i wyższych — do tego czasu klienci widzą inicjały studia. <a href="/admin/upgrade">Porównaj plany</a></span></div>
                             }
 
-                            @if (_assistant is { Enabled: true })
-                            {
-                                <details class="wz-opts mt-4">
-                                    <summary>@AssistantName — ruch maskotki i styl wiadomości <span class="text-muted fw-normal">(opcjonalnie)</span></summary>
-                                    <p class="wz-muted mt-2">Podpowiada, co zrobić, i szkicuje wiadomości do klientów. Nic nie wysyła sam — zawsze decydujesz Ty.</p>
-                                    <div class="wz-sub">Ruch maskotki</div>
-                                    <div class="wz-chips" role="radiogroup" aria-label="Ruch maskotki">
-                                        @foreach (var (key, label) in MotionChoices)
-                                        {
-                                            var motion = key;
-                                            <button type="button" role="radio" aria-checked="@(_motion == motion ? "true" : "false")" class="wz-chip @(_motion == motion ? "on" : "")" @onclick="() => _motion = motion">@label</button>
-                                        }
-                                    </div>
-                                    @if (_trainerId is not null)
-                                    {
-                                        <div class="wz-sub">Wiadomości do klientów</div>
-                                        <div class="wz-chips" role="radiogroup" aria-label="Forma zwracania się do klientów">
-                                            <button type="button" role="radio" aria-checked="@(_style.Address != "pan" ? "true" : "false")" class="wz-chip @(_style.Address != "pan" ? "on" : "")" @onclick='() => _style.Address = "ty"'>Na „Ty”</button>
-                                            <button type="button" role="radio" aria-checked="@(_style.Address == "pan" ? "true" : "false")" class="wz-chip @(_style.Address == "pan" ? "on" : "")" @onclick='() => _style.Address = "pan"'>Grzecznościowo</button>
-                                        </div>
-                                        <div class="wz-chips mt-2" role="radiogroup" aria-label="Emoji w wiadomościach">
-                                            @foreach (var (value, label) in EmojiChoices)
-                                            {
-                                                var emoji = value;
-                                                <button type="button" role="radio" aria-checked="@(_style.Emoji == emoji ? "true" : "false")" class="wz-chip @(_style.Emoji == emoji ? "on" : "")" @onclick="() => _style.Emoji = emoji">@label</button>
-                                            }
-                                        </div>
-                                        <div class="wz-says"><i class="bi bi-chat-dots"></i><span><small>Tak zacznie szkic do klienta:</small>@StyleSample</span></div>
-                                    }
-                                </details>
-                            }
                             @Error()
                             <div class="wz-nav">
                                 <button type="button" class="btn btn-link text-muted" @onclick="NextAsync">Pomiń</button>
                                 <button type="button" class="btn btn-primary btn-lg" disabled="@(_busy || _logoBusy)" @onclick="SaveLookAsync">@Busy()Zapisz i dalej<i class="bi bi-arrow-right ms-1"></i></button>
+                            </div>
+                        </section>
+                        break;
+
+                    case "ai":
+                        <section class="wz-card" aria-labelledby="wz-ai">
+                            <h1 id="wz-ai">Poznaj @AssistantName — Twojego asystenta</h1>
+                            <p class="wz-lead">Podpowiada, komu warto się przypomnieć, i szkicuje wiadomości do klientów. Nic nie wysyła sam — zawsze decydujesz Ty.</p>
+                            <div class="wz-ai-stage @(_aiPlan ? "" : "locked")">
+                                <span class="wz-ai-mascot" aria-hidden="true">
+                                    @if (_assistant?.AnimatedSvg is { Length: > 0 } aiSvg)
+                                    {
+                                        <span class="hm-fx" data-hm-motion="@AiMotionAttr" data-hm-fx="look,tricks,hover,react" @ref="_aiMascotEl"><span class="hm-live st-idle md-@(_aiPlan ? "happy" : "hello")">@((MarkupString)aiSvg)</span></span>
+                                    }
+                                    else if (_assistant?.Icons.TryGetValue(_aiPlan ? "happy" : "hello", out var aiIcon) == true)
+                                    {
+                                        <img src="@aiIcon" alt="" />
+                                    }
+                                    else
+                                    {
+                                        <i class="bi bi-stars"></i>
+                                    }
+                                </span>
+                                <div class="wz-ai-bubble" @key="AiBubble"><b>@AssistantName</b>@AiBubble</div>
+                            </div>
+
+                            <div class="wz-sub">Jak mam się ruszać?</div>
+                            <div class="wz-chips" role="radiogroup" aria-label="Ruch maskotki">
+                                @foreach (var (key, label) in MotionChoices)
+                                {
+                                    var motion = key;
+                                    <button type="button" role="radio" aria-checked="@(_motion == motion ? "true" : "false")" class="wz-chip @(_motion == motion ? "on" : "")" @onclick="() => PickMotionAsync(motion)">@label</button>
+                                }
+                            </div>
+
+                            @if (_aiPlan)
+                            {
+                                @if (_trainerId is not null)
+                                {
+                                    <div class="wz-sub">Jak piszesz do klientów?</div>
+                                    <div class="wz-chips" role="radiogroup" aria-label="Forma zwracania się do klientów">
+                                        <button type="button" role="radio" aria-checked="@(_style.Address != "pan" ? "true" : "false")" class="wz-chip @(_style.Address != "pan" ? "on" : "")" @onclick='() => _style.Address = "ty"'>Na „Ty”</button>
+                                        <button type="button" role="radio" aria-checked="@(_style.Address == "pan" ? "true" : "false")" class="wz-chip @(_style.Address == "pan" ? "on" : "")" @onclick='() => _style.Address = "pan"'>Grzecznościowo</button>
+                                    </div>
+                                    <div class="wz-chips mt-2" role="radiogroup" aria-label="Emoji w wiadomościach">
+                                        @foreach (var (value, label) in EmojiChoices)
+                                        {
+                                            var emoji = value;
+                                            <button type="button" role="radio" aria-checked="@(_style.Emoji == emoji ? "true" : "false")" class="wz-chip @(_style.Emoji == emoji ? "on" : "")" @onclick="() => _style.Emoji = emoji">@label</button>
+                                        }
+                                    </div>
+                                    <div class="wz-says"><i class="bi bi-chat-dots"></i><span><small>Tak zacznę szkic do klienta:</small>@StyleSample</span></div>
+                                }
+                                <div class="wz-ai-can">
+                                    <span><i class="bi bi-chat-heart"></i><b>Szkice odpowiedzi</b><small>w Wiadomościach jednym kliknięciem</small></span>
+                                    <span><i class="bi bi-sunrise"></i><b>Poranny przegląd</b><small>kto dziś trenuje, komu kończy się pakiet</small></span>
+                                    <span><i class="bi bi-clipboard2-pulse"></i><b>Propozycja planu</b><small>z historii klienta — Ty ją poprawiasz</small></span>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="wz-ai-up">
+                                    <div class="wz-ai-up-h"><i class="bi bi-stars"></i><b>Asystent AI w planie @Entitlements.PlanFor("AiAssistant")</b></div>
+                                    <ul>
+                                        <li><i class="bi bi-chat-heart"></i>Szkice odpowiedzi do klientów — w Twoim stylu</li>
+                                        <li><i class="bi bi-sunrise"></i>Poranny przegląd: kto dziś trenuje, komu kończy się pakiet</li>
+                                        <li><i class="bi bi-clipboard2-pulse"></i>Propozycja planu treningowego z historii klienta</li>
+                                    </ul>
+                                    <a class="btn btn-primary btn-sm" href="/admin/upgrade" target="_blank" rel="noopener">Zobacz plany<i class="bi bi-arrow-up-right ms-1"></i></a>
+                                    <small>Otworzy się w nowej karcie — konfigurator zostaje tutaj.</small>
+                                </div>
+                            }
+                            @Error()
+                            <div class="wz-nav">
+                                <span></span>
+                                <button type="button" class="btn btn-primary btn-lg" disabled="@_busy" @onclick="SaveAiAsync">@Busy()Zapisz i dalej<i class="bi bi-arrow-right ms-1"></i></button>
                             </div>
                         </section>
                         break;
@@ -523,7 +569,12 @@
                                         </button>
                                     }
                                 </div>
-                                <p class="wz-muted mt-2 mb-0">Wszystkie trzy biorą kolor i logo Twojej marki. Więcej szablonów znajdziesz w <a href="/admin/site">edytorze strony</a>.</p>
+                                <button type="button" class="wz-editor-cta" @onclick="OpenEditorAsync">
+                                    <span class="wz-editor-cta-ic" aria-hidden="true"><i class="bi bi-pencil-square"></i></span>
+                                    <span><b>Edytuj ręcznie w pełnym edytorze</b><small>Sekcje, zdjęcia, opinie, cennik, więcej szablonów — konfigurator poczeka tutaj.</small></span>
+                                    <i class="bi bi-arrows-angle-expand" aria-hidden="true"></i>
+                                </button>
+                                <p class="wz-muted mt-2 mb-0">Wszystkie trzy wyglądy biorą kolor i logo Twojej marki.</p>
 
                                 @if (Hero is { } hero)
                                 {
@@ -762,9 +813,25 @@
                                 <div class="wz-or"><span>albo</span></div>
                             }
                             <div class="wz-alt">
+                                @if (_trainerId is not null)
+                                {
+                                    <div class="wz-join">
+                                        <div class="wz-join-h">
+                                            <i class="bi bi-people-fill" aria-hidden="true"></i>
+                                            <span><b>Zaproś klientów, z którymi już trenujesz</b><small>Wyślij im link — każdy sam założy konto od razu u Ciebie (bez zatwierdzania).</small></span>
+                                        </div>
+                                        <div class="wz-join-link"><code>@JoinUrl</code><button type="button" class="btn btn-sm btn-primary" @onclick="() => CopyAsync(JoinText)">@(_copied == JoinText ? "Skopiowano ✓" : "Kopiuj wiadomość")</button></div>
+                                        <div class="wz-join-share">
+                                            <a class="wz-share-btn sms" href="@($"sms:?&body={Uri.EscapeDataString(JoinText)}")"><i class="bi bi-chat-text"></i>SMS</a>
+                                            <a class="wz-share-btn wa" href="@($"https://wa.me/?text={Uri.EscapeDataString(JoinText)}")" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i>WhatsApp</a>
+                                            <a class="wz-share-btn mail" href="@($"mailto:?subject={Uri.EscapeDataString($"Zapisy na treningi — {_studio}")}&body={Uri.EscapeDataString(JoinText)}")"><i class="bi bi-envelope"></i>E-mail</a>
+                                        </div>
+                                        <div class="wz-join-note"><i class="bi bi-box-seam"></i><span><b>Klient ma już pakiet kupiony przed aplikacją?</b> Po założeniu konta przydziel mu go w karcie klienta (<i>Klienci → klient → Dodaj pakiet</i>), żeby zgadzała się liczba pozostałych treningów.</span></div>
+                                    </div>
+                                }
                                 <div class="wz-alt-card">
                                     <i class="bi bi-link-45deg"></i>
-                                    <span><b>Wyślij link do zapisów</b><small>Klient sam założy konto i wybierze termin.</small></span>
+                                    <span><b>Link dla nowych osób</b><small>Pierwsze spotkanie — ktoś nowy wybiera termin i zostawia kontakt.</small></span>
                                     <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => CopyAsync(BookUrl)">@(_copied == BookUrl ? "Skopiowano ✓" : "Kopiuj link")</button>
                                 </div>
                                 <a class="wz-alt-card" href="/clients?import=1&wroc=witaj">
@@ -791,6 +858,7 @@
                         <section class="wz-card" aria-labelledby="wz-p">
                             <h1 id="wz-p">Jak klienci za Ciebie płacą?</h1>
                             <p class="wz-lead">Online klient płaci BLIK-iem albo kartą przy zapisie czy zakupie pakietu, a pieniądze trafiają prosto na Twoje konto w bramce płatności.</p>
+                            <div class="wz-cash"><i class="bi bi-cash-stack" aria-hidden="true"></i><span><b>Gotówka zostaje.</b> Nawet z płatnościami online możesz przyjmować gotówkę, przelew albo kartę na miejscu — taką wpłatę odhaczasz w Finansach jednym kliknięciem.</span></div>
                             @if (_paymentsOn)
                             {
                                 <div class="wz-detail"><div class="wz-ok"><i class="bi bi-check-circle-fill"></i><span><b>Płatności online działają</b><small>@(_payNames.Count > 0 ? string.Join(", ", _payNames) : "Bramka włączona") — zmienisz to w Ustawienia → Płatności.</small></span></div></div>
@@ -813,6 +881,11 @@
                                 </div>
                                 @if (_payChoice == "online")
                                 {
+                                    <ol class="wz-howto mt-3">
+                                        <li><b>Załóż konto w bramce</b> (PayU, Przelewy24 albo Autopay) — potrzebna jest firma; weryfikacja trwa zwykle 1–3 dni robocze.</li>
+                                        <li><b>Skopiuj klucze</b> z panelu bramki (zakładka z danymi do integracji / API).</li>
+                                        <li><b>Wklej je poniżej</b> i zapisz — od tej chwili klienci mogą płacić BLIK-iem i kartą.</li>
+                                    </ol>
                                     <div class="wz-detail">
                                         <div class="wz-chips" role="radiogroup" aria-label="Bramka płatności">
                                             @foreach (var g in PayGateways)
@@ -1051,6 +1124,20 @@
     }
 </div>
 
+@if (_editorOpen)
+{
+    @* Pełny edytor strony nad konfiguratorem: wjeżdża z góry; postęp /witaj zostaje pod spodem. *@
+    <div class="wz-editor" role="dialog" aria-modal="true" aria-label="Pełny edytor strony">
+        <div class="wz-editor-panel">
+            <div class="wz-editor-head">
+                <span><i class="bi bi-globe2 me-1"></i>Pełny edytor strony</span>
+                <button type="button" class="btn btn-sm btn-light" @onclick="CloseEditorAsync"><i class="bi bi-x-lg me-1"></i>Zamknij i wróć</button>
+            </div>
+            <iframe src="/admin/site?osadzony=1" title="Edytor strony"></iframe>
+        </div>
+    </div>
+}
+
 @code {
     // Klucze kroków; lista zależy od tego, kto wchodzi (właściciel widzi ofertę i pocztę, trener — swoje godziny i klientów).
     private List<string> _steps = [];
@@ -1168,6 +1255,8 @@
     private string AssistantName => _assistant?.Name ?? "Hantly";
     private string Initials => string.Concat(_studio.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => char.IsLetterOrDigit(w[0])).Take(2).Select(w => char.ToUpperInvariant(w[0])));
     private string BookUrl => Nav.BaseUri + "book";
+    private string JoinUrl => _trainerId is null ? Nav.BaseUri + "dolacz" : PTScheduler.Web.Services.JoinLink.Url(Nav.BaseUri, _trainerId);
+    private string JoinText => PTScheduler.Web.Services.JoinLink.Message(_studio, JoinUrl);
     private string AppHost => new Uri(Nav.BaseUri).Host;
 
     private List<FirstSetupRules.Window> Windows =>
@@ -1180,7 +1269,7 @@
     private static string StepName(string key) => key switch
     {
         "me" => "Kto prowadzi treningi", "hours" => "Godziny pracy", "offer" => "Oferta i ceny", "rules" => "Zasady odwołań",
-        "look" => "Kolor i logo", "site" => "Strona główna", "mail" => "E-maile", "pay" => "Płatności",
+        "look" => "Kolor i logo", "ai" => "Asystent", "site" => "Strona główna", "mail" => "E-maile", "pay" => "Płatności",
         "client" => "Pierwsi klienci", "phone" => "Powiadomienia", _ => "Gotowe"
     };
 
@@ -1188,9 +1277,9 @@
     private sealed record Group(string Name, string Icon, List<string> Keys);
     private static readonly (string Name, string Icon, string[] Keys)[] GroupDefs =
     [
-        ("Marka", "bi-palette", ["me", "look"]),
+        ("Marka", "bi-palette", ["me", "look", "ai"]),
         ("Strona", "bi-globe2", ["site"]),
-        ("Praca", "bi-calendar-week", ["hours", "offer", "rules", "pay"]),
+        ("Praca", "bi-calendar-week", ["hours", "offer", "pay", "rules"]),
         ("Klienci", "bi-people", ["mail", "client", "phone"]),
         ("Start", "bi-rocket-takeoff", ["done"]),
     ];
@@ -1357,6 +1446,36 @@
         await SaveSiteDraftAsync();
     }
 
+    // ── Pełny edytor strony w oknie ──
+    private bool _editorOpen;
+    private DotNetObjectReference<FirstSetup>? _selfRef;
+
+    private async Task OpenEditorAsync()
+    {
+        if (_site is not null) await SaveSiteDraftAsync(); // najpierw to, co wpisano tutaj — edytor zacznie od tego
+        _editorOpen = true;
+        _selfRef ??= DotNetObjectReference.Create(this);
+        try { await JS.InvokeVoidAsync("ptFirstSetup.editor", true, _selfRef); } catch (JSException) { }
+    }
+
+    [JSInvokable]
+    public Task EditorDone() => InvokeAsync(CloseEditorAsync);
+
+    public void Dispose() => _selfRef?.Dispose();
+
+    private async Task CloseEditorAsync()
+    {
+        if (!_editorOpen) return;
+        try { await JS.InvokeVoidAsync("ptFirstSetup.editor", false, null); } catch (JSException) { }
+        _editorOpen = false;
+        // Zmiany z edytora są w szkicu — wczytujemy go, a podgląd strony odświeża się z nowym wyglądem.
+        await LoadSiteAsync(null);
+        _sitePublished = false;
+        _saved.Remove("site");
+        _siteVersion++;
+        StateHasChanged();
+    }
+
     // ── Dokończę później / link na komputer ──
     private async Task LaterAsync()
     {
@@ -1414,11 +1533,12 @@
         "rules" => "Większość trenerów wybiera 24 godziny. Jasne zasady to mniej niezręcznych rozmów o odwołanych treningach.",
         "me" => "Jedno konto to mniej klikania: ustawienia studia i Twój grafik w jednym miejscu.",
         "look" => "Logo robi dużą różnicę — klienci od razu wiedzą, że to Twoja aplikacja.",
+        "ai" => "To ja! Ustaw, jak mam się zachowywać — zmienisz to w każdej chwili.",
         "site" => "Wystarczy nagłówek i parę zdań o Tobie. Podgląd strony odświeża się po każdej zmianie.",
         "mail" => _mailChoice == "own"
             ? "Wpisz adres — sam rozpoznam pocztę i powiem, co kliknąć u dostawcy."
             : "Najprościej zostawić wysyłkę mnie — działa od razu, a nadawcą jest Twoje studio.",
-        "pay" => "Płatność online przy zapisie to mniej przypominania o pieniądzach. Na miejscu też jest w porządku — zmienisz to później.",
+        "pay" => "Gdy klient płaci od razu przy zapisie, nie musisz nikomu przypominać o pieniądzach. Wolisz rozliczać się na miejscu? To też dobry wybór — zmienisz to w każdej chwili.",
         "phone" => "Z powiadomieniami nie przegapisz żadnej rezerwacji — także gdy aplikacja jest zamknięta.",
         "client" => "Zacznij od jednej osoby, która trenuje z Tobą najdłużej — zobaczysz, jak aplikacja działa po stronie klienta.",
         _ => "Świetna robota! Wyślij link klientom albo pokaż im kod QR na treningu."
@@ -1496,6 +1616,7 @@
         if (isAdmin)
         {
             _steps.Add("look");
+            if (_assistant is { Enabled: true }) _steps.Add("ai");
             if (_trainerId is not null) { try { _style = await Drafts.GetStyleAsync(_trainerId); } catch (Exception) { } }
             if (!string.IsNullOrEmpty(_logo)) _saved.Add("look");
             _steps.Add("site");
@@ -1512,17 +1633,17 @@
         }
         await LoadOfferAsync();
         await LoadIntroAsync();
+        if (access.Can(PTScheduler.Domain.Constants.Permissions.ManagePayments) && Entitlements.IsAllowed("PaymentsEnabled"))
+        {
+            _steps.Add("pay");
+            await LoadPayAsync();
+        }
         if (_trainerId is not null)
         {
             _steps.Add("rules");
             _cfg = await Availability.GetConfigAsync(_trainerId);
             try { _paymentsOn = (await PaymentSettings.GetAsync()).Enabled; } catch (Exception) { }
             if (!_paymentsOn) _cfg.OffPackageOnline = false;
-        }
-        if (access.Can(PTScheduler.Domain.Constants.Permissions.ManagePayments) && Entitlements.IsAllowed("PaymentsEnabled"))
-        {
-            _steps.Add("pay");
-            await LoadPayAsync();
         }
         if (_canMail)
         {
@@ -1921,15 +2042,39 @@
         catch (Exception) { _error = "Nie udało się usunąć logo."; }
     }
 
-    private async Task SaveLookAsync() => await RunAsync(async () =>
+    private async Task SaveLookAsync() => await RunAsync(() => { _saved.Add("look"); return Task.CompletedTask; });
+
+    // ── Asystent: ruch maskotki i styl wiadomości ──
+    private ElementReference _aiMascotEl;
+    private string? _aiSay;
+    private bool _aiPlan => Entitlements.IsAllowed("AiAssistant");
+    /// <summary>„Żywy” w podglądzie = najbardziej ruchliwy, żeby różnica była od razu widoczna.</summary>
+    private string AiMotionAttr => _motion switch { "calm" => "calm", "off" => "off", _ => "lively" };
+    private string AiBubble => _aiSay ?? (_aiPlan
+        ? "Cześć! Podpowiem, komu warto się przypomnieć, i napiszę szkic wiadomości — Ty tylko poprawiasz i wysyłasz."
+        : $"Cześć! Na razie podpowiadam, co warto zrobić. W planie {Entitlements.PlanFor("AiAssistant")} napiszę za Ciebie szkice wiadomości, co rano powiem, co ważne, i ułożę plan treningu.");
+
+    private async Task PickMotionAsync(string motion)
+    {
+        _motion = motion;
+        _aiSay = motion switch
+        {
+            "calm" => "Dobrze, będę spokojniejszy — czasem się przeciągnę.",
+            "off" => "W porządku, będę stać grzecznie. Podpowiedzi zostają.",
+            _ => "Hop! Lubię się ruszać — będę dawać znać, że coś ważnego czeka.",
+        };
+        try { await JS.InvokeVoidAsync("ptFirstSetup.mascotTrick", _aiMascotEl, motion == "off" ? "" : motion == "calm" ? "stretch" : "hop"); } catch (JSException) { }
+    }
+
+    private async Task SaveAiAsync() => await RunAsync(async () =>
     {
         try { await JS.InvokeVoidAsync("ptFirstSetup.setMotion", _motion); } catch (JSException) { }
-        if (_trainerId is not null && _assistant is { Enabled: true })
+        if (_trainerId is not null && _aiPlan)
         {
             _style.TrainerUserId = _trainerId;
             await Drafts.SaveStyleAsync(_style);
         }
-        _saved.Add("look");
+        _saved.Add("ai");
     });
 
     // ── Strona główna ──
@@ -2102,6 +2247,7 @@
                 await PaymentSettings.SaveAsync(pay);
                 await Setup.SetDecisionAsync("payments-offline", false);
                 _paymentsOn = true;
+                _cfg.OffPackageOnline = true; // płatności online działają — w zasadach od razu włączone (można odznaczyć)
                 _payNames = [PayMeta.Name];
                 _saved.Add("pay");
             }

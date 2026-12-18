@@ -7,7 +7,7 @@ FROM node:22-bookworm-slim
 
 # Zależności Chromium (wg dokumentacji Remotion) + czcionki z emoji i polskimi znakami
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates curl \
+      ca-certificates curl ffmpeg \
       libnss3 libdbus-1-3 libatk1.0-0 libgbm-dev libasound2 libxrandr2 libxkbcommon-dev \
       libxfixes3 libxcomposite1 libxdamage1 libatk-bridge2.0-0 libpango-1.0-0 libcairo2 libcups2 \
       fonts-noto-color-emoji fonts-noto-core fonts-dejavu-core \

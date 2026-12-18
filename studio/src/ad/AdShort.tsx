@@ -162,8 +162,11 @@ const paginate = (words: Word[]) => {
     const prev = cur.at(-1);
     const chars = cur.reduce((s, x) => s + x.text.length + 1, 0);
     if (cur.length && (cur.length >= 3 || chars + w.text.length > 18 || (prev && w.startMs - prev.endMs > 220))) {
+      // Keep short Polish prepositions together with the following word.
+      const carry = prev && cur.length > 1 && /^(w|z|i|a|o|u|do|na|od|po|za|we|ze)$/iu.test(prev.text)
+        && w.startMs - prev.endMs <= 220 && w.text.length + prev.text.length < 18 ? cur.pop() : undefined;
       pages.push(cur);
-      cur = [];
+      cur = carry ? [carry] : [];
     }
     cur.push(w);
   }
@@ -188,7 +191,7 @@ const Subtitles: React.FC<{ words: Word[]; accent: string }> = ({ words, accent 
         const kick = active ? spring({ frame: f - (w.startMs / 1000) * FPS, fps: FPS, config: { damping: 10, stiffness: 320 } }) : 1;
         return (
           <span key={i} style={{
-            fontFamily: body, fontWeight: 800, fontSize: 66, letterSpacing: "-0.01em", textTransform: "uppercase", lineHeight: 1.1,
+            fontFamily: body, fontWeight: 800, fontSize: Math.min(66, 1310 / Math.max(1,w.text.length)), letterSpacing: "-0.01em", textTransform: "uppercase", lineHeight: 1.1,
             color: active ? "#120E22" : "#fff", background: active ? accent : "transparent", borderRadius: 16, padding: "2px 14px",
             transform: `scale(${active ? 1 + 0.08 * kick : 1}) rotate(${active ? -1.5 : 0}deg)`,
             textShadow: active ? "none" : "0 4px 0 rgba(0,0,0,.55), 0 10px 26px rgba(0,0,0,.55)", opacity: ms >= w.startMs - 30 ? 1 : 0.6,
@@ -1035,7 +1038,7 @@ export const speechMask = (layout: ReturnType<typeof sceneLayout>, audio: Timeli
   const mask = new Float32Array(layout.total);
   audio.forEach((a, i) => {
     const from = layout.items[i]?.from ?? 0;
-    for (const w of a.words) {
+    for (const w of a.words.length ? a.words : [{startMs:0, endMs:a.durationMs}]) {
       const s = from + Math.floor((w.startMs / 1000) * FPS), e = from + Math.ceil((w.endMs / 1000) * FPS);
       for (let k = Math.max(0, s - 3); k < Math.min(layout.total, e + 6); k++) mask[k] = 1;
     }
@@ -1044,7 +1047,7 @@ export const speechMask = (layout: ReturnType<typeof sceneLayout>, audio: Timeli
   const out = new Float32Array(layout.total);
   let v = 0;
   for (let k = 0; k < layout.total; k++) {
-    v = mask[k] > v ? Math.min(1, v + 0.25) : Math.max(0, v - 0.08);
+    v = mask[k] > 0 ? Math.min(1, v + 0.25) : Math.max(0, v - 0.08);
     out[k] = v;
   }
   return out;
@@ -1097,7 +1100,7 @@ export const AdShort: React.FC<{ episodeId: string; timeline?: Timeline; assetBa
             <Audio src={file} />
             {adCues(String(p.template), p, i, frames).concat(p.template === "ad-story" ? storySounds(p, audio.words, frames) : []).map((c) => ({ ...c, file: resolveCue(c, sfx) })).filter((c) => c.file).map((c, k) => (
               <Sequence key={k} from={c.at} durationInFrames={Math.max(1, Math.min(90, frames - c.at))} layout="none">
-                <Audio src={`${libraryBase}sfx-${c.file}.mp3`} volume={c.volume} />
+                <Audio src={`${libraryBase}sfx-${c.file}.mp3`} volume={(frame) => c.volume * (1 - 0.48 * (duck[from + c.at + frame] ?? 0))} />
               </Sequence>
             ))}
             <SceneShot tpl={String(p.template)} p={p} frames={frames} index={i} audioFile={file} words={audio.words} base={base} />
