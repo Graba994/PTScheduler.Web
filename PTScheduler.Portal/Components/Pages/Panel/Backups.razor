@@ -7,6 +7,7 @@
 @inject OffsiteBackupService Offsite
 @inject GoogleOAuthBroker GoogleBroker
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 @inject BackupMaintenanceService Maintenance
 @inject BackupJobs Jobs
 @rendermode InteractiveServer
@@ -167,248 +168,311 @@ else
     </div>
 </div>
 
-<div class="card border-0 shadow-sm mb-3">
-    <div class="card-header pp-card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
-        <span class="pp-card-header-title"><span class="pp-icon pp-icon-sm"><i class="bi bi-cloud-arrow-up"></i></span>Kopia poza serwerem</span>
-        @if (_savedTarget != OffsiteBackupService.TargetOff)
-        {
-            <span class="pp-chip pp-tone-ok"><i class="bi bi-cloud-check"></i>@OffsiteBackupService.TargetLabel(_savedTarget)@(_hasEncPassword ? " · szyfrowana" : "")</span>
-        }
-        else
-        {
-            <span class="pp-chip pp-tone-warn"><i class="bi bi-cloud-slash"></i>tylko na tym serwerze</span>
-        }
+<section class="bk-places card border-0 shadow-sm mb-3" aria-labelledby="bk-places-title">
+    <div class="card-header pp-card-header d-flex align-items-center gap-2 flex-wrap">
+        <span class="pp-card-header-title" id="bk-places-title"><span class="pp-icon pp-icon-sm"><i class="bi bi-diagram-3"></i></span>Gdzie są kopie</span>
+        <span class="small text-muted">Poza serwerem: kopie z ostatnich @_offsiteRetention dni. Oznaczone „nie usuwaj” zostają na zawsze.</span>
+        <button class="btn btn-sm btn-outline-secondary ms-auto" @onclick="LoadRemote" disabled="@_remoteLoading" title="Sprawdź, co leży w każdym miejscu">
+            <i class="bi bi-arrow-clockwise @(_remoteLoading ? "bk-spin" : "")"></i><span class="d-none d-sm-inline ms-1">Odśwież</span>
+        </button>
     </div>
     <div class="card-body">
-        <p class="small text-muted mb-3">Gdy serwer padnie albo dysk się zepsuje, kopie na tym samym serwerze przepadną razem z nim. Po każdym nocnym backupie Portal wyśle pliki także tutaj:</p>
-        <div class="btn-group btn-group-sm mb-3 flex-wrap" role="group" aria-label="Dokąd wysyłać kopie">
-            <input type="radio" class="btn-check" name="offsite" id="offOff" checked="@(_target == OffsiteBackupService.TargetOff)" @onchange='() => _target = OffsiteBackupService.TargetOff' />
-            <label class="btn btn-outline-secondary" for="offOff"><i class="bi bi-slash-circle me-1"></i>Wyłączona</label>
-            <input type="radio" class="btn-check" name="offsite" id="offSftp" checked="@(_target == OffsiteBackupService.TargetSftp)" @onchange='() => _target = OffsiteBackupService.TargetSftp' />
-            <label class="btn btn-outline-secondary" for="offSftp"><i class="bi bi-hdd-network me-1"></i>Inny serwer (SFTP)</label>
-            <input type="radio" class="btn-check" name="offsite" id="offDrive" checked="@(_target == OffsiteBackupService.TargetGdrive)" @onchange='() => _target = OffsiteBackupService.TargetGdrive' />
-            <label class="btn btn-outline-secondary" for="offDrive"><i class="bi bi-google me-1"></i>Google Drive</label>
-        </div>
-
-        @if (_target == OffsiteBackupService.TargetSftp)
-        {
-            <div class="row g-3">
-                <div class="col-md-6">
-                    <label class="form-label small fw-semibold" for="sftpHost">Adres serwera</label>
-                    <input id="sftpHost" class="form-control font-monospace" placeholder="backup.example.pl" @bind="_sftpHost" />
+        <div class="bk-grid">
+            @{ var local = _entries.Where(e => e.Status == BackupStatus.Completed).ToList(); }
+            <article class="bk-place">
+                <div class="bk-art bk-art-server" aria-hidden="true"><i class="bi bi-hdd-rack"></i></div>
+                <div class="bk-body">
+                    <div class="bk-name">Ten serwer</div>
+                    <div class="bk-stat"><b>@local.Count</b> @Kopii(local.Count) · @Fmt(local.Sum(e => e.SizeBytes))</div>
+                    <div class="bk-sub">@(local.Count == 0 ? "jeszcze pusto" : $"najnowsza {local.Max(e => e.CreatedAt).ToLocalTime():dd.MM HH:mm}") · trzymamy @_retentionDays dni</div>
                 </div>
-                <div class="col-md-2 col-4">
-                    <label class="form-label small fw-semibold" for="sftpPort">Port</label>
-                    <input id="sftpPort" type="number" class="form-control" @bind="_sftpPort" />
-                </div>
-                <div class="col-md-4 col-8">
-                    <label class="form-label small fw-semibold" for="sftpUser">Użytkownik</label>
-                    <input id="sftpUser" class="form-control font-monospace" autocomplete="off" @bind="_sftpUser" />
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label small fw-semibold" for="sftpPass">Hasło</label>
-                    <input id="sftpPass" type="password" class="form-control" autocomplete="new-password"
-                           placeholder="@(_hasSftpPassword ? "Zapisane — zostaw puste, żeby nie zmieniać" : "")" @bind="_sftpPassword" />
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label small fw-semibold" for="sftpDir">Katalog na serwerze</label>
-                    <input id="sftpDir" class="form-control font-monospace" @bind="_sftpDir" />
-                    <div class="form-text small">Względem katalogu domowego, chyba że zaczyna się od /. Każda instancja dostaje swój podkatalog.</div>
-                </div>
-                <div class="col-12">
-                    <label class="form-label small fw-semibold" for="sftpKey">Klucz prywatny (zamiast hasła albo razem z nim)</label>
-                    <textarea id="sftpKey" class="form-control font-monospace small" rows="3" spellcheck="false"
-                              placeholder="@(_hasSftpKey ? "Zapisany — wklej nowy, żeby zmienić" : "-----BEGIN OPENSSH PRIVATE KEY-----")" @bind="_sftpKey"></textarea>
-                    @if (_hasSftpKey)
+                <span class="pp-chip pp-tone-ok bk-chip">główne miejsce</span>
+            </article>
+            @foreach (var target in OffsiteBackupService.AllTargets)
+            {
+                var on = _targets.Contains(target);
+                var files = _remote.GetValueOrDefault(target);
+                var err = _remoteErr.GetValueOrDefault(target);
+                <article class="bk-place @(on ? "" : "bk-off") @(_open == target ? "bk-open" : "")">
+                    @if (target == OffsiteBackupService.TargetSftp)
                     {
-                        <button class="btn btn-link btn-sm px-0" @onclick="RemoveSftpKey">Usuń zapisany klucz</button>
+                        <div class="bk-art bk-art-home" aria-hidden="true">
+                            <svg viewBox="0 0 100 100" width="58" height="58">
+                                <path d="M5 12C26 13 44 3 64 8c19 5 31 24 28 47L50 74 8 56c3-12 10-22 21-29C20 24 12 19 5 12z" fill="#2f6ab8" stroke="#111" stroke-width="3.2" stroke-linejoin="round"/>
+                                <path d="M13 49c15-11 59-11 74 0-3 16-19 30-37 32-18-2-34-16-37-32z" fill="#111" stroke="#111" stroke-width="3" stroke-linejoin="round"/>
+                                <path d="M19 50c9-6 20-4 26 6-8-4-17-6-26-6zM81 50c-9-6-20-4-26 6 8-4 17-6 26-6z" fill="#fff"/>
+                                <path d="M16 62c3 14 12 27 26 35-3-9-4-18-1-26zM84 62c-3 14-12 27-26 35 3-9 4-18 1-26z" fill="#ef6f62" stroke="#111" stroke-width="3" stroke-linejoin="round"/>
+                                <path d="M18 70l12-2M23 79l12-4M30 87l9-4M82 70l-12-2M77 79l-12-4M70 87l-9-4" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+                            </svg>
+                        </div>
                     }
-                </div>
-                @if (!string.IsNullOrEmpty(_sftpFingerprint))
-                {
-                    <div class="col-12 small d-flex align-items-center gap-2 flex-wrap">
-                        <span class="text-muted"><i class="bi bi-fingerprint me-1"></i>Zapamiętany klucz serwera:</span>
-                        <code class="small">@_sftpFingerprint</code>
-                        <button class="btn btn-link btn-sm p-0" @onclick="ForgetFingerprint">Zapomnij odcisk</button>
-                    </div>
-                }
-            </div>
-        }
-        else if (_target == OffsiteBackupService.TargetGdrive)
-        {
-            @if (!_googleConfigured)
-            {
-                <StatusBanner Tone="warn" Icon="bi-google" Title="Najpierw klient Google platformy">
-                    Kopie na Dysk korzystają z tego samego klienta Google co kalendarz trenerów. Ustaw go w <a href="/panel/setup/services">Konfiguracja platformy → Usługi</a>, a potem wróć tutaj.
-                </StatusBanner>
-            }
-            else if (!string.IsNullOrEmpty(_gdriveEmail) || _gdriveConnected)
-            {
-                <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
-                    <span class="pp-chip pp-tone-ok"><i class="bi bi-check-circle"></i>Połączono@(string.IsNullOrEmpty(_gdriveEmail) ? "" : $": {_gdriveEmail}")</span>
-                    <button class="btn btn-sm btn-outline-danger" @onclick="DisconnectDrive">Odłącz</button>
-                </div>
-                <div class="form-text small">Pliki trafiają do folderu „PTScheduler — kopie zapasowe”. Portal widzi tylko pliki, które sam utworzył — nie resztę Dysku.</div>
-            }
-            else
-            {
-                <button class="btn btn-sm btn-outline-primary" @onclick="ConnectDrive"><i class="bi bi-google me-1"></i>Połącz z Google Drive</button>
-                <div class="form-text small mt-2">
-                    Zaloguj się kontem Google, na którego Dysku mają leżeć kopie (najlepiej osobnym, nie prywatnym). Jeśli aplikacja Google platformy jest w trybie testowym,
-                    dodaj to konto jako testera i przełącz aplikację na „W produkcji” — w trybie testowym Google odłącza dostęp po 7 dniach.
-                </div>
-            }
-        }
-
-        @if (_target != OffsiteBackupService.TargetOff)
-        {
-            <hr class="my-3" />
-            <div class="row g-3">
-                <div class="col-md-6">
-                    <label class="form-label small fw-semibold" for="encPass">Hasło szyfrowania kopii</label>
-                    <input id="encPass" type="password" class="form-control" autocomplete="new-password"
-                           placeholder="@(_hasEncPassword ? "Ustawione — zostaw puste, żeby nie zmieniać" : "Zalecane — min. 12 znaków")" @bind="_encPassword" />
-                    <div class="form-text small">
-                        Kopie zawierają dane klientów (RODO) — z hasłem poza serwer trafia zaszyfrowany plik <code>.enc</code>. Zapisz hasło w menedżerze haseł: bez niego kopii nie da się odczytać.
-                        @if (_hasEncPassword)
+                    else
+                    {
+                        <div class="bk-art bk-art-drive" aria-hidden="true"><i class="bi bi-google"></i></div>
+                    }
+                    <div class="bk-body">
+                        <div class="bk-name">@(target == OffsiteBackupService.TargetSftp ? "Kurvinox" : "Dysk Google")</div>
+                        @if (!on)
                         {
-                            <button class="btn btn-link btn-sm p-0 align-baseline" @onclick="RemoveEncPassword">Wyłącz szyfrowanie</button>
+                            <div class="bk-stat text-muted">wyłączony</div>
+                            <div class="bk-sub">@(target == OffsiteBackupService.TargetSftp ? "serwer w domu, dysk HDD" : "konto Google, folder z kopiami")</div>
+                        }
+                        else if (err is not null)
+                        {
+                            <div class="bk-stat text-danger">nie odpowiada</div>
+                            <div class="bk-sub" title="@err">@Short(err)</div>
+                        }
+                        else if (files is null)
+                        {
+                            <div class="bk-stat text-muted">sprawdzam…</div>
+                            <div class="bk-sub">@PlaceAddress(target)</div>
+                        }
+                        else
+                        {
+                            <div class="bk-stat"><b>@files.Count</b> @Kopii(files.Count) · @Fmt(files.Sum(f => f.Size))</div>
+                            <div class="bk-sub">@(files.Count == 0 ? "jeszcze pusto" : $"najnowsza {files.Max(f => f.CreatedUtc).ToLocalTime():dd.MM HH:mm}") · @PlaceAddress(target)</div>
                         }
                     </div>
-                </div>
-                @if (!_hasEncPassword)
-                {
-                    <div class="col-12 order-first">
-                        <div class="alert alert-warning small py-2 mb-0">
-                            <i class="bi bi-shield-exclamation me-1"></i>Bez hasła szyfrowania poza serwer trafią dane klientów i — w kopii Portalu — hasła platformy (.env). Ustaw hasło poniżej.
+                    <button type="button" class="btn btn-sm @(_open == target ? "btn-primary" : "btn-outline-secondary") bk-toggle" aria-expanded="@(_open == target ? "true" : "false")"
+                            @onclick="() => _open = _open == target ? null : target">
+                        <i class="bi bi-sliders me-1"></i>@(on ? "Ustawienia" : "Włącz")
+                    </button>
+                </article>
+            }
+        </div>
+
+        @if (_open == OffsiteBackupService.TargetSftp)
+        {
+            <div class="bk-panel">
+                <h3 class="h6 fw-bold mb-1">Kurvinox — kopie na dysku HDD w domu</h3>
+                <p class="small text-muted mb-3">Portal łączy się z domem przez Tailscale (router), tak jak z rendererem filmów. Na Kurvinoxie działa mały kontener SFTP, który widzi tylko folder z kopiami i wpuszcza wyłącznie klucz Portalu.</p>
+                <ol class="bk-steps">
+                    <li>
+                        <b>Klucz i polecenie dla Kurvinoxa.</b>
+                        @if (_homeCommand is null)
+                        {
+                            <div class="mt-1"><button class="btn btn-sm btn-outline-primary" @onclick="GenerateHomeKey" disabled="@_busy"><i class="bi bi-key me-1"></i>@(_hasSftpKey ? "Pokaż polecenie (nowy klucz)" : "Wygeneruj klucz i polecenie")</button></div>
+                            @if (_hasSftpKey)
+                            {
+                                <div class="form-text small">Klucz jest już zapisany. Nowy klucz zastąpi stary — wtedy uruchom polecenie na Kurvinoxie jeszcze raz.</div>
+                            }
+                        }
+                        else
+                        {
+                            <div class="small mt-1 mb-1">Wklej w terminalu Kurvinoxa (<code>root@@Kurvinox</code>). Tworzy folder na dysku macierzy (<code>/mnt/disk1/hantly-kopie</code>) i uruchamia kontener <code>hantly-sftp</code> na porcie @OffsiteBackupService.HomeSftpPort:</div>
+                            <div class="bk-cmd">
+                                <pre>@_homeCommand</pre>
+                                <button class="btn btn-sm btn-outline-secondary" @onclick="CopyHomeCommand"><i class="bi bi-clipboard me-1"></i>@(_copied ? "Skopiowane" : "Kopiuj")</button>
+                            </div>
+                        }
+                    </li>
+                    <li>
+                        <b>Adres Kurvinoxa.</b>
+                        <div class="row g-2 mt-1">
+                            <div class="col-sm-5"><label class="form-label small mb-0" for="hHost">Adres w sieci domowej</label><input id="hHost" class="form-control form-control-sm font-monospace" @bind="_sftpHost" placeholder="192.168.0.220" /></div>
+                            <div class="col-sm-2 col-4"><label class="form-label small mb-0" for="hPort">Port</label><input id="hPort" type="number" class="form-control form-control-sm" @bind="_sftpPort" /></div>
+                            <div class="col-sm-2 col-4"><label class="form-label small mb-0" for="hUser">Użytkownik</label><input id="hUser" class="form-control form-control-sm font-monospace" @bind="_sftpUser" /></div>
+                            <div class="col-sm-3 col-4"><label class="form-label small mb-0" for="hDir">Folder</label><input id="hDir" class="form-control form-control-sm font-monospace" @bind="_sftpDir" /></div>
                         </div>
+                    </li>
+                    <li>
+                        <b>Włącz i sprawdź.</b>
+                        <div class="form-check form-switch mt-1">
+                            <input class="form-check-input" type="checkbox" id="hOn" @bind="_sftpOn" />
+                            <label class="form-check-label small" for="hOn">Wysyłaj każdą kopię na Kurvinox</label>
+                        </div>
+                        <div class="d-flex gap-2 flex-wrap mt-2">
+                            <button class="btn btn-sm btn-primary" @onclick="SaveHome" disabled="@_busy"><i class="bi bi-floppy me-1"></i>Zapisz</button>
+                            <button class="btn btn-sm btn-outline-secondary" @onclick='() => TestPlace(OffsiteBackupService.TargetSftp)' disabled="@_busy"><i class="bi bi-plug me-1"></i>Sprawdź połączenie</button>
+                        </div>
+                    </li>
+                </ol>
+                <details class="small mt-2">
+                    <summary class="text-muted">Inny serwer SFTP, hasło albo własny klucz</summary>
+                    <div class="row g-2 mt-1">
+                        <div class="col-md-6">
+                            <label class="form-label small mb-0" for="sftpPass">Hasło</label>
+                            <input id="sftpPass" type="password" class="form-control form-control-sm" autocomplete="new-password" placeholder="@(_hasSftpPassword ? "Zapisane — zostaw puste, żeby nie zmieniać" : "")" @bind="_sftpPassword" />
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small mb-0" for="sftpKey">Własny klucz prywatny</label>
+                            <textarea id="sftpKey" class="form-control form-control-sm font-monospace" rows="2" spellcheck="false" placeholder="@(_hasSftpKey ? "Zapisany — wklej nowy, żeby zmienić" : "-----BEGIN OPENSSH PRIVATE KEY-----")" @bind="_sftpKey"></textarea>
+                            @if (_hasSftpKey) { <button class="btn btn-link btn-sm px-0" @onclick="RemoveSftpKey">Usuń zapisany klucz</button> }
+                        </div>
+                        @if (!string.IsNullOrEmpty(_sftpFingerprint))
+                        {
+                            <div class="col-12 d-flex align-items-center gap-2 flex-wrap">
+                                <span class="text-muted"><i class="bi bi-fingerprint me-1"></i>Zapamiętany klucz serwera:</span><code class="small">@_sftpFingerprint</code>
+                                <button class="btn btn-link btn-sm p-0" @onclick="ForgetFingerprint">Zapomnij odcisk</button>
+                            </div>
+                        }
                     </div>
+                </details>
+            </div>
+        }
+        else if (_open == OffsiteBackupService.TargetGdrive)
+        {
+            <div class="bk-panel">
+                <h3 class="h6 fw-bold mb-1">Dysk Google — folder z kopiami</h3>
+                @if (!_googleConfigured)
+                {
+                    <StatusBanner Tone="warn" Icon="bi-google" Title="Najpierw klient Google platformy">
+                        Dysk korzysta z tego samego klienta Google co kalendarz trenerów. Ustaw go w <a href="/panel/setup/services">Konfiguracja platformy → Usługi</a>, a potem wróć tutaj.
+                    </StatusBanner>
                 }
-                <div class="col-md-3 col-6">
-                    <label class="form-label small fw-semibold" for="offRet">Trzymaj (dni)</label>
-                    <input id="offRet" type="number" min="1" class="form-control" @bind="_offsiteRetention" />
-                </div>
+                else if (_gdriveConnected)
+                {
+                    <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
+                        <span class="pp-chip pp-tone-ok"><i class="bi bi-check-circle"></i>Połączono@(string.IsNullOrEmpty(_gdriveEmail) ? "" : $": {_gdriveEmail}")</span>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="DisconnectDrive">Odłącz</button>
+                    </div>
+                    <p class="small text-muted mb-2">Pliki trafiają do folderu „Hantly — kopie zapasowe”. Portal widzi wyłącznie pliki, które sam utworzył, a nie resztę Dysku.</p>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="dOn" checked="@_targets.Contains(OffsiteBackupService.TargetGdrive)" @onchange="ToggleDrive" />
+                        <label class="form-check-label small" for="dOn">Wysyłaj każdą kopię na Dysk Google</label>
+                    </div>
+                    <button class="btn btn-sm btn-outline-secondary mt-2" @onclick='() => TestPlace(OffsiteBackupService.TargetGdrive)' disabled="@_busy"><i class="bi bi-plug me-1"></i>Sprawdź połączenie</button>
+                }
+                else
+                {
+                    <ol class="bk-steps">
+                        <li>Kliknij <b>Połącz</b> i wybierz swoje <b>konto służbowe</b> (Google Workspace). Google zapyta o dostęp do plików utworzonych przez Hantly.</li>
+                        <li>Po powrocie kopie zaczną trafiać na Dysk same, po każdym backupie.</li>
+                    </ol>
+                    <button class="btn btn-sm btn-primary" @onclick="ConnectDrive"><i class="bi bi-google me-1"></i>Połącz z kontem Google</button>
+                    <div class="form-text small mt-2">Jeśli aplikacja Google platformy jest w trybie testowym, dodaj to konto jako testera albo przełącz aplikację na „W produkcji”. W trybie testowym Google odłącza dostęp po 7 dniach.</div>
+                }
             </div>
         }
 
-        <div class="d-flex gap-2 flex-wrap mt-3">
-            <button class="btn btn-primary btn-sm" @onclick="SaveOffsite" disabled="@_busy"><i class="bi bi-floppy me-1"></i>Zapisz</button>
-            @if (_savedTarget != OffsiteBackupService.TargetOff)
-            {
-                <button class="btn btn-outline-secondary btn-sm" @onclick="TestOffsite" disabled="@_busy"><i class="bi bi-plug me-1"></i>Sprawdź połączenie</button>
-                <button class="btn btn-outline-secondary btn-sm" @onclick="UploadPendingNow" disabled="@_busy"><i class="bi bi-cloud-upload me-1"></i>Wyślij kopie z ostatnich 2 dni</button>
-            }
+        <div class="bk-common">
+            <div>
+                <label class="form-label small fw-semibold mb-0" for="offRet">Poza serwerem trzymaj (dni)</label>
+                <input id="offRet" type="number" min="1" max="60" class="form-control form-control-sm" style="max-width:110px" @bind="_offsiteRetention" />
+            </div>
+            <div class="flex-grow-1">
+                <label class="form-label small fw-semibold mb-0" for="encPass">Hasło szyfrowania kopii</label>
+                <input id="encPass" type="password" class="form-control form-control-sm" autocomplete="new-password" placeholder="@(_hasEncPassword ? "Ustawione — zostaw puste, żeby nie zmieniać" : "Zalecane — min. 12 znaków")" @bind="_encPassword" />
+            </div>
+            <div class="d-flex gap-2 flex-wrap align-self-end">
+                <button class="btn btn-sm btn-outline-primary" @onclick="SaveCommon" disabled="@_busy"><i class="bi bi-floppy me-1"></i>Zapisz</button>
+                @if (_targets.Count > 0)
+                {
+                    <button class="btn btn-sm btn-outline-secondary" @onclick="UploadPendingNow" disabled="@_busy"><i class="bi bi-cloud-upload me-1"></i>Wyślij brakujące</button>
+                }
+            </div>
+            <div class="w-100 form-text small mt-0">
+                @if (_hasEncPassword)
+                {
+                    <span>Kopie poza serwerem są szyfrowane (plik <code>.enc</code>). Hasło trzymaj w menedżerze haseł, bo bez niego kopii nie da się odczytać.</span>
+                    <button class="btn btn-link btn-sm p-0 align-baseline" @onclick="RemoveEncPassword">Wyłącz szyfrowanie</button>
+                }
+                else
+                {
+                    <span class="text-danger"><i class="bi bi-shield-exclamation me-1"></i>Bez hasła poza serwer trafią dane klientów i klucze platformy w zwykłej postaci. Ustaw hasło.</span>
+                }
+            </div>
         </div>
     </div>
-</div>
+</section>
 
 <div class="card border-0 shadow-sm">
-    <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center">
-        <span class="pp-card-header-title"><span class="pp-icon pp-icon-sm"><i class="bi bi-list-ul"></i></span>Historia (@_entries.Count)</span>
-        <button class="btn btn-sm btn-outline-secondary" @onclick="Load"><i class="bi bi-arrow-clockwise"></i></button>
+    <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span class="pp-card-header-title"><span class="pp-icon pp-icon-sm"><i class="bi bi-list-ul"></i></span>Kopie (@Rows.Count)</span>
+        <select class="form-select form-select-sm w-auto" @bind="_slugFilter" aria-label="Pokaż kopie">
+            <option value="">Wszystkie</option>
+            @foreach (var slug in Rows.Select(r => r.Slug).Distinct().OrderBy(s => s == "portal" ? "" : s))
+            {
+                <option value="@slug">@(slug == "portal" ? "Portal" : slug)</option>
+            }
+        </select>
     </div>
     <div class="card-body p-0">
-        @if (_entries.Count == 0)
+        @{ var rows = Rows.Where(r => _slugFilter == "" || r.Slug == _slugFilter).Take(200).ToList(); }
+        @if (rows.Count == 0)
         {
-            <div class="pp-empty"><i class="bi bi-hdd-stack"></i>Tu pojawi się lista kopii — z datą, rozmiarem i przyciskiem pobierania.</div>
+            <div class="pp-empty"><i class="bi bi-hdd-stack"></i>Tu pojawi się lista kopii: z datą, rozmiarem i miejscami, w których leżą.</div>
         }
         else
         {
             <div class="table-responsive">
-                <table class="table table-hover mb-0 small align-middle">
+                <table class="table table-hover mb-0 small align-middle bk-table">
                     <thead class="table-light">
                         <tr>
                             <th>Data</th>
-                            <th>Slug</th>
+                            <th>Kopia</th>
                             <th>Rozmiar</th>
-                            <th>Typ</th>
-                            <th>Status</th>
+                            <th class="text-center">Ten serwer</th>
+                            <th class="text-center">Kurvinox</th>
+                            <th class="text-center">Dysk Google</th>
                             <th>Test odtworzenia</th>
-                            <th>Poza serwerem</th>
-                            <th>Czas</th>
                             <th></th>
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach (var e in _entries.Take(200))
+                        @foreach (var r in rows)
                         {
-                            <tr>
-                                <td>@e.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                            var e = r.Entry;
+                            <tr class="@(r.Pinned ? "bk-pinned" : "")">
+                                <td class="text-nowrap">@r.CreatedUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
                                 <td class="font-monospace">
-                                    @if (e.Slug == "portal")
-                                    {
-                                        <span class="badge bg-dark">portal</span>
-                                    }
-                                    else
-                                    {
-                                        @e.Slug
-                                    }
+                                    @if (r.Slug == "portal") { <span class="badge bg-dark">portal</span> } else { @r.Slug }
+                                    @if (e is not null && e.Kind != BackupKind.Scheduled) { <small class="text-muted d-block">@KindLabel(e.Kind)</small> }
                                 </td>
-                                <td>@Fmt(e.SizeBytes)</td>
-                                <td>
-                                    <small class="text-muted d-block">@KindLabel(e.Kind)</small>
-                                    @if (e.Status == BackupStatus.Completed)
-                                    {
-                                        <small class="text-muted" title="@(BackupService.IsBundle(e.FilePath) ? (e.Slug == "portal" ? "Baza Portalu i konfiguracja platformy (.env)" : "Baza, zdjęcia, logo i dokumenty trenera") : "Starsza kopia — sama baza")">
-                                            <i class="bi @(BackupService.IsBundle(e.FilePath) ? "bi-box-seam" : "bi-database")"></i> @(BackupService.IsBundle(e.FilePath) ? (e.Slug == "portal" ? "baza + .env" : "baza + pliki") : "baza")
-                                        </small>
-                                    }
+                                <td class="text-nowrap">@Fmt(r.Size)</td>
+                                <td class="text-center">
+                                    @if (e is null) { <span class="text-muted" title="Tylko poza serwerem">—</span> }
+                                    else if (e.Status == BackupStatus.Completed) { <i class="bi bi-check-circle-fill text-success" title="Jest na tym serwerze"></i> }
+                                    else if (e.Status == BackupStatus.Running) { <span class="pp-chip pp-tone-info">w toku</span> }
+                                    else { <button class="btn btn-link btn-sm p-0 text-danger" @onclick="() => _shownError = e.Error" title="Kopia się nie udała — zobacz błąd"><i class="bi bi-x-octagon-fill"></i></button> }
                                 </td>
-                                <td>
-                                    <span class="pp-chip pp-tone-@(e.Status == BackupStatus.Completed ? "ok" : e.Status == BackupStatus.Running ? "info" : "danger")">@(e.Status == BackupStatus.Completed ? "gotowa" : e.Status == BackupStatus.Running ? "w toku" : "błąd")</span>
-                                </td>
-                                <td>
-                                    @if (e.VerifyOk is bool vok)
-                                    {
-                                        <span class="pp-chip pp-tone-@(vok ? "ok" : "danger")" title="@e.VerifyInfo · @e.VerifiedAt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm")">
-                                            <i class="bi @(vok ? "bi-check2-circle" : "bi-x-octagon")"></i>@(vok ? "odtwarza się" : "nie odtwarza się")
-                                        </span>
-                                    }
-                                    else
-                                    {
-                                        <span class="text-muted">—</span>
-                                    }
-                                </td>
-                                <td>
-                                    @if (e.OffsiteOk is bool ook)
-                                    {
-                                        <span class="pp-chip pp-tone-@(ook ? "ok" : "danger")" title="@e.OffsiteInfo">
-                                            <i class="bi @(ook ? "bi-cloud-check" : "bi-cloud-slash")"></i>@(ook ? "wysłana" : "błąd")
-                                        </span>
-                                    }
-                                    else
-                                    {
-                                        <span class="text-muted">—</span>
-                                    }
-                                </td>
-                                <td class="text-muted small">@(e.Duration?.ToString("mm\\:ss") ?? "—")</td>
-                                <td class="text-end text-nowrap">
-                                    @if (e.Status == BackupStatus.Completed && !string.IsNullOrEmpty(e.FilePath))
-                                    {
-                                        <button class="btn btn-sm btn-outline-secondary" @onclick="() => VerifyOne(e.Id)" disabled="@_busy" title="Sprawdź, czy kopia się odtwarza">
-                                            <i class="bi bi-clipboard-check"></i>
-                                        </button>
-                                        @if (_savedTarget != OffsiteBackupService.TargetOff)
+                                @foreach (var target in OffsiteBackupService.AllTargets)
+                                {
+                                    var state = Presence(r, target);
+                                    <td class="text-center">
+                                        @switch (state.Kind)
                                         {
-                                            <button class="btn btn-sm btn-outline-secondary" @onclick="() => UploadOne(e.Id)" disabled="@_busy" title="Wyślij poza serwer">
-                                                <i class="bi bi-cloud-upload"></i>
-                                            </button>
+                                            case "yes": <i class="bi bi-check-circle-fill text-success" title="Leży tutaj"></i> break;
+                                            case "fail": <i class="bi bi-cloud-slash-fill text-danger" title="@state.Info"></i> break;
+                                            case "wait": <span class="text-muted" title="Sprawdzam">…</span> break;
+                                            default: <span class="text-muted">—</span> break;
+                                        }
+                                    </td>
+                                }
+                                <td>
+                                    @if (e?.VerifyOk is bool vok)
+                                    {
+                                        <span class="pp-chip pp-tone-@(vok ? "ok" : "danger")" title="@e.VerifyInfo · @e.VerifiedAt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm")"><i class="bi @(vok ? "bi-check2-circle" : "bi-x-octagon")"></i>@(vok ? "odtwarza się" : "nie odtwarza się")</span>
+                                    }
+                                    else { <span class="text-muted">—</span> }
+                                </td>
+                                <td class="text-end text-nowrap">
+                                    <button class="btn btn-sm @(r.Pinned ? "btn-warning" : "btn-outline-secondary")" @onclick="() => TogglePin(r)" aria-pressed="@(r.Pinned ? "true" : "false")"
+                                            title="@(r.Pinned ? "Nie usuwaj — kliknij, żeby zdjąć" : "Oznacz „nie usuwaj”: czyszczenie pominie tę kopię wszędzie")">
+                                        <i class="bi @(r.Pinned ? "bi-bookmark-star-fill" : "bi-bookmark")"></i>
+                                    </button>
+                                    @if (e is { Status: BackupStatus.Completed } && !string.IsNullOrEmpty(e.FilePath))
+                                    {
+                                        <button class="btn btn-sm btn-outline-secondary" @onclick="() => VerifyOne(e.Id)" disabled="@_busy" title="Sprawdź, czy kopia się odtwarza"><i class="bi bi-clipboard-check"></i></button>
+                                        @if (_targets.Count > 0)
+                                        {
+                                            <button class="btn btn-sm btn-outline-secondary" @onclick="() => UploadOne(e.Id)" disabled="@_busy" title="Wyślij do brakujących miejsc"><i class="bi bi-cloud-upload"></i></button>
                                         }
                                         @if (e.Slug != "portal")
                                         {
-                                            <button class="btn btn-sm btn-outline-warning" @onclick="() => OpenRestore(e)" disabled="@(Jobs.Current is not null)" title="Odtwórz z tej kopii">
-                                                <i class="bi bi-arrow-counterclockwise"></i>
-                                            </button>
+                                            <button class="btn btn-sm btn-outline-warning" @onclick="() => OpenRestore(e)" disabled="@(Jobs.Current is not null)" title="Odtwórz z tej kopii"><i class="bi bi-arrow-counterclockwise"></i></button>
                                         }
-                                        <a href="/api/backups/@e.Id/download" class="btn btn-sm btn-outline-primary" title="Pobierz">
-                                            <i class="bi bi-download"></i>
-                                        </a>
+                                        <a href="/api/backups/@e.Id/download" class="btn btn-sm btn-outline-primary" title="Pobierz"><i class="bi bi-download"></i></a>
                                     }
-                                    else if (!string.IsNullOrEmpty(e.Error))
+                                    @if (_confirmDelete == r.Stem)
                                     {
-                                        <button class="btn btn-sm btn-outline-danger" @onclick="() => _shownError = e.Error" title="Zobacz błąd">
-                                            <i class="bi bi-exclamation-triangle"></i>
-                                        </button>
+                                        <button class="btn btn-sm btn-danger" @onclick="() => DeleteRow(r)" disabled="@_busy">Usuń wszędzie</button>
+                                        <button class="btn btn-sm btn-outline-secondary" @onclick="() => _confirmDelete = null">Anuluj</button>
+                                    }
+                                    else
+                                    {
+                                        <button class="btn btn-sm btn-outline-danger" @onclick="() => _confirmDelete = r.Stem" disabled="@(r.Pinned || e?.Status == BackupStatus.Running)"
+                                                title="@(r.Pinned ? "Najpierw zdejmij „nie usuwaj”" : "Usuń tę kopię z serwera i ze wszystkich miejsc")"><i class="bi bi-trash3"></i></button>
                                     }
                                 </td>
                             </tr>
@@ -525,13 +589,64 @@ else
     private int _retentionDays = 14;
     private string _verify = "weekly";
 
-    private string _target = OffsiteBackupService.TargetOff, _savedTarget = OffsiteBackupService.TargetOff;
+    private List<string> _targets = [];
+    private string? _open;
     private string _sftpHost = "", _sftpUser = "", _sftpDir = "", _sftpFingerprint = "";
-    private int _sftpPort = 22;
+    private int _sftpPort = OffsiteBackupService.HomeSftpPort;
     private string? _sftpPassword, _sftpKey, _encPassword;
-    private bool _hasSftpPassword, _hasSftpKey, _hasEncPassword, _googleConfigured, _gdriveConnected;
+    private bool _hasSftpPassword, _hasSftpKey, _hasEncPassword, _googleConfigured, _gdriveConnected, _sftpOn;
     private string _gdriveEmail = "";
-    private int _offsiteRetention = 30;
+    private int _offsiteRetention = 3;
+    private string? _homeCommand;
+    private bool _copied;
+    private string _slugFilter = "";
+    private string? _confirmDelete;
+
+    // Co leży w każdym miejscu poza serwerem — odczytywane po wejściu na stronę, bez blokowania widoku.
+    private Dictionary<string, List<OffsiteBackupService.RemoteBackup>> _remote = [];
+    private Dictionary<string, string> _remoteErr = [];
+    private bool _remoteLoading;
+    private HashSet<string> _pins = [];
+    private ILookup<int, BackupCopy> _copies = Array.Empty<BackupCopy>().ToLookup(c => c.BackupEntryId);
+
+    private sealed record Row(string Stem, string Slug, DateTime CreatedUtc, long Size, BackupEntry? Entry, bool Pinned);
+    private sealed record Place(string Kind, string? Info = null);
+
+    private List<Row> Rows
+    {
+        get
+        {
+            var rows = new Dictionary<string, Row>(StringComparer.Ordinal);
+            foreach (var e in _entries.OrderByDescending(e => e.CreatedAt))
+            {
+                var stem = BackupService.Stem(Path.GetFileName(e.FilePath));
+                if (string.IsNullOrEmpty(stem)) stem = $"#{e.Id}";
+                rows.TryAdd(stem, new Row(stem, e.Slug, e.CreatedAt, e.SizeBytes, e, _pins.Contains(stem)));
+            }
+            foreach (var f in _remote.Values.SelectMany(x => x))
+            {
+                var stem = BackupService.Stem(f.Name);
+                rows.TryAdd(stem, new Row(stem, f.Slug, f.CreatedUtc, f.Size, null, _pins.Contains(stem)));
+            }
+            return rows.Values.OrderByDescending(r => r.CreatedUtc).ToList();
+        }
+    }
+
+    private Place Presence(Row r, string target)
+    {
+        var copy = r.Entry is null ? null : _copies[r.Entry.Id].FirstOrDefault(c => c.Target == target);
+        if (_remote.TryGetValue(target, out var files))
+            return files.Any(f => BackupService.Stem(f.Name) == r.Stem) ? new("yes")
+                : copy is { Ok: false } ? new("fail", copy.Info) : new("no");
+        if (copy is not null) return copy.Ok ? new("yes") : new("fail", copy.Info);
+        return _remoteLoading && _targets.Contains(target) ? new("wait") : new("no");
+    }
+
+    private static string Kopii(int n) => n == 1 ? "kopia" : n % 10 is >= 2 and <= 4 && n % 100 is < 12 or > 14 ? "kopie" : "kopii";
+    private static string Short(string s) => s.Length <= 70 ? s : s[..69] + "…";
+    private string PlaceAddress(string target) => target == OffsiteBackupService.TargetSftp
+        ? (_sftpHost.Length > 0 ? $"{_sftpHost}:{_sftpPort}" : "")
+        : _gdriveEmail;
 
     [SupplyParameterFromQuery(Name = "gdrive")] public string? GdriveResult { get; set; }
 
@@ -560,15 +675,24 @@ else
 
     private async Task LoadOffsite()
     {
-        var s = await Settings.GetAllAsync(K.BackupVerify, K.BackupOffsiteTarget, K.BackupOffsiteRetentionDays,
+        var s = await Settings.GetAllAsync(K.BackupVerify, K.BackupOffsiteRetentionDays,
             K.BackupSftpHost, K.BackupSftpPort, K.BackupSftpUser, K.BackupSftpDir, K.BackupSftpFingerprint, K.BackupGdriveEmail);
         _verify = s[K.BackupVerify] == "off" ? "off" : "weekly";
-        _savedTarget = _target = await Offsite.GetTargetAsync();
-        _offsiteRetention = int.TryParse(s[K.BackupOffsiteRetentionDays], out var r) ? r : 30;
+        _targets = await Offsite.GetTargetsAsync();
+        _sftpOn = _targets.Contains(OffsiteBackupService.TargetSftp);
+        _offsiteRetention = await Offsite.RetentionDaysAsync();
         _sftpHost = s[K.BackupSftpHost];
         _sftpPort = int.TryParse(s[K.BackupSftpPort], out var p) ? p : 22;
         _sftpUser = s[K.BackupSftpUser];
         _sftpDir = s[K.BackupSftpDir];
+        // Jeszcze nieustawiony SFTP: podpowiedź dla Kurvinoxa (adres z renderera w domu, kontener hantly-sftp).
+        if (string.IsNullOrWhiteSpace(_sftpHost))
+        {
+            _sftpHost = await Offsite.HomeHostGuessAsync();
+            _sftpPort = OffsiteBackupService.HomeSftpPort;
+            _sftpUser = OffsiteBackupService.HomeSftpUser;
+            _sftpDir = OffsiteBackupService.HomeSftpDir;
+        }
         _sftpFingerprint = s[K.BackupSftpFingerprint];
         _gdriveEmail = s[K.BackupGdriveEmail];
         _hasSftpPassword = await Offsite.HasSecretAsync(K.BackupSftpPassword);
@@ -578,50 +702,129 @@ else
         _googleConfigured = await GoogleBroker.GetConfigAsync() is not null;
     }
 
-    private async Task SaveOffsite()
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await LoadRemote();
+    }
+
+    private async Task LoadRemote()
+    {
+        if (_remoteLoading) return;
+        _remoteLoading = true;
+        _remoteErr.Clear();
+        StateHasChanged();
+        var remote = new Dictionary<string, List<OffsiteBackupService.RemoteBackup>>();
+        foreach (var target in _targets)
+        {
+            try { remote[target] = await Offsite.ListRemoteAsync(target); }
+            catch (Exception ex) { _remoteErr[target] = ex.Message; }
+        }
+        _remote = remote;
+        _remoteLoading = false;
+        StateHasChanged();
+    }
+
+    private async Task GenerateHomeKey()
+    {
+        _busy = true;
+        var publicKey = await Offsite.GenerateSftpKeyAsync();
+        _homeCommand = OffsiteBackupService.HomeSftpCommand(publicKey);
+        _hasSftpKey = true;
+        _copied = false;
+        _busy = false;
+    }
+
+    private async Task CopyHomeCommand()
+    {
+        if (_homeCommand is null) return;
+        try { await JS.InvokeVoidAsync("navigator.clipboard.writeText", _homeCommand); _copied = true; }
+        catch { Show("Przeglądarka nie pozwoliła skopiować — zaznacz polecenie i skopiuj ręcznie.", true); }
+    }
+
+    private async Task SaveHome()
     {
         _message = null;
-        if (_target == OffsiteBackupService.TargetSftp && (string.IsNullOrWhiteSpace(_sftpHost) || string.IsNullOrWhiteSpace(_sftpUser)))
+        if (string.IsNullOrWhiteSpace(_sftpHost) || string.IsNullOrWhiteSpace(_sftpUser))
         {
-            Show("Uzupełnij adres serwera i użytkownika SFTP.", true);
+            Show("Uzupełnij adres Kurvinoxa i użytkownika.", true);
             return;
         }
+        var oldHost = (await Settings.GetAsync(K.BackupSftpHost)).Trim();
+        var oldPort = await Settings.GetAsync(K.BackupSftpPort);
+        var port = _sftpPort is > 0 and < 65536 ? _sftpPort : 22;
+        var values = new Dictionary<string, string>
+        {
+            [K.BackupSftpHost] = _sftpHost.Trim(),
+            [K.BackupSftpPort] = port.ToString(),
+            [K.BackupSftpUser] = _sftpUser.Trim(),
+            [K.BackupSftpDir] = string.IsNullOrWhiteSpace(_sftpDir) ? OffsiteBackupService.HomeSftpDir : _sftpDir.Trim()
+        };
+        // Inny serwer = inny klucz serwera; stary odcisk zablokowałby połączenie.
+        if (!string.Equals(oldHost, _sftpHost.Trim(), StringComparison.OrdinalIgnoreCase) || oldPort != port.ToString())
+            values[K.BackupSftpFingerprint] = "";
+        await Settings.SetManyAsync(values);
+        if (!string.IsNullOrEmpty(_sftpPassword)) await Offsite.SetSecretAsync(K.BackupSftpPassword, _sftpPassword);
+        if (!string.IsNullOrWhiteSpace(_sftpKey)) await Offsite.SetSecretAsync(K.BackupSftpPrivateKey, _sftpKey.Trim());
+        _sftpPassword = _sftpKey = null;
+        await Offsite.SetTargetOnAsync(OffsiteBackupService.TargetSftp, _sftpOn);
+        await LoadOffsite();
+        Show(_sftpOn ? "Zapisano. Każda nowa kopia trafi też na Kurvinox." : "Zapisano. Kopie nie są wysyłane na Kurvinox.", false);
+        await LoadRemote();
+    }
+
+    private async Task ToggleDrive(ChangeEventArgs e)
+    {
+        var on = e.Value is true;
+        await Offsite.SetTargetOnAsync(OffsiteBackupService.TargetGdrive, on);
+        await LoadOffsite();
+        Show(on ? "Każda nowa kopia trafi też na Dysk Google." : "Kopie nie są wysyłane na Dysk Google. Pliki już wysłane zostają.", false);
+        await LoadRemote();
+    }
+
+    private async Task SaveCommon()
+    {
+        _message = null;
         if (_encPassword is { Length: > 0 and < 12 })
         {
             Show("Hasło szyfrowania musi mieć co najmniej 12 znaków.", true);
             return;
         }
-        var oldHost = (await Settings.GetAsync(K.BackupSftpHost)).Trim();
-        var values = new Dictionary<string, string>
-        {
-            [K.BackupOffsiteTarget] = _target,
-            [K.BackupOffsiteRetentionDays] = Math.Max(1, _offsiteRetention).ToString(),
-            [K.BackupSftpHost] = _sftpHost.Trim(),
-            [K.BackupSftpPort] = (_sftpPort is > 0 and < 65536 ? _sftpPort : 22).ToString(),
-            [K.BackupSftpUser] = _sftpUser.Trim(),
-            [K.BackupSftpDir] = string.IsNullOrWhiteSpace(_sftpDir) ? "ptscheduler-backups" : _sftpDir.Trim()
-        };
-        // Inny serwer = inny klucz; stary odcisk zablokowałby połączenie.
-        if (!string.Equals(oldHost, _sftpHost.Trim(), StringComparison.OrdinalIgnoreCase)) values[K.BackupSftpFingerprint] = "";
-        await Settings.SetManyAsync(values);
-        if (!string.IsNullOrEmpty(_sftpPassword)) await Offsite.SetSecretAsync(K.BackupSftpPassword, _sftpPassword);
-        if (!string.IsNullOrWhiteSpace(_sftpKey)) await Offsite.SetSecretAsync(K.BackupSftpPrivateKey, _sftpKey.Trim());
+        await Settings.SetAsync(K.BackupOffsiteRetentionDays, Math.Clamp(_offsiteRetention, 1, 60).ToString());
         if (!string.IsNullOrEmpty(_encPassword)) await Offsite.SetSecretAsync(K.BackupOffsitePassword, _encPassword);
-        _sftpPassword = _sftpKey = _encPassword = null;
+        _encPassword = null;
         await LoadOffsite();
-        Show(_target == OffsiteBackupService.TargetOff
-            ? "Zapisano. Kopie zostają tylko na tym serwerze."
-            : $"Zapisano. Kopie będą wysyłane: {OffsiteBackupService.TargetLabel(_target)}.", false);
+        Show($"Zapisano. Poza serwerem zostają kopie z ostatnich {_offsiteRetention} dni (oraz oznaczone „nie usuwaj”).", false);
     }
 
-    private async Task TestOffsite()
+    private async Task TestPlace(string target)
     {
         _busy = true; _message = null;
         StateHasChanged();
-        var (ok, msg) = await Offsite.TestAsync();
+        var (ok, msg) = await Offsite.TestAsync(target);
         await LoadOffsite();
         Show(msg, !ok);
         _busy = false;
+        if (ok) await LoadRemote();
+    }
+
+    private async Task TogglePin(Row r)
+    {
+        await Offsite.SetPinnedAsync(r.Stem, !r.Pinned);
+        _pins = await Offsite.PinnedStemsAsync();
+        Show(r.Pinned ? $"Zdjęto „nie usuwaj” z kopii {r.Slug} z {r.CreatedUtc.ToLocalTime():dd.MM HH:mm}." : $"Kopia {r.Slug} z {r.CreatedUtc.ToLocalTime():dd.MM HH:mm} zostanie wszędzie, dopóki nie zdejmiesz oznaczenia.", false);
+    }
+
+    private async Task DeleteRow(Row r)
+    {
+        _busy = true; _message = null;
+        StateHasChanged();
+        var (removed, errors) = await Offsite.DeleteEverywhereAsync(r.Stem, _remote.Values.SelectMany(x => x).ToList());
+        _confirmDelete = null;
+        Show(errors.Count == 0 ? $"Usunięto kopię {r.Slug} z {r.CreatedUtc.ToLocalTime():dd.MM HH:mm} ({removed} {(removed == 1 ? "plik" : "pliki")})."
+            : $"Usunięto {removed}, ale: {string.Join("; ", errors)}", errors.Count > 0);
+        await Load();
+        _busy = false;
+        await LoadRemote();
     }
 
     private async Task UploadPendingNow()
@@ -632,9 +835,10 @@ else
         {
             var results = await Offsite.UploadPendingAsync();
             var failed = results.Count(r => r.OffsiteOk == false);
-            Show(results.Count == 0 ? "Wszystkie kopie z ostatnich 2 dni są już poza serwerem."
-                : failed == 0 ? $"Wysłano {results.Count} kopii." : $"Wysłano {results.Count - failed} z {results.Count}. Błąd: {results.First(r => r.OffsiteOk == false).OffsiteInfo}", failed > 0);
+            Show(results.Count == 0 ? "Wszystkie kopie z ostatnich 2 dni są już we wszystkich miejscach."
+                : failed == 0 ? $"Wysłano {results.Count} kopii." : $"Wysłano {results.Count - failed} z {results.Count}. {results.First(r => r.OffsiteOk == false).OffsiteInfo}", failed > 0);
             await Load();
+            await LoadRemote();
         }
         catch (Exception ex) { Show(ex.Message, true); }
         _busy = false;
@@ -648,6 +852,7 @@ else
         Show(e?.OffsiteInfo ?? "Ta kopia jest właśnie wysyłana.", e?.OffsiteOk != true);
         await Load();
         _busy = false;
+        await LoadRemote();
     }
 
     private async Task VerifyOne(int id)
@@ -688,6 +893,7 @@ else
     {
         await Offsite.DisconnectDriveAsync();
         await LoadOffsite();
+        _remote.Remove(OffsiteBackupService.TargetGdrive);
         Show("Odłączono Google Drive. Pliki już wysłane zostają na Dysku.", false);
     }
 
@@ -728,6 +934,9 @@ else
             .OrderByDescending(e => e.CreatedAt)
             .Take(500)
             .ToListAsync();
+        var ids = _entries.Select(e => e.Id).ToList();
+        _copies = (await db.BackupCopies.AsNoTracking().Where(c => ids.Contains(c.BackupEntryId)).ToListAsync()).ToLookup(c => c.BackupEntryId);
+        _pins = (await db.BackupPins.AsNoTracking().Select(p => p.Stem).ToListAsync()).ToHashSet(StringComparer.Ordinal);
     }
 
     private async Task BackupAllNow()
@@ -738,7 +947,7 @@ else
         {
             var r = await Maintenance.RunCycleAsync(BackupKind.Manual, verify: false, housekeeping: false, notify: false, CancellationToken.None);
             _message = $"Zakończono. Trenerzy: {r.TenantsOk} OK / {r.TenantsFailed} błąd. Portal: {(r.PortalOk ? "OK" : "błąd")}."
-                + (_savedTarget != OffsiteBackupService.TargetOff ? (r.OffsiteFailed == 0 ? " Wysłano poza serwer." : $" Poza serwer nie trafiło: {r.OffsiteFailed}.") : "");
+                + (_targets.Count > 0 ? (r.OffsiteFailed == 0 ? " Wysłano poza serwer." : $" Poza serwer nie trafiło: {r.OffsiteFailed}.") : "");
             _msgError = r.TenantsFailed > 0 || !r.PortalOk || r.OffsiteFailed > 0;
             await Load();
         }

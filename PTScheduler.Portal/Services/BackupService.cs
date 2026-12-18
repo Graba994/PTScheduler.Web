@@ -247,6 +247,7 @@ public partial class BackupService(
         var now = DateTime.UtcNow;
 
         await using var db = dbFactory.CreateDbContext();
+        var pinned = (await db.BackupPins.AsNoTracking().Select(p => p.Stem).ToListAsync()).ToHashSet(StringComparer.Ordinal);
         var entries = await db.BackupEntries.Where(e => e.Status != BackupStatus.Running).ToListAsync();
         var keep = entries.Where(e => e.Status == BackupStatus.Completed)
             .GroupBy(e => e.Slug).Select(g => g.MaxBy(e => e.CreatedAt)!.Id).ToHashSet();
@@ -256,7 +257,7 @@ public partial class BackupService(
         var removed = 0;
         foreach (var e in entries)
         {
-            if (keep.Contains(e.Id)) continue;
+            if (keep.Contains(e.Id) || pinned.Contains(Stem(Path.GetFileName(e.FilePath)))) continue;
             var expired = e.CreatedAt < now.AddDays(-days);
             var thinned = e.Status == BackupStatus.Completed && e.Kind != BackupKind.PreRestore
                 && e.CreatedAt < now.AddDays(-2) && !dailyNewest.Contains(e.Id);
@@ -306,6 +307,22 @@ public partial class BackupService(
         if (added > 0) await db.SaveChangesAsync();
         return added;
     }
+
+    /// <summary>
+    /// Rdzeń nazwy kopii <c>slug_yyyyMMdd_HHmmss</c> — ten sam na serwerze, w domu i na Dysku (bez rozszerzeń i .enc).
+    /// Dla nazw spoza schematu: nazwa bez rozszerzeń.
+    /// </summary>
+    public static string Stem(string? fileName)
+    {
+        var name = fileName ?? "";
+        var m = StemRegex().Match(name);
+        if (m.Success) return m.Groups[1].Value;
+        var dot = name.IndexOf('.');
+        return dot > 0 ? name[..dot] : name;
+    }
+
+    [GeneratedRegex(@"^(.+?_\d{8}_\d{6})")]
+    private static partial Regex StemRegex();
 
     /// <summary>Data z nazwy pliku kopii (<c>slug_yyyyMMdd_HHmmss…</c>).</summary>
     public static DateTime? FileStamp(string fileName)

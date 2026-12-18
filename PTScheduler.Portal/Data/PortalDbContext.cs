@@ -19,6 +19,8 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options)
     public DbSet<LoginLog> LoginLogs => Set<LoginLog>();
     public DbSet<SiteSetting> SiteSettings => Set<SiteSetting>();
     public DbSet<BackupEntry> BackupEntries => Set<BackupEntry>();
+    public DbSet<BackupCopy> BackupCopies => Set<BackupCopy>();
+    public DbSet<BackupPin> BackupPins => Set<BackupPin>();
     public DbSet<PaymentRecord> PaymentRecords => Set<PaymentRecord>();
     public DbSet<TenantEvent> TenantEvents => Set<TenantEvent>();
     public DbSet<ServiceItem> ServiceItems => Set<ServiceItem>();
@@ -187,6 +189,17 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options)
             e.HasIndex(x => x.CreatedAt);
             e.Property(x => x.VerifyInfo).HasMaxLength(1000);
             e.Property(x => x.OffsiteInfo).HasMaxLength(1000);
+        });
+        b.Entity<BackupCopy>(e =>
+        {
+            e.HasIndex(x => new { x.BackupEntryId, x.Target }).IsUnique();
+            e.Property(x => x.Target).HasMaxLength(16);
+            e.Property(x => x.Info).HasMaxLength(1000);
+        });
+        b.Entity<BackupPin>(e =>
+        {
+            e.HasIndex(x => x.Stem).IsUnique();
+            e.Property(x => x.Stem).HasMaxLength(200);
         });
 
         b.Entity<PaymentRecord>(e =>

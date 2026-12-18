@@ -317,6 +317,12 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
         public const string BackupGdriveRefreshToken = "backup_gdrive_refresh_token";
         public const string BackupGdriveEmail = "backup_gdrive_email";
         public const string BackupGdriveFolderId = "backup_gdrive_folder_id";
+        /// <summary>„true” — kopie idą na serwer SFTP (np. Kurvinox w domu); niezależnie od Dysku Google.</summary>
+        public const string BackupSftpOn = "backup_sftp_on";
+        /// <summary>„true” — kopie idą na Dysk Google; niezależnie od SFTP.</summary>
+        public const string BackupGdriveOn = "backup_gdrive_on";
+        /// <summary>Klucz publiczny SSH wygenerowany przez Portal dla serwera SFTP (do wklejenia na serwerze).</summary>
+        public const string BackupSftpPublicKey = "backup_sftp_public_key";
 
         // Automatyczne rachunki trenerów
         /// <summary>„true” — Portal sam wystawia miesięczne rachunki i przypomina o płatności.</summary>
@@ -448,7 +454,7 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
         [Keys.BackupRetentionDays] = "14",
         [Keys.BackupVerify] = "weekly",
         [Keys.BackupOffsiteTarget] = "off",
-        [Keys.BackupOffsiteRetentionDays] = "30",
+        [Keys.BackupOffsiteRetentionDays] = "3",
         [Keys.BackupSftpPort] = "22",
         [Keys.BackupSftpDir] = "ptscheduler-backups",
         [Keys.HeroBadge] = "Dla trenerów personalnych i małych studiów",

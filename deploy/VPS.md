@@ -71,6 +71,15 @@ Jak to działa:
 - Instagram, Facebook i podgląd w panelu pobierają film przez Portal, który przekazuje go z domu bez zapisywania — gdy dom jest offline, poczekają na jego powrót;
 - aktualizacja renderera w domu: uruchom ten sam skrypt jeszcze raz.
 
+## Kopie w trzech miejscach (serwer, dom, Dysk Google)
+
+Panel → **Kopie zapasowe** → „Gdzie są kopie”. Każda kopia leży na tym serwerze, a dodatkowo może trafiać naraz:
+
+- **na serwer w domu** (np. Unraid) przez Tailscale: „Włącz” → „Wygeneruj klucz i polecenie” → wklej polecenie w terminalu serwera domowego. Uruchamia kontener `hantly-sftp` (port 2222), który widzi tylko folder `/mnt/disk1/hantly-kopie` na dysku macierzy i wpuszcza wyłącznie klucz Portalu. Adres to adres serwera w sieci domowej (ten sam co renderera filmów);
+- **na Dysk Google** (np. konto służbowe Workspace): „Połącz z kontem Google”, folder „Hantly — kopie zapasowe”.
+
+Poza serwerem zostają kopie z ostatnich 3 dni (do zmiany). Kopie oznaczone „nie usuwaj” (zakładka przy kopii) czyszczenie pomija wszędzie. Z hasłem szyfrowania poza serwer idą pliki `.enc` (`openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000`).
+
 ## Przeprowadzka z innego serwera
 
 Na starym serwerze zrób kopię Portalu (Panel → Kopie zapasowe), skopiuj plik na nowy serwer i uruchom:

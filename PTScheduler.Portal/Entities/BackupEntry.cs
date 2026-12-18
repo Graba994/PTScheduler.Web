@@ -42,3 +42,24 @@ public enum BackupStatus
     Completed,
     Failed
 }
+
+/// <summary>Stan kopii w jednym miejscu poza serwerem (SFTP / Dysk Google) — kopia może leżeć w kilku naraz.</summary>
+public class BackupCopy
+{
+    public int Id { get; set; }
+    public int BackupEntryId { get; set; }
+    /// <summary>„sftp” albo „gdrive”.</summary>
+    public string Target { get; set; } = "";
+    public bool Ok { get; set; }
+    public DateTime At { get; set; } = DateTime.UtcNow;
+    public string? Info { get; set; }
+}
+
+/// <summary>Kopia oznaczona „nie usuwaj” — czyszczenie pomija ją na serwerze i we wszystkich miejscach poza nim.</summary>
+public class BackupPin
+{
+    public int Id { get; set; }
+    /// <summary>Rdzeń nazwy pliku: <c>slug_yyyyMMdd_HHmmss</c> (bez rozszerzenia i .enc) — ten sam w każdym miejscu.</summary>
+    public string Stem { get; set; } = "";
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
