@@ -50,6 +50,7 @@ public class InstagramAi(AiService ai, SiteSettingsService settings, IDbContextF
         sb.AppendLine("Piszesz po polsku do trenerów personalnych, na „Ty”, konkretnie i życzliwie, bez korpomowy i bez przesadnych obietnic.");
         sb.AppendLine("Używaj form neutralnych płciowo: zamiast „zrobiłeś/aś” pisz np. „warto”, „Twoi klienci”, „udało się”. Nie podawaj nazwisk ani danych osób.");
         sb.AppendLine("Nie wymyślaj funkcji, liczb ani cen — korzystaj tylko z faktów poniżej. Jeśli czegoś nie ma w faktach, nie pisz o tym.");
+        sb.AppendLine(Studio.StudioService.PolishRules);
         if (voice.Length > 0) sb.AppendLine($"Styl marki (od właściciela): {voice}");
         sb.AppendLine();
         sb.AppendLine("FAKTY O HANTLY:");
@@ -87,7 +88,7 @@ public class InstagramAi(AiService ai, SiteSettingsService settings, IDbContextF
             Odpowiedz WYŁĄCZNIE poprawnym JSON:
             {"pillar":"...","format":"image|carousel","title":"krótki temat roboczy","slides":[{"template":"tip|list|myth|question|cta","eyebrow":"...","headline":"...","body":"...","points":["..."]}],"caption":"...","hashtags":["#..."]}
             """);
-        var r = await ai.CompleteAsync(Feature, null, await SystemAsync(), user.ToString(), maxTokens: carousel ? 1600 : 1000, ct: ct);
+        var r = await ai.CompleteAsync(Feature, null, await SystemAsync(), user.ToString(), maxTokens: carousel ? 1600 : 1000, ct: ct, modelOverride: await settings.GetAsync(K.MarketingWriter));
         if (r.Text is null) return (null, r.Error);
         var idea = Parse(r.Text);
         if (idea is null) return (null, "AI zwróciło odpowiedź w złym formacie — spróbuj jeszcze raz.");
@@ -134,7 +135,7 @@ public class InstagramAi(AiService ai, SiteSettingsService settings, IDbContextF
             _ => "Napisz opis do posta (400–900 znaków): haczyk w pierwszym zdaniu, krótkie akapity, jedno wezwanie na końcu, bez hashtagów."
         };
         var user = $"{task}\n\nTemat: {title}\nTreść grafik: {slidesText}\n\nObecny opis:\n{caption}\n\nOdpowiedz samym tekstem, bez cudzysłowów i komentarzy.";
-        var r = await ai.CompleteAsync(Feature, null, await SystemAsync(), user, maxTokens: 700, ct: ct);
+        var r = await ai.CompleteAsync(Feature, null, await SystemAsync(), user, maxTokens: 700, ct: ct, modelOverride: await settings.GetAsync(K.MarketingEditor));
         return (r.Text?.Trim().Trim('"'), r.Error);
     }
 
@@ -153,7 +154,7 @@ public class InstagramAi(AiService ai, SiteSettingsService settings, IDbContextF
 
             Odpowiedz samym gotowym tekstem, bez cudzysłowów i komentarzy.
             """;
-        var r = await ai.CompleteAsync(Feature, null, await SystemAsync(), user, maxTokens: Math.Clamp(maxLength / 2, 200, 1200), ct: ct);
+        var r = await ai.CompleteAsync(Feature, null, await SystemAsync(), user, maxTokens: Math.Clamp(maxLength / 2, 200, 1200), ct: ct, modelOverride: await settings.GetAsync(K.MarketingEditor));
         var text = r.Text?.Trim().Trim('"');
         if (text is not null && text.Length > maxLength) text = text[..maxLength].TrimEnd();
         return (text, r.Error);
@@ -188,7 +189,7 @@ public class InstagramAi(AiService ai, SiteSettingsService settings, IDbContextF
 
             {statsSummary}
             """;
-        var r = await ai.CompleteAsync(Feature, null, await SystemAsync(), user, maxTokens: 700, ct: ct);
+        var r = await ai.CompleteAsync(Feature, null, await SystemAsync(), user, maxTokens: 700, ct: ct, modelOverride: await settings.GetAsync(K.MarketingEditor));
         return (r.Text?.Trim(), r.Error);
     }
 

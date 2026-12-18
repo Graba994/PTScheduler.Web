@@ -15,12 +15,12 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
 {
     private const int Timeout = 240;
 
-    private async Task<string> ModelAsync() => (await studio.OptionsAsync()).Model;
-
-    private async Task<string> AskAsync(string system, string user, int maxTokens, CancellationToken ct, IReadOnlyList<string>? images = null)
+    private async Task<string> AskAsync(string system, string user, int maxTokens, CancellationToken ct, IReadOnlyList<string>? images = null, bool edit = false)
     {
+        var options = await studio.OptionsAsync();
+        var choice = images is not null ? options.Model : edit ? options.Editor : options.Writer;
         var r = await ai.CompleteAsync(StudioService.Feature, null, system, user, maxTokens: maxTokens, ct: ct,
-            modelOverride: await ModelAsync(), timeoutSeconds: Timeout, imagesJpegBase64: images);
+            modelOverride: string.IsNullOrWhiteSpace(choice) ? options.Model : choice, timeoutSeconds: Timeout, imagesJpegBase64: images);
         return r.Text ?? throw new InvalidOperationException(r.Error ?? "AI nie odpowiedziało.");
     }
 
@@ -61,9 +61,7 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
         var cta = k.Cta.Length is > 0 and <= 50 ? k.Cta : shortUrl;
         draft = AdRules.Sanitize(draft, usable.Select(s => s.File).ToList(), cta, sounds);
 
-        // Fakty i polszczyzna w JEDNYM wywołaniu (wcześniej dwa — z wiedzą o produkcie wysyłaną dwukrotnie). Błąd nie przekreśla scenariusza.
-        try { draft = await CheckAndEditAsync(draft, k, garmin, ct); }
-        catch (Exception ex) when (ex is InvalidOperationException or JsonException) { logger.LogWarning(ex, "Studio: sprawdzanie faktów i redakcja pominięte."); }
+        draft = await CheckAndEditAsync(draft, k, garmin, ct);
         return AdRules.Sanitize(draft, usable.Select(s => s.File).ToList(), cta, sounds);
     }
 
@@ -166,8 +164,9 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
 
             {{{DraftJson(d)}}}
             """;
-        var json = InstagramRules.JsonPart(await AskAsync(system, user, 7000, ct)) ?? throw new InvalidOperationException("Fakty i redakcja: zły format.");
+        var json = InstagramRules.JsonPart(await AskAsync(system, user, 7000, ct, edit: true)) ?? throw new InvalidOperationException("Fakty i redakcja: zły format.");
         var root = JsonNode.Parse(json) as JsonObject;
+        ValidateReview(root, d.Scenes.Count);
         if (AdRules.Str(root?["title"]) is { Length: > 0 } title) d.Title = title;
         if (AdRules.Str(root?["description"]) is { Length: > 0 } desc) d.Description = desc;
         foreach (var s in root?["scenes"] as JsonArray ?? [])
@@ -181,11 +180,30 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
         return d;
     }
 
+    public static void ValidateReview(JsonObject? review, int count)
+    {
+        const string message = "Korekta jest niepełna. Ponów przygotowanie scenariusza.";
+        if (count < 1 || review?["scenes"] is not JsonArray scenes || scenes.Count != count ||
+            string.IsNullOrWhiteSpace(AdRules.Str(review["title"])) || string.IsNullOrWhiteSpace(AdRules.Str(review["description"])))
+            throw new InvalidOperationException(message);
+        var seen = new HashSet<int>();
+        foreach (var scene in scenes)
+            if (scene is not JsonObject row || row["index"] is not JsonValue id || !id.TryGetValue<int>(out var i) ||
+                i < 0 || i >= count || !seen.Add(i) || string.IsNullOrWhiteSpace(AdRules.Str(row["text"])) ||
+                string.IsNullOrWhiteSpace(AdRules.Str(row["headline"])) || row["story"] is not JsonObject)
+                throw new InvalidOperationException(message);
+    }
+
     // ── Tekst dla lektora ────────────────────────────────────────────
 
     /// <summary>Liczby, daty, procenty i skróty słownie w poprawnym przypadku — reszta słów i szyk bez zmian.</summary>
     public async Task<Dictionary<int, string>> SpeechAsync(IReadOnlyList<(int Index, string Text)> scenes, CancellationToken ct)
     {
+        if (await ai.UnavailableReasonAsync() is { } reason && scenes.All(s => !s.Text.Any(char.IsDigit)))
+        {
+            logger.LogWarning("Studio: lektor przeczyta oryginał. {Reason}", reason);
+            return scenes.ToDictionary(s => s.Index, s => s.Text);
+        }
         const string system = """
             Przygotowujesz tekst dla polskiego lektora syntezatora mowy (TTS). Syntezator źle czyta cyfry, skróty i symbole,
             więc zapisujesz je słownie, dokładnie tak, jak wymawia je Polak — w poprawnym przypadku i rodzaju.
@@ -199,11 +217,13 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
             Odpowiadasz wyłącznie poprawnym JSON-em: {"scenes":[{"index":0,"speech":"…"}]}
             """;
         var user = "Tekst dla lektora każdej sceny (te same indeksy):\n" + string.Join("\n", scenes.Select(s => $"[{s.Index}] {s.Text}"));
-        var json = InstagramRules.JsonPart(await AskAsync(system, user, 3000, ct)) ?? throw new InvalidOperationException("Tekst dla lektora: zły format.");
+        var json = InstagramRules.JsonPart(await AskAsync(system, user, 3000, ct, edit: true)) ?? throw new InvalidOperationException("Tekst dla lektora: zły format.");
         var result = new Dictionary<int, string>();
         foreach (var n in (JsonNode.Parse(json) as JsonObject)?["scenes"] as JsonArray ?? [])
             if (n?["index"] is JsonValue iv && iv.TryGetValue<int>(out var i) && AdRules.Str(n["speech"]).Trim() is { Length: > 0 } sp)
-                result[i] = sp;
+                if (!result.TryAdd(i, sp)) throw new InvalidOperationException("Powtórzony numer sceny lektora.");
+        if (result.Count != scenes.Count || scenes.Any(s => !result.ContainsKey(s.Index)))
+            throw new InvalidOperationException("Brakuje tekstu dla lektora. Ponów przygotowanie głosu.");
         return result;
     }
 

@@ -478,7 +478,7 @@ public class WriteVideoJobHandler(IDbContextFactory<PortalDbContext> dbFactory, 
 
 /// <summary>„voice”: tekst dla lektora (liczby słownie) + nagranie scen ze zmienionym tekstem → render.</summary>
 public class VoiceJobHandler(IDbContextFactory<PortalDbContext> dbFactory, AdWriter writer, StudioMedia media, RendererClient renderer,
-    StudioVideos videos, StudioJobs jobs, ILogger<VoiceJobHandler> logger) : IStudioJobHandler
+    StudioVideos videos, StudioJobs jobs) : IStudioJobHandler
 {
     public string Type => "voice";
 
@@ -494,10 +494,8 @@ public class VoiceJobHandler(IDbContextFactory<PortalDbContext> dbFactory, AdWri
         var missing = scenes.Where(s => string.IsNullOrWhiteSpace(s.SpeechText)).ToList();
         if (missing.Count > 0)
         {
-            Dictionary<int, string> speech = [];
-            try { speech = await writer.SpeechAsync(missing.Select(s => (s.Order, s.Text)).ToList(), ct); }
-            catch (InvalidOperationException ex) { logger.LogWarning(ex, "Studio: tekst dla lektora bez AI — lektor przeczyta oryginał."); }
-            foreach (var s in missing) s.SpeechText = speech.GetValueOrDefault(s.Order) ?? s.Text;
+            var speech = await writer.SpeechAsync(missing.Select(s => (s.Order, s.Text)).ToList(), ct);
+            foreach (var s in missing) s.SpeechText = speech[s.Order];
             await db.SaveChangesAsync(ct);
         }
 
