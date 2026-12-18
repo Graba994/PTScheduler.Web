@@ -22,6 +22,8 @@ public class AccountingTests
 
     [Theory]
     [InlineData(2026, 1, 10813.50)]
+    [InlineData(2027, 1, 11137.50)]
+    [InlineData(2026, 2, 10813.50)]
     [InlineData(2025, 3, 10498.50)]
     [InlineData(2024, 1, 9544.50)]
     [InlineData(2024, 3, 9675.00)]
