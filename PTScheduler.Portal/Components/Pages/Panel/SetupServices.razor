@@ -83,6 +83,20 @@ else
     <section id="video" class="card border-0 shadow-sm mb-4">
         <div class="card-body">
             <h2 class="pp-card-title pp-card-title-icon mb-3"><span class="pp-icon pp-icon-sm"><i class="bi bi-camera-video"></i></span>Wideo (Bunny Stream)</h2>
+            <div class="form-check form-switch mb-3">
+                <input class="form-check-input" type="checkbox" role="switch" id="videoOn" checked="@_videoOn" @onchange="ToggleVideoAsync" />
+                <label class="form-check-label small fw-semibold" for="videoOn">Wgrywanie filmów u trenerów</label>
+                <div class="form-text">
+                    @if (_videoOn)
+                    {
+                        <span>Włączone: trenerzy wgrywają filmy do ćwiczeń i kursów, widzą stronę „Wideo”, limity miejsca i transferu oraz dodatki wideo w sklepie.</span>
+                    }
+                    else
+                    {
+                        <span>Wyłączone: u trenerów znika wgrywanie filmów, strona „Wideo”, limity transferu i dodatki wideo w sklepie. Filmy dodają z YouTube albo z linku. Już wgrane filmy zostają w bibliotece.</span>
+                    }
+                </div>
+            </div>
             <p class="small text-muted">
                 Jedna biblioteka Bunny Stream dla wszystkich trenerów. Portal zakłada w niej każdemu trenerowi foldery (kolekcje)
                 <code>slug · kursy</code> i <code>slug · cwiczenia</code>. Klucz zostaje w Portalu — aplikacja trenera dostaje tylko jednorazowy podpis
@@ -310,6 +324,7 @@ else
         _smsSender = s[SiteSettingsService.Keys.PlatformSmsSenderName];
         _smsOn = _smsTokenSet && s[SiteSettingsService.Keys.PlatformSmsEnabled] != "false";
         _muscleMapOn = await Settings.GetAsync(SiteSettingsService.Keys.MuscleMapEnabled) != "false";
+        _videoOn = await Settings.PlatformVideoOnAsync();
         _bunnyKeySet = !string.IsNullOrWhiteSpace(s[SiteSettingsService.Keys.PlatformBunnyApiKey]);
         _bunnyTokenSet = await VideoHub.TokenKeySetAsync();
         _bunnyLibrary = s[SiteSettingsService.Keys.PlatformBunnyLibraryId];
@@ -354,6 +369,14 @@ else
     }
 
     private bool _muscleMapOn = true;
+    private bool _videoOn;
+
+    private async Task ToggleVideoAsync(ChangeEventArgs e)
+    {
+        await Settings.SetAsync(SiteSettingsService.Keys.PlatformVideoEnabled, e.Value is true ? "true" : "false");
+        await LoadAsync();
+        await PushSmsAsync(_videoOn ? "Wgrywanie filmów włączone." : "Wgrywanie filmów wyłączone u wszystkich trenerów.");
+    }
 
     private async Task ToggleMuscleMapAsync(ChangeEventArgs e)
     {

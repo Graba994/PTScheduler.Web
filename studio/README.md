@@ -3,7 +3,7 @@
 Node 22 + Remotion 4 + Chromium. Robi dla Portalu (Panel → Studio reklam):
 
 - **filmy 9:16** – kompozycja `Ad` (`src/ad/AdShort.tsx`): ujęcia `ad-hook`, `ad-mascot`, `ad-screen`, `ad-assistant`,
-  `ad-compare`, `ad-benefits`, `ad-cta`; napisy karaoke, muzyka i efekty z biblioteki (`/data/library`).
+  `ad-compare`, `ad-benefits`, `ad-rebrand` (zmiana brandingu i kolorów na żywo), `ad-cta`; napisy karaoke, muzyka i efekty z biblioteki (`/data/library`).
   Montaż w wersji 2: każde ujęcie ma własny „świat” (kolor, światło), tło przechodzi płynnie, ziarno i winieta;
   kamera z rozmyciem ruchu, najazdem i „ręką”, przejścia w kolorach marki; typografia kinetyczna;
   w telefonie kamera prowadzi po punktach (powiększenie, światło, dotyk, opis); muzyka ścisza się pod lektora.

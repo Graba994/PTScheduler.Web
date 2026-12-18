@@ -241,13 +241,13 @@ public static class AdminMenu
             new("admin/video", "bi-camera-reels-fill", "Wideo",
                 "Miejsce na filmy do kursów",
                 "Twoje filmy (lekcje, instruktaże ćwiczeń) — ile miejsca i transferu zostało w Twoim planie. Więcej dokupisz w Sklepie usług.",
-                Permissions.ManageCourses, "CoursesEnabled", "Pro", OwnerOnly: true)
+                Permissions.ManageCourses, "CoursesEnabled", "Pro", OwnerOnly: true, HideUnless: "VideoHosting")
         ], SettingTier.Once),
         new("Konto i zespół", "bi-people", "slate",
         [
             new("admin/sklep", "bi-shop", "Sklep usług",
-                "Więcej SMS-ów i miejsca na wideo, pomoc",
-                "Dodatki do Twojego abonamentu: więcej SMS-ów, miejsca i transferu na wideo co miesiąc, pomoc przy konfiguracji. Płacisz tylko za to, czego potrzebujesz, i rezygnujesz jednym kliknięciem.",
+                "Dodatki do abonamentu i pomoc",
+                "Dodatki do Twojego abonamentu (np. więcej SMS-ów) i pomoc przy konfiguracji. Płacisz tylko za to, czego potrzebujesz, i rezygnujesz jednym kliknięciem.",
                 OwnerOnly: true),
             new("admin/users", "bi-people-fill", "Użytkownicy",
                 "Trenerzy, asystenci i konta klientów",

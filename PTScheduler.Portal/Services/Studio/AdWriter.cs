@@ -88,6 +88,7 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
         2. Prowadź jedną historię do końca. Ta sama osoba, godzina i liczby. Widz ma chcieć się dowiedzieć, co było dalej.
         3. Pokaż dwie różne czynności w Hantly. Przy każdej daj ekranowi czas na przeczytanie, wybierz najwyżej dwa trafne zbliżenia z listy.
            Użyj dwóch ad-screen, jeśli są pasujące zrzuty. Jeśli brak trafnego ekranu, wybierz ad-story, ad-compare lub ad-benefits.
+           Gdy brief dotyczy wyglądu aplikacji, kolorów, logo albo własnej marki trenera — pokaż to ujęciem ad-rebrand (zmiana kolorów na żywo).
            Do ad-story wpisz jako cue dokładnie jedno słowo z narracji, przy którym ma nastąpić ruch. Dopasuj imię i wynik do animacji.
            Jeśli pokazujesz AI, użyj ad-assistant z konkretną propozycją i decyzją trenera. Nie sugeruj samodzielnej wysyłki.
         4. Wróć do pierwszej kwestii. Niech puenta pokaże, co zyskał trener. Na końcu ad-cta z jednym zadaniem do wykonania na {shortUrl}.

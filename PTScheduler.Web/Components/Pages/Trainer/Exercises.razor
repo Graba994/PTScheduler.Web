@@ -40,12 +40,15 @@
             </button>
         </li>
     }
-    <li class="nav-item">
-        <button class="nav-link py-1 px-3 @(_community ? "active" : "")" @onclick="OpenCommunity" title="Ćwiczenia udostępnione przez innych trenerów platformy">
-            <i class="bi bi-people me-1"></i>Społeczność
-            @if (!VideoPlan) { <i class="bi bi-lock-fill ms-1 small"></i> }
-        </button>
-    </li>
+    @if (Entitlements.Current.VideoHosting)
+    {
+        <li class="nav-item">
+            <button class="nav-link py-1 px-3 @(_community ? "active" : "")" @onclick="OpenCommunity" title="Ćwiczenia udostępnione przez innych trenerów platformy">
+                <i class="bi bi-people me-1"></i>Społeczność
+                @if (!VideoPlan) { <i class="bi bi-lock-fill ms-1 small"></i> }
+            </button>
+        </li>
+    }
 </ul>
 
 <!-- Filtry -->
@@ -236,20 +239,20 @@ else
     <div class="modal fade show d-block" tabindex="-1" style="background:rgba(0,0,0,.5)" @onclick="CloseDetail">
         <div class="modal-dialog modal-dialog-centered modal-lg" @onclick:stopPropagation="true">
             <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title">
+                <div class="modal-header exd-head">
+                    <h5 class="modal-title exd-title">
                         @_detail.NamePl
                         @if (!string.IsNullOrWhiteSpace(_detail.NameEn) && _detail.NameEn != _detail.NamePl)
                         {
                             <small class="d-block text-muted fw-normal" style="font-size:.8rem">🇬🇧 @_detail.NameEn</small>
                         }
                     </h5>
-                    <div class="d-flex align-items-center gap-2">
-                        <button class="btn btn-sm @(_detail.IsFavorite ? "btn-warning" : "btn-outline-warning")"
-                                @onclick="() => ToggleFavDetail()">
-                            <i class="bi @(_detail.IsFavorite ? "bi-star-fill" : "bi-star")"></i>
+                    <div class="exd-actions">
+                        <button type="button" class="exd-fav @(_detail.IsFavorite ? "on" : "")" @onclick="() => ToggleFavDetail()"
+                                aria-pressed="@(_detail.IsFavorite ? "true" : "false")" title="@(_detail.IsFavorite ? "Usuń z ulubionych" : "Dodaj do ulubionych")">
+                            <i class="bi @(_detail.IsFavorite ? "bi-star-fill" : "bi-star")"></i><span>@(_detail.IsFavorite ? "W ulubionych" : "Ulubione")</span>
                         </button>
-                        <button type="button" class="btn-close" @onclick="CloseDetail"></button>
+                        <button type="button" class="btn-close" aria-label="Zamknij" @onclick="CloseDetail"></button>
                     </div>
                 </div>
                 <div class="modal-body">
@@ -311,7 +314,9 @@ else
                                                      : dPrimary.Select(m => (Label: Muscles.Label(m), Color: MuscleColors.Color(m), Key: (int)m)).ToList();
                                 var rowsS = Detailed ? dDetail.Secondary.Select(d => (Label: MuscleDetails.Label(d), Color: MuscleColors.Color(d), Key: (int)d)).ToList()
                                                      : dSecondary.Select(m => (Label: Muscles.Label(m), Color: MuscleColors.Color(m), Key: (int)m)).ToList();
-                                <div class="exd-muscles">
+                                // Dużo partii: zamiast długiej kolumny wiersze układają się w zwarte „pigułki”.
+                                var many = rowsP.Count + rowsS.Count > 8;
+                                <div class="exd-muscles @(many ? "many" : "")">
                                     <div class="exd-mm">
                                         <MuscleMap Primary="@dPrimary" Secondary="@dSecondary" Detailed="@Detailed" PrimaryDetail="@dDetail.Primary" SecondaryDetail="@dDetail.Secondary"
                                                    Female="@Prefs.Female" Picked="@_mmPicked" OnPick="PickDetailMuscle" PickedDetail="@_mmPickedDetail" OnPickDetail="PickDetailPart" />
@@ -333,20 +338,24 @@ else
                                         {
                                             <div class="exd-mgroup">Główne</div>
                                         }
+                                        <div class="exd-mlist">
                                         @foreach (var r in rowsP)
                                         {
                                             var row = r;
                                             <button type="button" class="exd-mrow p @(IsPicked(row.Key) ? "on" : "")" style="--c:@row.Color" @onclick="() => PickRow(row.Key)"><i></i>@row.Label</button>
                                         }
+                                        </div>
                                         @if (rowsS.Count > 0)
                                         {
                                             <div class="exd-mgroup">Pomocnicze</div>
                                         }
+                                        <div class="exd-mlist">
                                         @foreach (var r in rowsS)
                                         {
                                             var row = r;
                                             <button type="button" class="exd-mrow s @(IsPicked(row.Key) ? "on" : "")" style="--c:@row.Color" @onclick="() => PickRow(row.Key)"><i></i>@row.Label</button>
                                         }
+                                        </div>
                                     </div>
                                 </div>
                             }
@@ -721,7 +730,7 @@ else
     .exercise-thumb { position: relative; aspect-ratio: 4/3; background: var(--bs-tertiary-bg, #f1f3f5); overflow: hidden; border-top-left-radius: var(--bs-card-inner-border-radius); border-top-right-radius: var(--bs-card-inner-border-radius); }
     .exercise-thumb img { width: 100%; height: 100%; object-fit: cover; }
     .exercise-thumb-empty { display:flex; align-items:center; justify-content:center; width:100%; height:100%; color:var(--bs-secondary-color); font-size:2rem; }
-    .btn-fav { position:absolute; top:.35rem; right:.35rem; border:none; background:rgba(255,255,255,.85); border-radius:50%; width:2rem; height:2rem; color:#6c757d; }
+    .btn-fav { position:absolute; top:.35rem; right:.35rem; z-index:2; display:grid; place-items:center; border:none; background:rgba(255,255,255,.92); border-radius:50%; width:2rem; height:2rem; padding:0; color:#6c757d; box-shadow:0 1px 4px rgba(0,0,0,.18); }
     .btn-fav.on { color:#f5b301; }
     .badge-video { position:absolute; bottom:.35rem; right:.4rem; color:#fff; font-size:1.25rem; text-shadow:0 0 4px rgba(0,0,0,.6); }
     .badge-mine { position:absolute; top:.35rem; left:.35rem; font-size:.6rem; }
@@ -734,8 +743,22 @@ else
     .exercise-mm-label i { flex:none; width:.45rem; height:.45rem; border-radius:50%; background:var(--c); box-shadow:0 0 6px var(--c); }
     .exercise-card:hover .exercise-mm { border-color:color-mix(in srgb, var(--c) 55%, rgba(255,255,255,.2)); }
     @@media (max-width: 575.98px) { .exercise-mm { width:58px; left:.3rem; bottom:.3rem; padding:.25rem .25rem .2rem; border-radius:11px; } .exercise-mm-label { font-size:.56rem; } }
-    .exd-muscles { display:grid; grid-template-columns:minmax(130px, 180px) 1fr; gap:.9rem; align-items:center; padding:.75rem; margin-bottom:.75rem; border-radius:16px; background:var(--bs-tertiary-bg); }
-    .exd-mm { min-width:0; }
+    .exd-muscles { display:grid; grid-template-columns:minmax(130px, 180px) minmax(0, 1fr); gap:.9rem; align-items:start; padding:.75rem; margin-bottom:.75rem; border-radius:16px; background:var(--bs-tertiary-bg); }
+    .exd-mm { min-width:0; position:sticky; top:.5rem; }
+    .exd-mlist { display:flex; flex-direction:column; gap:.3rem; }
+    .exd-muscles.many { grid-template-columns:minmax(0, 1fr); }
+    .exd-muscles.many .exd-mm { position:static; max-width:240px; width:100%; margin:0 auto; }
+    .exd-muscles.many .exd-mlist { flex-direction:row; flex-wrap:wrap; }
+    .exd-muscles.many .exd-mrow { width:auto; padding:.28rem .55rem; font-size:.8rem; border-radius:999px; }
+    .exd-muscles.many .exd-mrow:hover { transform:none; }
+    .exd-head { align-items:flex-start; gap:.75rem; }
+    .exd-title { flex:1 1 auto; min-width:0; overflow-wrap:anywhere; line-height:1.25; }
+    .exd-actions { display:flex; align-items:center; gap:.6rem; flex:none; }
+    .exd-fav { display:inline-flex; align-items:center; gap:.35rem; border:1px solid #f5b30166; background:#fffaeb; color:#a16207; border-radius:999px; padding:.3rem .7rem; font-size:.8rem; font-weight:600; line-height:1.2; }
+    .exd-fav i { color:#f5b301; }
+    .exd-fav.on { background:#f5b301; border-color:#f5b301; color:#3b2a00; }
+    .exd-fav.on i { color:#3b2a00; }
+    @@media (max-width: 420px) { .exd-fav span { display:none; } }
     .exd-mside { display:flex; flex-direction:column; gap:.35rem; min-width:0; }
     .exd-mhead { display:flex; justify-content:space-between; align-items:center; gap:.5rem; font-weight:700; font-size:.85rem; margin-bottom:.1rem; white-space:nowrap; }
     .exd-mrow { line-height:1.25; }

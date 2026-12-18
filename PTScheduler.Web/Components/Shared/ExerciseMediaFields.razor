@@ -95,7 +95,7 @@
     </div>
 
     <div class="exm-seg" role="radiogroup" aria-label="Źródło filmu">
-        @foreach (var (mode, label, icon) in Modes)
+        @foreach (var (mode, label, icon) in VisibleModes)
         {
             var m = mode;
             <button type="button" role="radio" aria-checked="@(_mode == m ? "true" : "false")" class="@(_mode == m ? "on" : "")" @onclick="() => SetModeAsync(m)">
@@ -126,7 +126,7 @@
             {
                 <label class="exm-drop @(_videoHover ? "hover" : "") @(_videoBusy ? "busy" : "")"
                        @ondragenter="() => _videoHover = true" @ondragleave="() => _videoHover = false" @ondrop="() => _videoHover = false">
-                    if (_videoBusy)
+                    @if (_videoBusy)
                     {
                         <i class="bi bi-cloud-arrow-up"></i>
                         <span><b>Wgrywam… @UploadPct%</b> — nie zamykaj okna</span>
@@ -201,6 +201,10 @@
         (Mode.YouTube, "YouTube", "bi-youtube"),
         (Mode.Link, "Link", "bi-link-45deg")
     ];
+
+    /// <summary>Bez hostingu filmów na platformie nie ma „Wgraj” ani „Moje filmy” — zostają YouTube i link.</summary>
+    private IEnumerable<(Mode, string, string)> VisibleModes =>
+        Entitlements.Current.VideoHosting ? Modes : Modes.Where(m => m.Item1 is not (Mode.Upload or Mode.Library));
 
     private SaveExerciseDto? _boundForm;
     private VideoHubStatus? _status;

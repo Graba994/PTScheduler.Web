@@ -537,7 +537,8 @@ public class TenantService(
     /// </summary>
     /// <param name="garminOn">Globalny włącznik Garmina w Portalu — zegarki u klientów tylko, gdy włączone i plan je ma.</param>
     /// <param name="smsOn">SMS-y platformy (token + włącznik). Bez nich trener i klienci nie widzą żadnych opcji SMS.</param>
-    public static string SerializeEntitlements(Plan plan, ExtraLimits extra, bool garminOn = false, bool smsOn = true)
+    /// <param name="videoOn">Hosting filmów na platformie. Wyłączony: trener nie widzi wgrywania filmów, strony Wideo ani limitów transferu.</param>
+    public static string SerializeEntitlements(Plan plan, ExtraLimits extra, bool garminOn = false, bool smsOn = true, bool videoOn = true)
     {
         var node = System.Text.Json.Nodes.JsonNode.Parse(SerializePlan(plan))!.AsObject();
         static int Add(int baseValue, int extra) =>
@@ -558,6 +559,15 @@ public class TenantService(
             node["smsReminders"] = false;
             node["maxSmsPerMonth"] = 0;
         }
+        node["videoHosting"] = videoOn;
+        if (!videoOn)
+        {
+            if (string.Equals(plan.VideoProvider, "bunny", StringComparison.OrdinalIgnoreCase)) node["videoProvider"] = "youtube";
+            node["maxVideoStorageGB"] = 0;
+            node["maxVideoBandwidthGBPerMonth"] = 0;
+            node["addonVideoBandwidthGB"] = 0;
+            node["addonVideoStorageGB"] = 0;
+        }
         return node.ToJsonString();
     }
 
@@ -572,7 +582,7 @@ public class TenantService(
         var exceptions = tenant is null ? [] : await db.TenantFeatureExceptions.AsNoTracking()
             .Where(x => x.TenantId == tenant.Id && (x.ExpiresAt == null || x.ExpiresAt > now)).ToListAsync();
         var effective = tenant is null ? plan : PlanFeatureCatalog.Effective(tenant, plan, trial, now, exceptions);
-        var json = SerializeEntitlements(effective, await AddonService.ExtraLimitsAsync(db, tenantId), await GarminOnAsync(), await settings.PlatformSmsOnAsync());
+        var json = SerializeEntitlements(effective, await AddonService.ExtraLimitsAsync(db, tenantId), await GarminOnAsync(), await settings.PlatformSmsOnAsync(), await settings.PlatformVideoOnAsync());
         var node = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
         node["upgradePlans"] = System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(PlanFeatureCatalog.UpgradePlans(plans)));
         node["hiddenWhenLocked"] = System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(await HiddenFeaturesAsync()));

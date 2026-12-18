@@ -371,6 +371,8 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
         public const string GarminEnabled = "garmin_enabled";
         /// <summary>Mapa mięśni przy ćwiczeniach w aplikacjach trenerów (domyślnie włączona; „false” wyłącza).</summary>
         public const string MuscleMapEnabled = "muscle_map_enabled";
+        /// <summary>„true” — trenerzy mogą wgrywać własne filmy (Bunny Stream). Wyłączone: bez wgrywania, strony Wideo i limitów transferu.</summary>
+        public const string PlatformVideoEnabled = "platform_video_enabled";
         /// <summary>Plany na zegarek (Training API) — włączamy po dodaniu Training API do aplikacji w portalu dewelopera Garmina.</summary>
         public const string GarminTrainingEnabled = "garmin_training_enabled";
         /// <summary>„true” — dokument czeka na zatwierdzenie, zanim trafi do Fakturowni (domyślnie tak).</summary>
@@ -505,6 +507,9 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
         [Keys.FinancePrefixInvoice] = "FV",
         [Keys.FinancePrefixCorrection] = "KOR",
     };
+
+    /// <summary>Hosting filmów trenerów (Bunny) włączony w Portalu — domyślnie wyłączony, dopóki administrator go nie włączy.</summary>
+    public async Task<bool> PlatformVideoOnAsync() => await GetAsync(Keys.PlatformVideoEnabled) == "true";
 
     /// <summary>SMS-y platformy działają: jest token SMSAPI i włącznik nie jest wyłączony.</summary>
     public async Task<bool> PlatformSmsOnAsync()

@@ -12,7 +12,7 @@ import { Hantelek, HantelekMood, MOODS } from "./Hantelek";
  *  - typografia kinetyczna (Sora), napisy karaoke (Plus Jakarta Sans) w strefie bezpiecznej Reels/TikToka,
  *  - telefon z prawdziwym zrzutem: kamera prowadzi wzrok po punktach (powiększenie, światło, dotyk, opis),
  *  - muzyka ścisza się pod lektora.
- * Katalog ujęć (story.template): ad-hook | ad-mascot | ad-screen | ad-assistant | ad-compare | ad-benefits | ad-cta
+ * Katalog ujęć (story.template): ad-hook | ad-mascot | ad-screen | ad-assistant | ad-compare | ad-benefits | ad-rebrand | ad-cta
  *  + poradniki: tip-intro | tip-step (zrzut kroku z konta demo i stuknięcie w przycisk) | tip-done
  * (opis dla scenarzysty: PTScheduler.Portal/Services/Studio/AdRules.cs).
  */
@@ -52,6 +52,7 @@ const LOOKS: Record<string, Look> = {
   "ad-compare": { bg: ["#150A1E", "#3A1680"], glow: ["#EF4444", "#06D6A0"] },
   "ad-benefits": { bg: ["#06141A", "#14532D"], glow: ["#06D6A0", "#7C3AED"] },
   "ad-cta": { bg: ["#1E0B4B", "#7C3AED"], glow: ["#06D6A0", "#F472B6"] },
+  "ad-rebrand": { bg: ["#0C0A1C", "#2A1B5E"], glow: ["#F472B6", "#38BDF8"] },
   "tip-intro": { bg: ["#0E0A2A", "#4C1D95"], glow: ["#06D6A0", "#8B5CF6"] },
   "tip-step": { bg: ["#0F0A26", "#3B1A86"], glow: ["#7C3AED", "#06D6A0"] },
   "tip-done": { bg: ["#06141A", "#4C1D95"], glow: ["#06D6A0", "#F472B6"] },
@@ -529,6 +530,173 @@ const AdBenefits: React.FC<Ctx> = ({ p, f, fps, frames, accent, talk }) => {
   );
 };
 
+/* ---------------- zmiana brandingu ---------------- */
+
+type Theme = { name: string; color: string };
+const HEX = /^#[0-9a-f]{6}$/i;
+const FALLBACK_THEMES: Theme[] = [
+  { name: "Twoje studio", color: "#7C3AED" }, { name: "Studio Forma", color: "#0EA5E9" },
+  { name: "Moc Ruchu", color: "#F97316" }, { name: "Zielony Kettle", color: "#16A34A" },
+];
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+/** Tekst na kolorze marki: biały albo ciemny — jak w aplikacji (kontrast WCAG). */
+const onColor = (hex: string) => {
+  const [r, g, b] = rgb(hex).map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.42 ? "#16122A" : "#FFFFFF";
+};
+const tint = (hex: string, a: number) => { const [r, g, b] = rgb(hex); return `rgba(${r},${g},${b},${a})`; };
+
+/** Ekran aplikacji studia rysowany w kodzie (nie zrzut) — każdy element bierze kolor marki, więc zmiana jest widoczna wszędzie. */
+const BrandedApp: React.FC<{ t: Theme; w: number; h: number; f: number }> = ({ t, w, h, f }) => {
+  const c = t.color, on = onColor(c);
+  const initial = (t.name.trim()[0] ?? "S").toUpperCase();
+  const ring = 0.75;
+  return (
+    <div style={{ position: "absolute", inset: 0, width: w, height: h, background: "#F7F6FB", fontFamily: body, overflow: "hidden" }}>
+      <div style={{ height: 210, background: `linear-gradient(150deg, ${c}, ${tint(c, 0.82)})`, padding: "64px 30px 0", display: "flex", alignItems: "center", gap: 18 }}>
+        <div style={{ width: 74, height: 74, borderRadius: 22, background: on, color: c, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: display, fontWeight: 800, fontSize: 42, flexShrink: 0 }}>{initial}</div>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontFamily: display, fontWeight: 800, fontSize: 36, color: on, lineHeight: 1.05, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.name}</div>
+          <div style={{ fontWeight: 700, fontSize: 22, color: on, opacity: 0.8, marginTop: 4 }}>Cześć, Ola!</div>
+        </div>
+      </div>
+      <div style={{ margin: "-26px 22px 0", background: "#fff", borderRadius: 28, padding: "24px 26px", boxShadow: "0 12px 30px rgba(20,16,40,.10)", display: "flex", alignItems: "center", gap: 20 }}>
+        <svg width="92" height="92" viewBox="0 0 92 92" style={{ flexShrink: 0 }}>
+          <circle cx="46" cy="46" r="38" fill="none" stroke={tint(c, 0.15)} strokeWidth="11" />
+          <circle cx="46" cy="46" r="38" fill="none" stroke={c} strokeWidth="11" strokeLinecap="round" strokeDasharray={`${2 * Math.PI * 38 * ring} 999`} transform="rotate(-90 46 46)" />
+          <text x="46" y="54" textAnchor="middle" fontFamily={display} fontWeight={800} fontSize="24" fill="#16122A">6/8</text>
+        </svg>
+        <div>
+          <div style={{ fontWeight: 800, fontSize: 25, color: "#16122A", whiteSpace: "nowrap" }}>Zostały 2 wejścia</div>
+          <div style={{ fontWeight: 600, fontSize: 20, color: "#6B6880", marginTop: 4 }}>karnet do 30 stycznia</div>
+        </div>
+      </div>
+      <div style={{ margin: "22px 22px 0", background: "#fff", borderRadius: 28, padding: "24px 26px", boxShadow: "0 12px 30px rgba(20,16,40,.08)" }}>
+        <div style={{ fontWeight: 700, fontSize: 20, color: c, letterSpacing: ".06em", textTransform: "uppercase" }}>Najbliższy trening</div>
+        <div style={{ fontFamily: display, fontWeight: 800, fontSize: 32, color: "#16122A", marginTop: 6 }}>Czw · 18:00</div>
+        <div style={{ fontWeight: 600, fontSize: 22, color: "#6B6880" }}>Trening siłowy · 60 min</div>
+        <div style={{ display: "flex", gap: 10, marginTop: 18 }}>
+          {["Pn 7:00", "Śr 18:00", "Pt 9:30"].map((x, i) => (
+            <div key={x} style={{ flex: 1, textAlign: "center", padding: "12px 0", borderRadius: 16, fontWeight: 800, fontSize: 21,
+              background: i === 1 ? c : tint(c, 0.1), color: i === 1 ? on : c }}>{x}</div>
+          ))}
+        </div>
+        <div style={{ marginTop: 18, padding: "18px 0", borderRadius: 18, background: c, color: on, textAlign: "center", fontWeight: 800, fontSize: 26,
+          boxShadow: `0 10px 24px ${tint(c, 0.35 + 0.1 * Math.sin(f / 6))}` }}>Zapisz się</div>
+      </div>
+      <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 96, background: "#fff", borderTop: "2px solid #EEEAF6", display: "flex", justifyContent: "space-around", alignItems: "center" }}>
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>
+            <div style={{ width: 34, height: 34, borderRadius: i === 0 ? 10 : 17, background: i === 0 ? c : "#D9D5E6" }} />
+            <div style={{ width: 30, height: 5, borderRadius: 3, background: i === 0 ? c : "transparent" }} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+/**
+ * Zmiana brandingu na żywo: obok telefonu paleta kolorów, palec stuka w kolor i nowa marka „rozlewa się” kołem
+ * po ekranie (kolor, logo, nazwa studia). 2–4 motywy; ostatni zostaje do końca ujęcia.
+ */
+const AdRebrand: React.FC<Ctx> = ({ p, f, fps, frames, accent, talk }) => {
+  const given = arr(p.themes).map((t) => ({ name: str(t?.name, 20).trim(), color: str(t?.color, 7) }))
+    .filter((t) => t.name && HEX.test(t.color)).slice(0, 4);
+  const themes = given.length >= 2 ? given : FALLBACK_THEMES.slice(0, 3);
+  const n = themes.length;
+  const PW = 460, PH = 790, PX = 300, PY = 410;
+  const SX = 150, SY0 = 540, SG = Math.min(170, 600 / Math.max(1, n - 1));
+  // momenty stuknięć: od ~22% do ~78% ujęcia, równo
+  const taps = Array.from({ length: n - 1 }, (_, k) => Math.round(frames * (0.22 + (n === 2 ? 0.2 : (0.56 * k) / (n - 2)))));
+  const REVEAL = 22;
+  const cur = taps.filter((t) => f >= t).length; // indeks motywu, który się rozlewa / już jest
+  const phone = spring({ frame: f - 4, fps, config: { damping: 15, stiffness: 120 } });
+  const sw = (k: number) => ({ x: SX, y: SY0 + k * SG });
+  // palec: do następnego koloru w 14 klatek przed stuknięciem
+  const nextK = Math.min(cur + 1, n - 1);
+  const target = sw(nextK);
+  const from = cur === 0 ? { x: SX + 120, y: SY0 + 260 } : sw(cur);
+  const tNext = taps[cur] ?? frames;
+  const move = cur >= n - 1 ? 1 : prog(f, tNext - 16, 14, SOFT);
+  const hand = cur >= n - 1 ? sw(n - 1) : { x: from.x + (target.x - from.x) * move, y: from.y + (target.y - from.y) * move };
+  const press = taps.some((t) => f >= t - 2 && f < t + 5) ? 0.86 : 1;
+  const handIn = prog(f, 6, 12);
+  const handOut = cur >= n - 1 ? 1 - prog(f, (taps[n - 2] ?? 0) + 18, 12) : 1;
+  const base = themes[Math.max(0, cur - 1)], top = themes[cur];
+  const r = cur === 0 ? 0 : interpolate(f, [taps[cur - 1], taps[cur - 1] + REVEAL], [0, 1300], { ...clamp, easing: EXPO });
+  const origin = { x: SX - PX, y: sw(cur).y - PY };
+  const glow = interpolateColors(r / 1300, [0, 1], [base.color, top.color]);
+  return (
+    <AbsoluteFill>
+      <Kinetic text={str(p.title, 44) || "Twoja marka, *Twoje kolory*"} f={f} accent={accent} top={SAFE.top - 20} size={72} />
+      {/* poświata w kolorze aktualnej marki */}
+      <div style={{ position: "absolute", left: PX + PW / 2 - 650, top: PY + PH / 2 - 650, width: 1300, height: 1300, borderRadius: "50%",
+        background: `radial-gradient(circle, ${tint(cur === 0 ? base.color : top.color, 0.55)} 0%, transparent 60%)`, opacity: 0.55 + 0.1 * Math.sin(f / 9), mixBlendMode: "screen" }} />
+      <div style={{ position: "absolute", left: PX, top: PY, width: PW, height: PH, borderRadius: 64, background: "#121020", padding: 14,
+        boxShadow: `0 40px 90px rgba(0,0,0,.45), 0 0 0 3px ${tint(glow, 0.5)}`, transform: `translateY(${(1 - phone) * 260}px) rotate(${(1 - phone) * -6 + Math.sin(f / 40) * 0.6}deg)`, opacity: phone }}>
+        <div style={{ position: "relative", width: PW - 28, height: PH - 28, borderRadius: 50, overflow: "hidden" }}>
+          <BrandedApp t={base} w={PW - 28} h={PH - 28} f={f} />
+          {cur > 0 && (
+            <div style={{ position: "absolute", inset: 0, clipPath: `circle(${r}px at ${origin.x - 14}px ${origin.y - 14}px)` }}>
+              <BrandedApp t={top} w={PW - 28} h={PH - 28} f={f} />
+            </div>
+          )}
+          {cur > 0 && r < 1300 && (
+            <div style={{ position: "absolute", left: origin.x - 14 - r, top: origin.y - 14 - r, width: r * 2, height: r * 2, borderRadius: "50%",
+              border: `10px solid ${tint("#FFFFFF", 0.75)}`, boxShadow: `0 0 40px ${tint(top.color, 0.8)}`, opacity: 1 - r / 1300 }} />
+          )}
+          <div style={{ position: "absolute", left: "50%", top: 14, width: 120, height: 30, marginLeft: -60, borderRadius: 16, background: "#121020" }} />
+        </div>
+      </div>
+      {/* paleta */}
+      {themes.map((t, k) => {
+        const s = pop(f, fps, 8 + k * 4, 11);
+        const active = k === cur;
+        const tapAt = k > 0 ? taps[k - 1] : -99;
+        const ripple = f >= tapAt && f < tapAt + 20 ? (f - tapAt) / 20 : 0;
+        const { x, y } = sw(k);
+        return (
+          <div key={k} style={{ position: "absolute", left: x - 56, top: y - 56, width: 112, height: 112, transform: `scale(${s * (active ? 1.08 : 0.92)})` }}>
+            {ripple > 0 && <div style={{ position: "absolute", inset: -40 * ripple, borderRadius: "50%", border: `5px solid ${t.color}`, opacity: 1 - ripple }} />}
+            <div style={{ width: 112, height: 112, borderRadius: "50%", background: t.color, border: `6px solid ${active ? "#fff" : "rgba(255,255,255,.35)"}`,
+              boxShadow: active ? `0 0 0 8px ${tint(t.color, 0.35)}, 0 16px 30px rgba(0,0,0,.35)` : "0 10px 22px rgba(0,0,0,.3)" }} />
+          </div>
+        );
+      })}
+      {/* nazwa aktualnej marki pod paletą */}
+      <div style={{ position: "absolute", left: 40, width: 230, top: SY0 + (n - 1) * SG + 100, textAlign: "center", fontFamily: display, fontWeight: 800, fontSize: 30, color: "#fff", lineHeight: 1.1, opacity: prog(f, 14, 10) }}>
+        <span key={cur} style={{ display: "inline-block", transform: `translateY(${(1 - prog(f, cur === 0 ? 14 : taps[cur - 1], 10)) * 30}px)`, opacity: prog(f, cur === 0 ? 14 : taps[cur - 1], 10) }}>{top.name}</span>
+      </div>
+      {/* palec */}
+      <div style={{ position: "absolute", left: hand.x - 10, top: hand.y - 6, opacity: handIn * handOut, transform: `scale(${press})`, transformOrigin: "10px 6px" }}>
+        <svg width="96" height="110" viewBox="0 0 48 55">
+          <path d="M14 26V8a4 4 0 0 1 8 0v14l2-1a4 4 0 0 1 5 2l1 2 2-1a4 4 0 0 1 5 2l1 2 1-.5a4 4 0 0 1 5 2.5V40c0 8-6 13-14 13h-3c-5 0-8-2-11-6l-7-9a4 4 0 0 1 6-5z"
+            fill="#fff" stroke="#16122A" strokeWidth="2.6" strokeLinejoin="round" />
+        </svg>
+      </div>
+      {/* błysk przy każdej zmianie */}
+      {taps.map((t, k) => {
+        const q = f >= t && f < t + 16 ? (f - t) / 16 : 0;
+        if (!q) return null;
+        return Array.from({ length: 8 }).map((_, j) => {
+          const a = (j / 8) * Math.PI * 2, d = 40 + q * 120;
+          return <div key={`${k}-${j}`} style={{ position: "absolute", left: SX + Math.cos(a) * d - 7, top: sw(k + 1).y + Math.sin(a) * d - 7, width: 14, height: 14, borderRadius: 7, background: themes[k + 1].color, opacity: 1 - q, boxShadow: "0 0 0 3px #fff" }} />;
+        });
+      })}
+      <div style={{ position: "absolute", right: 24, top: 1040, opacity: pop(f, fps, 12), transform: `translateY(${(1 - pop(f, fps, 12)) * 120}px)` }}>
+        <Hantelek mood={mood(p.mood, "happy")} frame={f} talk={talk} size={150} id="hk-reb" />
+      </div>
+    </AbsoluteFill>
+  );
+};
+
+/** Momenty stuknięć w ad-rebrand (to samo wyliczenie co w ujęciu) — pod dźwięki. */
+const rebrandTaps = (p: P, frames: number) => {
+  const n = Math.max(2, Math.min(4, arr(p.themes).filter((t) => str(t?.name, 20).trim() && HEX.test(str(t?.color, 7))).length || 3));
+  return Array.from({ length: n - 1 }, (_, k) => Math.round(frames * (0.22 + (n === 2 ? 0.2 : (0.56 * k) / (n - 2)))));
+};
+
 /** Znak Hantly (jak w logo). */
 const Mark: React.FC<{ size: number }> = ({ size }) => (
   <svg width={size} height={size} viewBox="0 0 64 64">
@@ -722,7 +890,7 @@ export const AD_TEMPLATES: Record<string, React.FC<Ctx>> = {
   "ad-story": ({p, f, fps, frames, talk, words}) =>
     <Story mode={p.mode} f={f} fps={fps} talk={talk} beat={storyBeat(words ?? [],p.cue,frames,fps)} />,
   "ad-hook": AdHook, "ad-screen": AdScreen, "ad-assistant": AdAssistant, "ad-compare": AdCompare,
-  "ad-benefits": AdBenefits, "ad-mascot": AdMascot, "ad-cta": AdCta,
+  "ad-benefits": AdBenefits, "ad-mascot": AdMascot, "ad-cta": AdCta, "ad-rebrand": AdRebrand,
   "tip-intro": TipIntro, "tip-step": TipStep, "tip-done": TipDone,
 };
 
@@ -842,6 +1010,7 @@ const adCues = (tpl: string, p: P, index: number, frames: number): Cue[] => {
   }
   if (tpl === "ad-compare") c.push({ key: "riser", at: Math.max(0, at(0.45) - 30), volume: 0.18 }, { key: "sparkle", at: at(0.45), volume: 0.35 });
   if (tpl === "ad-benefits") arr(p.items).slice(0, 4).forEach((_, i) => c.push({ key: "tick", alt: "pop", at: 14 + i * Math.max(6, at(0.14)), volume: 0.3 }));
+  if (tpl === "ad-rebrand") rebrandTaps(p, frames).forEach((t) => c.push({ key: "tap", alt: "pop", at: t, volume: 0.4 }, { key: "whoosh", alt: "swipe", at: Math.min(t + 2, frames - 1), volume: 0.28 }, { key: "sparkle", at: Math.min(t + 6, frames - 1), volume: 0.22 }));
   if (tpl === "ad-cta" || tpl === "tip-done") c.push({ key: "confetti", at: 2, volume: 0.45 }, { key: "success", alt: "ding", at: 18, volume: 0.35 });
   if (tpl === "tip-intro") c.push({ key: "sparkle", at: 4, volume: 0.3 });
   if (tpl === "tip-step" && p.box) c.push({ key: "tap", alt: "pop", at: at(0.5), volume: 0.42 });
