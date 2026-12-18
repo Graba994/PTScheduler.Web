@@ -99,13 +99,13 @@
             </div>
             <div class="col-6 col-md-3">
                 <label class="form-label small fw-semibold" for="pr-from">Od (czas polski)</label>
-                <input id="pr-from" type="datetime-local" class="form-control" @bind="_from" />
-                <div class="form-text small">Puste = od razu</div>
+                <input id="pr-from" type="datetime-local" class="form-control" value="@Dt(_from)" @onchange="e => _from = ParseDt(e, _from)" />
+                <div class="form-text small">Puste = od razu @if (_from is not null) { <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline" @onclick="() => _from = null">wyczyść</button> }</div>
             </div>
             <div class="col-6 col-md-3">
                 <label class="form-label small fw-semibold" for="pr-to">Do (czas polski)</label>
-                <input id="pr-to" type="datetime-local" class="form-control" @bind="_to" />
-                <div class="form-text small">Puste = bez końca</div>
+                <input id="pr-to" type="datetime-local" class="form-control" value="@Dt(_to)" @onchange="e => _to = ParseDt(e, _to)" />
+                <div class="form-text small">Puste = bez końca @if (_to is not null) { <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline" @onclick="() => _to = null">wyczyść</button> }</div>
             </div>
 
             <div class="col-md-6">
@@ -252,6 +252,11 @@
     private PromotionService.Form _form = new();
     private int? _editId, _bannerId, _confirmDelete, _copied;
     private DateTime? _from, _to;
+    private static string Dt(DateTime? d) => d?.ToString("yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? "";
+    /// <summary>Niedokończony wpis daty przychodzi pusty — zostawiamy poprzednią wartość zamiast ją kasować.</summary>
+    private static DateTime? ParseDt(ChangeEventArgs e, DateTime? keep) =>
+        DateTime.TryParseExact(e.Value?.ToString(), ["yyyy-MM-ddTHH:mm", "yyyy-MM-ddTHH:mm:ss"], System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None, out var d) ? d : keep;
     private string? _message;
     private bool _msgError, _saving;
 
