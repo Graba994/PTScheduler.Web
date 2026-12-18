@@ -175,6 +175,8 @@ public partial class FakturowniaClient(
                 foreach (var e in json.RootElement.EnumerateArray())
                 {
                     count++;
+                    // Koszty (wydatki) to w Fakturowni też „faktury” — do sprzedaży nie mogą trafić.
+                    if (IsExpense(e)) continue;
                     if (Parse(e) is { } doc && ImportKinds.Contains(doc.Kind)) list.Add(doc);
                 }
                 if (count < 100) break;
@@ -185,6 +187,61 @@ public partial class FakturowniaClient(
         {
             return (null, "Brak połączenia z Fakturownią: " + ex.Message);
         }
+    }
+
+    /// <summary>Dokument kosztowy (wydatek): w Fakturowni pole „income” = false / „0”.</summary>
+    public static bool IsExpense(JsonElement e) =>
+        e.TryGetProperty("income", out var v) && (v.ValueKind == JsonValueKind.False
+            || (v.ValueKind == JsonValueKind.String && v.GetString() is "0" or "false" or "no")
+            || (v.ValueKind == JsonValueKind.Number && v.GetRawText() == "0"));
+
+    /// <summary>Koszt z Fakturowni (wydatek): kto wystawił, za co, ile brutto.</summary>
+    public sealed record RemoteExpense(string Id, string Number, DateOnly Date, string Vendor, string? VendorTaxId, decimal Gross, string Description, string Currency);
+
+    /// <summary>Koszty (wydatki) zapisane w Fakturowni w okresie (najwyżej 2000). Błąd — null i powód.</summary>
+    public async Task<(List<RemoteExpense>? Items, string? Error)> ListExpensesAsync(DateOnly from, DateOnly to, CancellationToken ct = default)
+    {
+        if (await ConfigAsync() is not { } c) return (null, "Fakturownia nie jest skonfigurowana (subdomena i token).");
+        var list = new List<RemoteExpense>();
+        try
+        {
+            using var http = httpFactory.CreateClient(HttpClientName);
+            for (var page = 1; page <= 20; page++)
+            {
+                var url = $"{c.Base}/invoices.json?income=no&period=more&date_from={from:yyyy-MM-dd}&date_to={to:yyyy-MM-dd}&page={page}&per_page=100&include_positions=true&api_token={Uri.EscapeDataString(c.Token)}";
+                using var res = await http.GetAsync(url, ct);
+                var text = await res.Content.ReadAsStringAsync(ct);
+                if (res.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) return (null, "Fakturownia odrzuciła token.");
+                if (!res.IsSuccessStatusCode) return (null, $"Fakturownia: {(int)res.StatusCode} {Shorten(text)}");
+                using var json = JsonDocument.Parse(text);
+                if (json.RootElement.ValueKind != JsonValueKind.Array) return (null, "Fakturownia zwróciła nieoczekiwaną odpowiedź.");
+                var count = 0;
+                foreach (var e in json.RootElement.EnumerateArray())
+                {
+                    count++;
+                    // Tylko jawne wydatki — gdyby Fakturownia pominęła filtr, sprzedaż nie wpadnie do kosztów.
+                    if (IsExpense(e) && ParseExpense(e) is { } x) list.Add(x);
+                }
+                if (count < 100) break;
+            }
+            return (list, null);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return (null, "Brak połączenia z Fakturownią: " + ex.Message);
+        }
+    }
+
+    public static RemoteExpense? ParseExpense(JsonElement e)
+    {
+        if (Parse(e) is not { } d) return null;
+        // W wydatku sprzedawcą jest dostawca; „seller_name” to on, a nabywcą — my.
+        var vendor = e.TryGetProperty("seller_name", out var sn) && sn.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(sn.GetString())
+            ? sn.GetString()!.Trim() : d.Seller.Split('\n')[0];
+        var vendorNip = e.TryGetProperty("seller_tax_no", out var st) && st.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(st.GetString()) ? st.GetString() : null;
+        var what = d.Lines.Count > 0 ? string.Join(", ", d.Lines.Select(l => l.Name).Distinct().Take(4)) : d.Description;
+        return new RemoteExpense(d.Id, d.Number, d.IssueDate, string.IsNullOrWhiteSpace(vendor) ? "Dostawca" : vendor, vendorNip, d.Gross,
+            string.IsNullOrWhiteSpace(what) ? $"Faktura {d.Number}" : what!.Trim(), d.Currency);
     }
 
     public static RemoteDoc? Parse(JsonElement e)

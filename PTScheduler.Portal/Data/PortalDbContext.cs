@@ -464,6 +464,8 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options)
             e.Property(x => x.Description).HasMaxLength(500);
             e.Property(x => x.Category).HasMaxLength(40);
             e.Property(x => x.DocumentNumber).HasMaxLength(100);
+            e.Property(x => x.ExternalId).HasMaxLength(64);
+            e.HasIndex(x => x.ExternalId);
             e.Property(x => x.AttachmentName).HasMaxLength(200);
             e.Property(x => x.AttachmentType).HasMaxLength(100);
             e.Property(x => x.CreatedBy).HasMaxLength(256);

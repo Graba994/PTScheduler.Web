@@ -167,6 +167,8 @@ public class Expense
     public string Description { get; set; } = "";
     public string Category { get; set; } = "inne";
     public string? DocumentNumber { get; set; }
+    /// <summary>Id wydatku w Fakturowni (koszt pobrany automatycznie) — chroni przed dublowaniem.</summary>
+    public string? ExternalId { get; set; }
     public byte[]? Attachment { get; set; }
     public string? AttachmentName { get; set; }
     public string? AttachmentType { get; set; }

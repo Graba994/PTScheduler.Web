@@ -1154,6 +1154,10 @@ namespace PTScheduler.Portal.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<string>("ExternalId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<string>("Vendor")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -1162,6 +1166,8 @@ namespace PTScheduler.Portal.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("Date");
+
+                    b.HasIndex("ExternalId");
 
                     b.ToTable("Expenses");
                 });

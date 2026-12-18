@@ -379,10 +379,12 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
         public const string GarminTrainingEnabled = "garmin_training_enabled";
         /// <summary>„true” — dokument czeka na zatwierdzenie, zanim trafi do Fakturowni (domyślnie tak).</summary>
         public const string FinanceFakturowniaApprove = "finance_fakturownia_approve";
-        /// <summary>„true” — nowe dokumenty wystawione w Fakturowni pobieramy same (bez dopisywania do ewidencji).</summary>
+        /// <summary>„true” — co 15 minut pobieramy z Fakturowni nowe dokumenty sprzedaży (spoza platformy — od razu do ewidencji) i koszty.</summary>
         public const string FinanceFakturowniaAutoImport = "finance_fakturownia_auto_import";
         /// <summary>Do którego dnia pobrano już dokumenty z Fakturowni (yyyy-MM-dd).</summary>
         public const string FinanceFakturowniaImportedTo = "finance_fakturownia_imported_to";
+        /// <summary>Do którego dnia pobrano już koszty (wydatki) z Fakturowni (yyyy-MM-dd).</summary>
+        public const string FinanceFakturowniaCostsImportedTo = "finance_fakturownia_costs_imported_to";
         /// <summary>Własny limit kwartalny działalności nierejestrowanej (puste — 225% płacy minimalnej).</summary>
         public const string FinanceQuarterLimit = "finance_quarter_limit";
         /// <summary>Limit zwolnienia podmiotowego z VAT na rok (firma, „zw”).</summary>
