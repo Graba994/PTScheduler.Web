@@ -141,4 +141,21 @@ window.ptFirstSetup = {
         }
         setTimeout(function () { layer.remove(); }, 4200);
     }
+,
+    // Maskotka w kroku „Asystent” od razu pokazuje wybrany ruch (sztuczka z hantly-motion.js).
+    mascotTrick: function (el, name) {
+        try { if (name && window.PTHmMotion) window.PTHmMotion.trick(el, name); } catch (e) { }
+    }
+,
+    // Okno pełnego edytora strony: blokada przewijania pod spodem i nasłuch „Gotowe” z ramki (site-tour.js).
+    editor: function (open, dotnet) {
+        document.documentElement.classList.toggle('wz-editor-open', !!open);
+        if (this._onMsg) { window.removeEventListener('message', this._onMsg); this._onMsg = null; }
+        if (open && dotnet) {
+            this._onMsg = function (e) {
+                if (e.origin === location.origin && e.data && e.data.type === 'pt-site-done') dotnet.invokeMethodAsync('EditorDone').catch(function () { });
+            };
+            window.addEventListener('message', this._onMsg);
+        }
+    }
 };

@@ -31,10 +31,21 @@
 <AppTitle Page="Dziś" />
 
 <div class="td">
-    <header class="td-head">
-        <div class="min-w-0">
+    <header class="td-head td-hero">
+        @* Motyw siłowni w tle nagłówka: pływające ikony (dekoracja, bez treści dla czytnika). *@
+        <span class="td-hero-fx" aria-hidden="true">
+            <i class="pt-ico-dumbbell" style="--x:62%;--y:18%;--s:2.6rem;--d:0s"></i>
+            <i class="bi bi-stopwatch" style="--x:78%;--y:58%;--s:2rem;--d:-2s"></i>
+            <i class="bi bi-heart-pulse" style="--x:48%;--y:66%;--s:1.6rem;--d:-4s"></i>
+            <i class="bi bi-fire" style="--x:88%;--y:12%;--s:1.5rem;--d:-1s"></i>
+            <i class="bi bi-trophy" style="--x:70%;--y:82%;--s:1.3rem;--d:-3s"></i>
+            <i class="bi bi-lightning-charge" style="--x:94%;--y:70%;--s:1.4rem;--d:-5s"></i>
+        </span>
+        <div class="min-w-0 td-hero-txt">
+            @if (_day == _today) { <div class="td-hello">@Greeting</div> }
             <h4 class="td-title">@DayTitle</h4>
             <div class="td-date">@_day.ToString("dddd, d MMMM", Pl)</div>
+            @if (_day == _today) { <div class="td-motto"><i class="bi bi-lightning-charge-fill"></i>@Motto</div> }
         </div>
         <nav class="td-nav" aria-label="Wybór dnia">
             <a class="td-nav-btn" href="@DayHref(_day.AddDays(-1))" aria-label="Poprzedni dzień"><i class="bi bi-chevron-left"></i></a>
@@ -150,6 +161,7 @@
                 var isNext = v.S.Id == _nextId;
                 <li id="@($"v-{s.Id}")" class="td-visit st-@s.Status.ToString().ToLowerInvariant() @(isNext ? "is-next" : "")">
                     <div class="td-time">
+                        <span class="td-kind" title="@s.SessionTypeName" aria-hidden="true"><i class="@KindIcon(s.SessionTypeName)"></i></span>
                         <b>@s.StartTime.ToString("HH:mm")</b>
                         <small>@s.DurationMinutes min</small>
                         @if (isNext) { <span class="td-next">@(s.StartTime <= _now ? "teraz" : "następna")</span> }
@@ -284,6 +296,38 @@
     private bool _drafting;
     private Dictionary<int, PTScheduler.Domain.Rules.ReadinessRules.Result> _ready = [];
     private HashSet<int> _garmin = [];
+
+    /// <summary>Pozdrowienie wg pory dnia (bez imienia i rodzaju gramatycznego).</summary>
+    private string Greeting => _now.Hour >= 17 ? "Dobry wieczór!" : _now.Hour >= 11 ? "Miłego dnia!" : "Dzień dobry!";
+
+    private static readonly string[] Mottos =
+    [
+        "Każdy trening to krok bliżej celu — Twojego i klientów.",
+        "Dobra forma zaczyna się od dobrego planu.",
+        "Systematyczność wygrywa z motywacją.",
+        "Siła rośnie między treningami — pilnuj regeneracji.",
+        "Małe postępy każdego dnia dają wielkie efekty.",
+        "Technika przed ciężarem.",
+        "Dziś też ktoś pobije swój rekord.",
+    ];
+    private string Motto => Mottos[_day.DayNumber % Mottos.Length];
+
+    /// <summary>Ikona rodzaju treningu z nazwy (siłowy, online, w parze, konsultacja, bieganie, mobilność…).</summary>
+    public static string KindIcon(string? type)
+    {
+        var t = (type ?? "").ToLowerInvariant();
+        return t switch
+        {
+            _ when t.Contains("online") => "bi bi-laptop",
+            _ when t.Contains("par") || t.Contains("duet") || t.Contains("dwoj") => "bi bi-people",
+            _ when t.Contains("grup") || t.Contains("zaj") => "bi bi-people-fill",
+            _ when t.Contains("konsult") || t.Contains("pomiar") || t.Contains("wstęp") || t.Contains("diagno") => "bi bi-clipboard2-pulse",
+            _ when t.Contains("bieg") || t.Contains("kondyc") || t.Contains("cardio") => "bi bi-stopwatch",
+            _ when t.Contains("mobil") || t.Contains("rehab") || t.Contains("stretch") || t.Contains("rozc") || t.Contains("pilates") || t.Contains("joga") => "bi bi-heart-pulse",
+            _ when t.Contains("box") || t.Contains("walk") || t.Contains("mma") => "bi bi-lightning-charge",
+            _ => "pt-ico-dumbbell",
+        };
+    }
 
     private string DayTitle => _day == _today ? "Dziś" : _day == _today.AddDays(1) ? "Jutro" : _day == _today.AddDays(-1) ? "Wczoraj" : "Dzień";
     private static string DayHref(DateOnly d) => $"/dzis?d={d:yyyy-MM-dd}";

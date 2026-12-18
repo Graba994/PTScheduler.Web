@@ -8,6 +8,7 @@
 @inject ISiteContentService SiteContentService
 @inject PlatformInfoService Platform
 @inject PTScheduler.Web.Services.MedalService MedalSvc
+@inject IJSRuntime JS
 @rendermode PTScheduler.Web.RenderModes.Server
 
 <AppTitle Page="Twoja strona" />
@@ -18,6 +19,17 @@
 }
 else
 {
+    @if (Embedded)
+    {
+        @* Edytor otwarty z konfiguratora startu: zmiany zapisują się w szkicu, „Gotowe” wraca do konfiguratora. *@
+        <div class="sb-embed-bar">
+            <span><i class="bi bi-magic"></i>Edytujesz stronę z konfiguratora — zmiany zapisują się same</span>
+            <button type="button" class="btn btn-sm btn-primary" @onclick="DoneEmbeddedAsync" disabled="@_saving">
+                @if (_saving) { <span class="spinner-border spinner-border-sm me-1"></span> }
+                Gotowe — wróć do konfiguratora<i class="bi bi-arrow-return-left ms-1"></i>
+            </button>
+        </div>
+    }
     <div class="sb-top">
         <div>
             <h4 class="set-title mb-1"><i class="bi bi-globe2"></i>Twoja strona</h4>
@@ -28,6 +40,7 @@ else
             </div>
         </div>
         <div class="sb-top-actions">
+            <button type="button" class="btn btn-sm btn-link sb-tour-btn" @onclick="StartTourAsync"><i class="bi bi-signpost-split me-1"></i>Samouczek</button>
             <a class="btn btn-sm btn-outline-secondary" href="/" target="_blank"><i class="bi bi-box-arrow-up-right me-1"></i>Zobacz stronę</a>
             @if (_hasDraft)
             {
@@ -492,6 +505,33 @@ else
         _confirmDiscard = false;
         _selectedId = null;
         _version++;
+    }
+
+    // ── Tryb osadzony (konfigurator startu) i samouczek edytora ──
+    [SupplyParameterFromQuery(Name = "osadzony")] public int? EmbedQuery { get; set; }
+    private bool Embedded => EmbedQuery == 1;
+    private bool _tourChecked;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_tourChecked || _content is null) return;
+        _tourChecked = true;
+        // Pierwsze wejście do edytora na tym urządzeniu (osobno komputer i telefon) — krótki samouczek sam.
+        try { await JS.InvokeVoidAsync("ptSiteTour.auto"); } catch (JSException) { }
+    }
+
+    private async Task StartTourAsync()
+    {
+        try { await JS.InvokeVoidAsync("ptSiteTour.start"); } catch (JSException) { }
+    }
+
+    private async Task DoneEmbeddedAsync()
+    {
+        _debounce?.Cancel();
+        _saving = true;
+        try { await SiteContentService.SaveDraftAsync(_content!); }
+        finally { _saving = false; }
+        try { await JS.InvokeVoidAsync("ptSiteTour.done"); } catch (JSException) { }
     }
 
     public void Dispose() => _debounce?.Cancel();
