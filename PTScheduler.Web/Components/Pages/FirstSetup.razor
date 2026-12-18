@@ -1777,7 +1777,7 @@
     private async Task LoadOfferAsync()
     {
         var types = await SessionTypes.GetAllAsync(includeInactive: true);
-        _types = types.Where(t => t.IsActive).Take(12)
+        _types = types.Where(t => t.IsActive && !t.ForGroupClass).Take(12)
             .Select(t => new TypeRow { Id = t.Id, Name = t.Name, Minutes = t.DurationMinutes, Price = Plain(t.SinglePrice), Active = t.IsActive, Original = t }).ToList();
         var packs = await Packages.GetAllAsync(includeInactive: false);
         _packs = packs.Take(6).Select(p => new PackRow

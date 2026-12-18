@@ -132,6 +132,10 @@
                                     <button type="button" class="btn btn-sm btn-outline-success" disabled="@_busy" @onclick="() => SetStatusAsync(v.S, SessionStatus.Completed)">Zakończ</button>
                                     <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@_busy" title="Można cofnąć przyciskiem „Przywróć”" @onclick="() => SetStatusAsync(v.S, SessionStatus.NoShow)">Nieobecność</button>
                                     break;
+                                case "group":
+                                    <span class="td-close-why">obecność grupy</span>
+                                    <a class="btn btn-sm btn-outline-success" href="@GroupUrl(v.S)"><i class="bi bi-person-check me-1"></i>Lista obecności</a>
+                                    break;
                                 case "pay":
                                     <span class="td-close-why">płatność na miejscu</span>
                                     <PaidButtons Busy="_busy" OnPaid="c => MarkPaidAsync(v.S, c)" />
@@ -161,13 +165,29 @@
                 var isNext = v.S.Id == _nextId;
                 <li id="@($"v-{s.Id}")" class="td-visit st-@s.Status.ToString().ToLowerInvariant() @(isNext ? "is-next" : "")">
                     <div class="td-time">
-                        <span class="td-kind" title="@s.SessionTypeName" aria-hidden="true"><i class="@KindIcon(s.SessionTypeName)"></i></span>
+                        <span class="td-kind" title="@s.SessionTypeName" aria-hidden="true"><i class="@(s.IsGroupClass ? "bi bi-people-fill" : KindIcon(s.SessionTypeName))"></i></span>
                         <b>@s.StartTime.ToString("HH:mm")</b>
                         <small>@s.DurationMinutes min</small>
                         @if (isNext) { <span class="td-next">@(s.StartTime <= _now ? "teraz" : "następna")</span> }
                     </div>
                     <div class="td-body">
                         @if (isNext) { <CountdownChip Start="s.StartTime" End="s.EndTime" /> }
+                        @if (s.IsGroupClass)
+                        {
+                            <div class="td-who">
+                                <a class="td-name" href="@GroupUrl(s)">@s.GroupName</a>
+                                <span class="td-status">@StatusText(s.Status)</span>
+                            </div>
+                            <div class="td-meta">
+                                <span><i class="bi bi-people"></i>Zajęcia grupowe · @s.GroupCount/@s.GroupCapacity @AssistantTipsService.Plural(s.GroupCapacity, "miejsce", "miejsca", "miejsc")</span>
+                                @if (_isAdmin && !string.IsNullOrWhiteSpace(s.TrainerName)) { <span><i class="bi bi-person"></i>@s.TrainerName</span> }
+                            </div>
+                            <div class="td-group-actions">
+                                <a class="btn btn-sm btn-primary" href="@GroupUrl(s)"><i class="bi bi-person-check me-1"></i>@(s.StartTime <= _now ? "Obecność i płatności" : "Lista osób")</a>
+                            </div>
+                        }
+                        else
+                        {
                         <div class="td-who">
                             <a class="td-name" href="@($"/clients/{s.ClientId}")">@s.DisplayName</a>@if (_garmin.Contains(s.ClientId)) { <GarminBadge /> }
                             <span class="td-status">@StatusText(s.Status)</span>
@@ -223,6 +243,7 @@
                         {
                             <div class="td-confirm"><span>Ten termin za tydzień jest zajęty.</span><a class="btn btn-sm btn-outline-primary" href="@($"/calendar?klient={s.ClientId}")">Wybierz inny w kalendarzu</a></div>
                         }
+                        }
                         @if (_flash.TryGetValue(s.Id, out var msg)) { <div class="td-flash"><i class="bi bi-check2-circle"></i>@msg</div> }
                     </div>
                 </li>
@@ -251,6 +272,8 @@
     private static readonly CultureInfo Pl = new("pl-PL");
 
     private sealed record Hint(string Kind, string Icon, string Text);
+    private static string GroupUrl(SessionDto s) => $"/zajecia/{s.GroupClassId}/{s.StartTime:yyyy-MM-dd}";
+
     private sealed class Visit(SessionDto s)
     {
         public SessionDto S { get; set; } = s;
@@ -579,6 +602,12 @@
         if (_day > _today) return list;
         foreach (var v in active.Where(v => v.S.EndTime <= _now))
         {
+            // Zajęcia grupowe: obecność i płatności całej grupy na osobnym ekranie terminu.
+            if (v.S.IsGroupClass)
+            {
+                if (v.S.Status is SessionStatus.Scheduled) list.Add((v, "group"));
+                continue;
+            }
             if (v.S.Status is SessionStatus.Scheduled or SessionStatus.AwaitingPackage) list.Add((v, "mark"));
             if (v.S.UnpaidAtTrainer && v.S.Status != SessionStatus.NoShow) list.Add((v, "pay"));
             if (v.S.Status == SessionStatus.Completed && !_noted.Contains(v.S.ClientId)) list.Add((v, "note"));

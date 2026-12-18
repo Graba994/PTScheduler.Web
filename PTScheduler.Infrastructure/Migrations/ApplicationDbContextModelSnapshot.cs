@@ -1503,6 +1503,160 @@ namespace PTScheduler.Infrastructure.Migrations
                     b.ToTable("GiftVouchers");
                 });
 
+            modelBuilder.Entity("PTScheduler.Domain.Entities.GroupClass", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BookAheadDays")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("CancelHours")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("CancelledDates")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<int>("Capacity")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Day")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<int>("DurationMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly?>("EndDate")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("LateCancelCharged")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Location")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<decimal?>("PricePerPerson")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<int>("SessionTypeId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date");
+
+                    b.Property<TimeOnly>("StartTime")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<string>("TrainerUserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("WaitlistCutoffHours")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("WaitlistEnabled")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SessionTypeId");
+
+                    b.HasIndex("TrainerUserId", "IsActive");
+
+                    b.ToTable("GroupClasses");
+                });
+
+            modelBuilder.Entity("PTScheduler.Domain.Entities.GroupClassMember", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("AddedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("ClientId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly>("FromDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("GroupClassId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClientId");
+
+                    b.HasIndex("GroupClassId", "ClientId")
+                        .IsUnique();
+
+                    b.ToTable("GroupClassMembers");
+                });
+
+            modelBuilder.Entity("PTScheduler.Domain.Entities.GroupWaitlistEntry", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ClientId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("GroupClassId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("NotifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("PromotedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("StartTime")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClientId");
+
+                    b.HasIndex("GroupClassId", "StartTime", "ClientId")
+                        .IsUnique();
+
+                    b.ToTable("GroupWaitlist");
+                });
+
             modelBuilder.Entity("PTScheduler.Domain.Entities.IntroSessionConfig", b =>
                 {
                     b.Property<int>("Id")
@@ -2549,6 +2703,9 @@ namespace PTScheduler.Infrastructure.Migrations
                     b.Property<DateTime?>("FreedNotifiedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("GroupClassId")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime?>("HoldUntil")
                         .HasColumnType("timestamp with time zone");
 
@@ -2634,6 +2791,8 @@ namespace PTScheduler.Infrastructure.Migrations
                     b.HasIndex("SessionTypeId");
 
                     b.HasIndex("StartTime");
+
+                    b.HasIndex("GroupClassId", "StartTime");
 
                     b.HasIndex("TrainerUserId", "StartTime");
 
@@ -4111,6 +4270,55 @@ namespace PTScheduler.Infrastructure.Migrations
                     b.Navigation("Document");
                 });
 
+            modelBuilder.Entity("PTScheduler.Domain.Entities.GroupClass", b =>
+                {
+                    b.HasOne("PTScheduler.Domain.Entities.SessionType", "SessionType")
+                        .WithMany()
+                        .HasForeignKey("SessionTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("SessionType");
+                });
+
+            modelBuilder.Entity("PTScheduler.Domain.Entities.GroupClassMember", b =>
+                {
+                    b.HasOne("PTScheduler.Domain.Entities.Client", "Client")
+                        .WithMany()
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("PTScheduler.Domain.Entities.GroupClass", "GroupClass")
+                        .WithMany("Members")
+                        .HasForeignKey("GroupClassId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Client");
+
+                    b.Navigation("GroupClass");
+                });
+
+            modelBuilder.Entity("PTScheduler.Domain.Entities.GroupWaitlistEntry", b =>
+                {
+                    b.HasOne("PTScheduler.Domain.Entities.Client", "Client")
+                        .WithMany()
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("PTScheduler.Domain.Entities.GroupClass", "GroupClass")
+                        .WithMany()
+                        .HasForeignKey("GroupClassId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Client");
+
+                    b.Navigation("GroupClass");
+                });
+
             modelBuilder.Entity("PTScheduler.Domain.Entities.Lesson", b =>
                 {
                     b.HasOne("PTScheduler.Domain.Entities.CourseModule", "Module")
@@ -4310,6 +4518,11 @@ namespace PTScheduler.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("PTScheduler.Domain.Entities.GroupClass", "GroupClass")
+                        .WithMany()
+                        .HasForeignKey("GroupClassId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("PTScheduler.Domain.Entities.SessionPackage", "Package")
                         .WithMany("Sessions")
                         .HasForeignKey("PackageId")
@@ -4332,6 +4545,8 @@ namespace PTScheduler.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Client");
+
+                    b.Navigation("GroupClass");
 
                     b.Navigation("Package");
 
@@ -4617,6 +4832,11 @@ namespace PTScheduler.Infrastructure.Migrations
             modelBuilder.Entity("PTScheduler.Domain.Entities.CourseModule", b =>
                 {
                     b.Navigation("Lessons");
+                });
+
+            modelBuilder.Entity("PTScheduler.Domain.Entities.GroupClass", b =>
+                {
+                    b.Navigation("Members");
                 });
 
             modelBuilder.Entity("PTScheduler.Domain.Entities.Lesson", b =>

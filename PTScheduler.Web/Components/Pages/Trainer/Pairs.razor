@@ -21,7 +21,7 @@
 <div class="set-head">
     <div>
         <h4 class="set-title"><i class="bi bi-people-fill"></i>Treningi w parach</h4>
-        <p class="set-sub">Połącz osoby, które trenują razem. Potem przy rezerwacji i zakupie pakietu partner podpowie się sam.</p>
+        <p class="set-sub">Połącz osoby, które trenują razem. Potem przy rezerwacji i zakupie pakietu partner podpowie się sam. Trenujecie zawsze o tej samej porze? Zrób z pary <a href="/zajecia">stałą grupę</a> — wizyty będą się tworzyć same.</p>
     </div>
 </div>
 
@@ -114,6 +114,9 @@ else
                             <button class="btn btn-sm btn-primary" @onclick="() => OpenPackage(p)">
                                 <i class="bi bi-plus-lg me-1"></i>Dodaj pakiet
                             </button>
+                            <a class="btn btn-sm btn-outline-primary" href="@($"/zajecia?nowa=1&klienci={p.ClientAId},{p.ClientBId}")" title="Stały termin co tydzień, wizyty tworzą się same, każda osoba płaci za siebie">
+                                <i class="bi bi-arrow-repeat me-1"></i>Stała grupa
+                            </a>
                             @if (_confirmRemove == p.Id)
                             {
                                 <button class="btn btn-sm btn-danger" @onclick="() => RemovePairAsync(p)">Tak, rozłącz</button>

@@ -251,6 +251,15 @@ public class GoogleCalendarService(
                 if (partnerName.Length > 0) pairPartnerNames[active[0].Id] = partnerName;
             }
 
+            // Zajęcia grupowe: jedno wydarzenie na termin (na wizycie o najniższym Id), w tytule liczba osób.
+            foreach (var g in sessions.Where(x => x.GroupClassId != null).GroupBy(x => (x.GroupClassId, x.StartTime)))
+            {
+                var active = g.Where(x => x.Status != SessionStatus.Cancelled).OrderBy(x => x.Id).ToList();
+                if (active.Count == 0) continue;
+                foreach (var f in active.Skip(1)) pairFollowers.Add(f.Id);
+                pairPartnerNames[active[0].Id] = active.Count == 1 ? "zajęcia grupowe" : $"jeszcze {active.Count - 1} os.";
+            }
+
             foreach (var s in sessions)
             {
                 bySession.TryGetValue(s.Id, out var linked);

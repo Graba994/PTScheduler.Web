@@ -615,12 +615,12 @@ public class SessionService(
         session.PackageRefunded = true;
     }
 
-    public async Task<List<SessionTypeDto>> GetSessionTypesAsync()
+    public async Task<List<SessionTypeDto>> GetSessionTypesAsync(bool includeGroupClasses = false)
     {
         await using var db = dbFactory.CreateDbContext();
         return await db.SessionTypes
             .AsNoTracking()
-            .Where(t => t.IsActive)
+            .Where(t => t.IsActive && (includeGroupClasses || !db.GroupClasses.Any(g => g.SessionTypeId == t.Id)))
             .OrderBy(t => t.DurationMinutes)
             .Select(t => new SessionTypeDto
             {
@@ -632,7 +632,8 @@ public class SessionService(
                 IsPair = t.IsPair,
                 IsActive = t.IsActive,
                 SinglePrice = t.SinglePrice,
-                RequiresPackage = t.RequiresPackage
+                RequiresPackage = t.RequiresPackage,
+                ForGroupClass = db.GroupClasses.Any(g => g.SessionTypeId == t.Id)
             })
             .ToListAsync();
     }
@@ -855,6 +856,7 @@ public class SessionService(
     // (najniższe Id wśród nieodwołanych) — trener widzi trening w kalendarzu raz.
     private static async Task<List<SessionDto>> WithPairInfoAsync(ApplicationDbContext db, List<SessionDto> dtos)
     {
+        await WithGroupClassInfoAsync(db, dtos);
         var groups = dtos.Where(d => d.PairGroupId.HasValue).Select(d => d.PairGroupId!.Value).Distinct().ToList();
         if (groups.Count == 0) return dtos;
         var rows = await db.Sessions.AsNoTracking()
@@ -907,6 +909,32 @@ public class SessionService(
         await emailService.SendAsync(clientUser.Email, clientName, subject, html);
     }
 
+    // Zajęcia grupowe: każda osoba ma własną wizytę, a w kalendarzu trenera termin widać raz
+    // (na wizycie o najniższym Id z zapisanych) — z nazwą zajęć i obłożeniem „3/4”.
+    private static async Task WithGroupClassInfoAsync(ApplicationDbContext db, List<SessionDto> dtos)
+    {
+        var classIds = dtos.Where(d => d.GroupClassId.HasValue).Select(d => d.GroupClassId!.Value).Distinct().ToList();
+        if (classIds.Count == 0) return;
+        var starts = dtos.Where(d => d.GroupClassId.HasValue).Select(d => d.StartTime).Distinct().ToList();
+        var classes = await db.GroupClasses.AsNoTracking().Where(c => classIds.Contains(c.Id))
+            .Select(c => new { c.Id, c.Name, c.Capacity }).ToDictionaryAsync(c => c.Id);
+        var rows = await db.Sessions.AsNoTracking()
+            .Where(s => s.GroupClassId != null && classIds.Contains(s.GroupClassId.Value) && starts.Contains(s.StartTime))
+            .Select(s => new { s.Id, ClassId = s.GroupClassId!.Value, s.StartTime, s.Status })
+            .ToListAsync();
+        var byOcc = rows.GroupBy(r => (r.ClassId, r.StartTime)).ToDictionary(g => g.Key, g => g.ToList());
+        foreach (var d in dtos.Where(d => d.GroupClassId.HasValue))
+        {
+            if (!classes.TryGetValue(d.GroupClassId!.Value, out var c)) continue;
+            d.GroupName = c.Name;
+            d.GroupCapacity = c.Capacity;
+            if (!byOcc.TryGetValue((c.Id, d.StartTime), out var members)) continue;
+            var active = members.Where(m => m.Status != SessionStatus.Cancelled).ToList();
+            d.GroupCount = active.Count;
+            d.IsPairFollower = d.Id != (active.Count > 0 ? active : members).Min(m => m.Id);
+        }
+    }
+
     private static SessionDto MapToDto(Session s, Dictionary<string, string> trainers) => new()
     {
         Id = s.Id,
@@ -925,6 +953,7 @@ public class SessionService(
         IsLateCancellation = s.IsLateCancellation,
         MeetingUrl = s.MeetingUrl,
         PairGroupId = s.PairGroupId,
+        GroupClassId = s.GroupClassId,
         SharesPackageSlot = s.SharesPackageSlot,
         OffPackagePayment = s.OffPackagePayment,
         AwaitingApproval = s.AwaitingApproval,

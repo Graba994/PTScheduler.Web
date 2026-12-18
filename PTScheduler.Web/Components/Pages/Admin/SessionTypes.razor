@@ -51,6 +51,7 @@ else
                                 <tr class="@(!t.IsActive ? "opacity-50" : "")">
                                     <td class="fw-semibold">
                                         @t.Name @if (t.IsPair) { <span class="pair-chip ms-1"><i class="bi bi-people-fill"></i>W parze</span> }
+                                        @if (t.ForGroupClass) { <a class="badge bg-primary-subtle text-primary ms-1 text-decoration-none" href="/zajecia" title="Cena i czas ustawiasz w zajęciach grupowych">zajęcia grupowe</a> }
                                         @if (t.RequiresPackage) { <span class="badge bg-light text-body border ms-1">tylko z pakietem</span> }
                                         else if (t.SinglePrice is { } sp) { <span class="badge bg-success-subtle text-success ms-1">pojedynczo @sp.ToString("0.##") zł</span> }
                                     </td>

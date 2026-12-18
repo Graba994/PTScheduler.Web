@@ -65,7 +65,16 @@ export function initCalendar(dotnetRef, el, canEdit) {
             else { showCalToast('Przeniesiono na ' + info.event.start.toLocaleString('pl-PL', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) + '. Klient dostanie informację.', false); }
         },
         eventContent: renderEventContent,
-        eventClick: info => dotnetRef.invokeMethodAsync('OnEventClick', parseInt(info.event.id)),
+        eventClick: info => {
+            // Zajęcia grupowe: lista obecności całego terminu zamiast jednej wizyty.
+            const href = info.event.extendedProps.href;
+            if (href) {
+                info.jsEvent.preventDefault();
+                if (window.Blazor && Blazor.navigateTo) Blazor.navigateTo(href); else location.href = href;
+                return;
+            }
+            dotnetRef.invokeMethodAsync('OnEventClick', parseInt(info.event.id));
+        },
         eventDidMount: info => {
             const ep = info.event.extendedProps;
             if (ep.busy) { info.el.title = 'Zajęte w Google Calendar'; return; }

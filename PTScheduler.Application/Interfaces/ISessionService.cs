@@ -24,7 +24,8 @@ public interface ISessionService
     /// <param name="includePartner">Trening w parze: ten sam status dostaje też wizyta drugiej osoby.</param>
     Task UpdateStatusAsync(int id, SessionStatus status, string? cancellationReason = null, string? completionNotes = null,
         bool chargeSession = false, bool includePartner = false);
-    Task<List<SessionTypeDto>> GetSessionTypesAsync();
+    /// <param name="includeGroupClasses">Także rodzaje treningu zajęć grupowych (np. do przypisania karnetu).</param>
+    Task<List<SessionTypeDto>> GetSessionTypesAsync(bool includeGroupClasses = false);
     Task<List<ClientSummaryDto>> GetClientsAsync(string? trainerUserId = null);
     Task<List<SessionDto>> GetClientSessionsAsync(int clientId, int count = 20);
     Task<List<SessionDto>> GetUpcomingAsync(string? trainerUserId = null, int? clientId = null, int count = 10);

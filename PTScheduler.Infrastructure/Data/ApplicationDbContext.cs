@@ -84,6 +84,9 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<ShortLink> ShortLinks => Set<ShortLink>();
     public DbSet<SlotInvitation> SlotInvitations => Set<SlotInvitation>();
     public DbSet<SlotWatch> SlotWatches => Set<SlotWatch>();
+    public DbSet<GroupClass> GroupClasses => Set<GroupClass>();
+    public DbSet<GroupClassMember> GroupClassMembers => Set<GroupClassMember>();
+    public DbSet<GroupWaitlistEntry> GroupWaitlist => Set<GroupWaitlistEntry>();
     public DbSet<WearableLink> WearableLinks => Set<WearableLink>();
     public DbSet<WearableDay> WearableDays => Set<WearableDay>();
     public DbSet<WearableActivity> WearableActivities => Set<WearableActivity>();
@@ -372,6 +375,32 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             e.HasIndex(x => x.ClientId).IsUnique();
             e.HasOne(x => x.Client).WithMany().HasForeignKey(x => x.ClientId).OnDelete(DeleteBehavior.Cascade);
         });
+
+        builder.Entity<GroupClass>(e =>
+        {
+            e.HasIndex(x => new { x.TrainerUserId, x.IsActive });
+            e.Property(x => x.Name).HasMaxLength(120);
+            e.Property(x => x.Description).HasMaxLength(1000);
+            e.Property(x => x.Location).HasMaxLength(200);
+            e.Property(x => x.PricePerPerson).HasPrecision(10, 2);
+            e.Property(x => x.CancelledDates).HasMaxLength(4000);
+            e.HasOne(x => x.SessionType).WithMany().HasForeignKey(x => x.SessionTypeId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<GroupClassMember>(e =>
+        {
+            e.HasIndex(x => new { x.GroupClassId, x.ClientId }).IsUnique();
+            e.HasOne(x => x.GroupClass).WithMany(g => g.Members).HasForeignKey(x => x.GroupClassId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Client).WithMany().HasForeignKey(x => x.ClientId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<GroupWaitlistEntry>(e =>
+        {
+            e.HasIndex(x => new { x.GroupClassId, x.StartTime, x.ClientId }).IsUnique();
+            e.HasOne(x => x.GroupClass).WithMany().HasForeignKey(x => x.GroupClassId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Client).WithMany().HasForeignKey(x => x.ClientId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<Session>()
+            .HasOne(s => s.GroupClass).WithMany().HasForeignKey(s => s.GroupClassId).OnDelete(DeleteBehavior.SetNull);
+        builder.Entity<Session>().HasIndex(s => new { s.GroupClassId, s.StartTime });
 
         builder.Entity<SlotInvitation>(e =>
         {

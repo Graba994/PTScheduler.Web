@@ -57,7 +57,8 @@ public sealed class TrainerNav(EntitlementService entitlements, AuthenticationSt
         var clients = new List<Tab>
         {
             new("/clients", "Klienci", "bi-people-fill"),
-            new("/trainer/pairs", "Treningi w parach", "bi-people", Short: "Pary")
+            // Pary to stała grupa z limitem 2 — strona par zostaje pod zajęciami grupowymi.
+            new("/zajecia", "Zajęcia grupowe", "bi-people", Short: "Grupy", Also: ["/trainer/pairs", "/trainer/contacts"])
         };
         if (plans) clients.Add(new("/trainer/activity", "Aktywność", "bi-activity"));
         sections.Add(new("clients", "Klienci", "bi-people-fill", "/clients", clients));

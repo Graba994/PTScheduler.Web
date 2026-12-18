@@ -22,7 +22,13 @@ public class SessionTypeService(IDbContextFactory<ApplicationDbContext> dbFactor
             .Select(g => new { g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.Key, x => x.Count);
 
-        return types.Select(t => MapToDto(t, counts.GetValueOrDefault(t.Id, 0))).ToList();
+        var classTypes = (await db.GroupClasses.Select(g => g.SessionTypeId).Distinct().ToListAsync()).ToHashSet();
+        return types.Select(t =>
+        {
+            var d = MapToDto(t, counts.GetValueOrDefault(t.Id, 0));
+            d.ForGroupClass = classTypes.Contains(t.Id);
+            return d;
+        }).ToList();
     }
 
     public async Task<SessionTypeDto> CreateAsync(CreateSessionTypeDto dto)

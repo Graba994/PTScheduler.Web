@@ -43,7 +43,9 @@ public class TrainerMenuTests
     [InlineData("sessions/42", "calendar", "/calendar")]
     [InlineData("sessions", "calendar", "/calendar")]
     [InlineData("clients/7", "clients", "/clients")]
-    [InlineData("trainer/pairs", "clients", "/trainer/pairs")]
+    [InlineData("trainer/pairs", "clients", "/zajecia")]
+    [InlineData("zajecia", "clients", "/zajecia")]
+    [InlineData("zajecia/3/2026-12-23", "clients", "/zajecia")]
     [InlineData("plans/new", "training", "/plans")]
     [InlineData("finance/hidden", "business", "/finance")]
     public void Address_lights_up_its_area_and_tab(string path, string section, string tab)
