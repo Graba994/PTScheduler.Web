@@ -221,13 +221,7 @@ public class SmtpEmailService(
         await client.DisconnectAsync(true);
     }
 
-    private static string ThemeColor(string theme) => theme switch
-    {
-        "forest"   => "#16A34A", "sunset"  => "#EA580C", "crimson" => "#DC2626",
-        "lavender" => "#9333EA", "slate"   => "#475569", "rose"    => "#E11D48",
-        "teal"     => "#0D9488", "amber"   => "#D97706", "indigo"  => "#4F46E5",
-        _          => "#0284C7"
-    };
+    private static string ThemeColor(string theme) => PTScheduler.Application.Branding.BrandPalette.Primary(theme);
 
     private static string TestEmailHtml(string fromName, string accent) => $"""
         <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:32px 24px">

@@ -7,7 +7,12 @@ using Perms = PTScheduler.Domain.Constants.Permissions;
 namespace PTScheduler.Web.Services;
 
 /// <summary>Krok samouczka „Pierwsze kroki”.</summary>
-public sealed record SetupStep(string Title, string Hint, string Href, string Icon, bool Done);
+/// <param name="Wizard">Krok konfiguratora startu (/witaj?krok=…), w którym to się ustawia; null = tylko osobna strona.</param>
+public sealed record SetupStep(string Title, string Hint, string Href, string Icon, bool Done, string? Wizard = null)
+{
+    /// <summary>Gdzie prowadzi „Dokończ”: do kroku w konfiguratorze, a gdy go tam nie ma — na stronę ustawienia.</summary>
+    public string Link => Wizard is null ? Href : $"/witaj?krok={Wizard}";
+}
 
 /// <summary>Stan opcji ustawień: tekst na kafelku i ton (ok — skonfigurowane, warn — do zrobienia, muted — opcjonalne).</summary>
 public readonly record struct SetupStatus(string? Text, string Tone)
@@ -105,32 +110,32 @@ public sealed class SetupGuide(
                 if (access.IsAdmin && !iTrain && trainers == 0)
                     // Samo konto administratora (bez roli trenera) nie przyjmuje zapisów — potrzebny profil trenera.
                     // Właściciel, który sam trenuje, dostaje rolę trenera na tym samym koncie (pytanie w /witaj).
-                    steps.Add(new("Zdecyduj, kto prowadzi treningi", "Ty — na tym samym koncie, albo osobny trener", "/witaj", "bi-person-badge", false));
+                    steps.Add(new("Zdecyduj, kto prowadzi treningi", "Ty — na tym samym koncie, albo osobny trener", "/witaj", "bi-person-badge", false, "me"));
                 else
                 {
                     var hoursSet = iTrain ? weeklyHours > 0
                         : await db.TrainerAvailabilities.AnyAsync(a => a.IsActive && a.DayOfWeek != null);
-                    steps.Add(new("Ustaw godziny pracy", "Kiedy klienci mogą się zapisać", "/trainer/availability", "bi-clock", hoursSet));
+                    steps.Add(new("Ustaw godziny pracy", "Kiedy klienci mogą się zapisać", "/trainer/availability", "bi-clock", hoursSet, "hours"));
                 }
                 if (access.IsAdmin)
-                    steps.Add(new("Dodaj rodzaj treningu", "Np. trening personalny 60 min", "/admin/session-types", "bi-lightning-charge", sessionTypes > 0));
+                    steps.Add(new("Dodaj rodzaj treningu", "Np. trening personalny 60 min", "/admin/session-types", "bi-lightning-charge", sessionTypes > 0, "offer"));
                 if (access.IsAdmin)
-                    steps.Add(new("Dodaj swoje logo", "Kolor już jest — logo zobaczą klienci w aplikacji i w e-mailach", "/admin/branding", "bi-palette", hasLogo));
+                    steps.Add(new("Dodaj swoje logo", "Z logo zrobią się też favikona i ikona aplikacji na telefonie", "/admin/branding", "bi-palette", hasLogo, "look"));
 
                 var mine = access.IsAdmin ? db.Clients : db.Clients.Where(c => c.TrainerUserId == userId);
                 var mineIds = mine.Select(c => c.Id);
                 if (access.Can(Perms.ManageClients))
-                    steps.Add(new("Dodaj swoich klientów", "Z Excela, z kontaktów w telefonie albo ręcznie", "/clients", "bi-people", await mine.AnyAsync()));
+                    steps.Add(new("Dodaj swoich klientów", "Z Excela, z kontaktów w telefonie albo ręcznie", "/clients", "bi-people", await mine.AnyAsync(), "client"));
                 steps.Add(new("Zaplanuj pierwszą wizytę", "Klient dostanie potwierdzenie i przypomnienie", "/calendar?nowa=1", "bi-calendar-plus",
                     await db.Sessions.AnyAsync(x => mineIds.Contains(x.ClientId))));
                 if (entitlements.IsAllowed("TrainingPlansEnabled"))
                     steps.Add(new("Przypisz pierwszy plan", "Klient zobaczy go w aplikacji, Ty — na wizycie", "/plans/new", "bi-clipboard-check",
                         await db.TrainingPlans.AnyAsync(x => x.ClientId != null && mineIds.Contains(x.ClientId!.Value))));
                 steps.Add(new("Włącz powiadomienia na telefonie", "Nowe rezerwacje i wiadomości od razu na ekranie", "/Account/Manage/Notifications", "bi-bell",
-                    await db.PushSubscriptions.AnyAsync(x => x.UserId == userId)));
+                    await db.PushSubscriptions.AnyAsync(x => x.UserId == userId), "phone"));
                 if (access.Can(Perms.ManagePayments) && entitlements.IsAllowed("PaymentsEnabled"))
                     steps.Add(paymentsEnabled || !payOffline
-                        ? new("Włącz płatności online", "BLIK i karta — pieniądze od razu u Ciebie", "/admin/payments", "bi-credit-card", paymentsEnabled)
+                        ? new("Włącz płatności online", "BLIK i karta — pieniądze od razu u Ciebie", "/admin/payments", "bi-credit-card", paymentsEnabled, "pay")
                         : new("Płatności: na miejscu", "Klienci płacą u Ciebie — online włączysz, kiedy zechcesz", "/admin/payments", "bi-credit-card", true));
             }
             return new SetupState { Steps = steps, Status = status };

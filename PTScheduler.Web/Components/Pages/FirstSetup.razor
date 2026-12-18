@@ -29,8 +29,7 @@
 @inject IEmailService MailService
 @inject PTScheduler.Web.Services.PlatformHelpService Help
 @inject PTScheduler.Web.Services.MessageDraftService Drafts
-@inject PTScheduler.Web.Services.PlanGeneratorService Generator
-@inject ITrainingPlanService TrainingPlans
+@inject IWebHostEnvironment Env
 
 @* Pierwsze ustawienia po publikacji z kreatora: kilka krótkich kroków w jednym miejscu, wszystko wypełnione z góry.
    (Kto prowadzi treningi) → godziny pracy → oferta → zasady odwołań → logo i asystent → strona główna →
@@ -43,8 +42,8 @@
 
 <div class="wz">
     <div class="wz-top">
-        <div class="wz-eyebrow"><i class="bi bi-stars"></i>Pierwsze ustawienia · ok. @Minutes</div>
-        <a class="wz-later" href="/app?witaj=1" data-enhance-nav="false">Dokończę później<i class="bi bi-x-lg"></i></a>
+        <div class="wz-eyebrow"><i class="bi bi-stars"></i>Konfigurator startu · ok. @Minutes</div>
+        <button type="button" class="wz-later" @onclick="LaterAsync">Dokończę później<i class="bi bi-x-lg"></i></button>
         @if (!_loading)
         {
             <button type="button" class="wz-peek" @onclick="() => _peek = true"><i class="bi bi-phone"></i>Podgląd</button>
@@ -57,21 +56,57 @@
     }
     else
     {
-        <ol class="wz-steps" aria-label="Kroki">
-            @for (var i = 0; i < _steps.Count; i++)
-            {
-                var idx = i;
-                var key = _steps[i];
-                <li class="@(idx == _at ? "on" : _saved.Contains(key) ? "done" : "")">
-                    <button type="button" @onclick="() => GoAsync(idx)" aria-current="@(idx == _at ? "step" : null)">
-                        <span class="wz-step-n">@if (_saved.Contains(key) && idx != _at) { <i class="bi bi-check-lg"></i> } else { @(idx + 1) }</span>
-                        <span class="wz-step-t">@StepName(key)</span>
-                    </button>
-                </li>
-            }
-        </ol>
+        @if (_small && !_smallDismissed && _at == 0)
+        {
+            @* Pierwsza konfiguracja najwygodniej na dużym ekranie (podgląd obok) — na telefonie też działa. *@
+            <div class="wz-bigscreen">
+                <i class="bi bi-laptop" aria-hidden="true"></i>
+                <div>
+                    <b>Najwygodniej na komputerze lub tablecie</b>
+                    <span>Obok kroków zobaczysz duży podgląd aplikacji na żywo. Postęp się zapisuje — możesz zacząć tu i dokończyć tam.</span>
+                    <div class="d-flex flex-wrap gap-2 mt-2">
+                        @if (_linkSent)
+                        {
+                            <span class="wz-ok-line"><i class="bi bi-check-circle-fill"></i>Wysłane — sprawdź skrzynkę</span>
+                        }
+                        else if (!string.IsNullOrEmpty(_ownerEmail))
+                        {
+                            <button type="button" class="btn btn-sm btn-primary" disabled="@_busy" @onclick="SendLinkAsync"><i class="bi bi-envelope me-1"></i>Wyślij link na e-mail</button>
+                        }
+                        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => _smallDismissed = true">Kontynuuj tutaj</button>
+                    </div>
+                </div>
+            </div>
+        }
+
 
         <div class="wz-grid">
+            <nav class="wz-rail" aria-label="Etapy konfiguratora">
+                @foreach (var g in Groups)
+                {
+                    var on = g.Keys.Contains(Current);
+                    var done = g.Keys.Count > 0 && g.Keys.All(k => k == "done" ? Current == "done" : _saved.Contains(k));
+                    <div class="wz-rail-g @(on ? "on" : "") @(done && !on ? "done" : "")">
+                        <div class="wz-rail-h"><span class="wz-rail-ic"><i class="bi @(done && !on ? "bi-check-lg" : g.Icon)"></i></span><b>@g.Name</b></div>
+                        <ol>
+                            @foreach (var key in g.Keys)
+                            {
+                                var idx = key == "done" ? _steps.Count : _steps.IndexOf(key);
+                                var here = idx == _at;
+                                <li>
+                                    <button type="button" class="@(here ? "on" : _saved.Contains(key) ? "done" : "")" aria-current="@(here ? "step" : null)" @onclick="() => GoAsync(idx)">
+                                        <span class="wz-rail-d">@if (_saved.Contains(key) && !here) { <i class="bi bi-check"></i> }</span>@StepName(key)
+                                    </button>
+                                </li>
+                            }
+                        </ol>
+                    </div>
+                }
+                <div class="wz-rail-prog">
+                    <span>Krok @(Math.Min(_at + 1, _steps.Count + 1)) z @(_steps.Count + 1)</span>
+                    <div class="wz-rail-bar"><span style="width:@(Progress)%"></span></div>
+                </div>
+            </nav>
             <div class="wz-main">
                 <div class="wz-tip">
                     <span class="wz-tip-mascot" aria-hidden="true">
@@ -298,16 +333,49 @@
 
                     case "look":
                         <section class="wz-card" aria-labelledby="wz-l">
-                            <h1 id="wz-l">Logo i asystent</h1>
-                            <p class="wz-lead">Kolor aplikacji już jest — z kreatora. Dodaj logo: klienci zobaczą je w aplikacji, na stronie i w e-mailach.</p>
-                            <div class="wz-label">Logo</div>
+                            <h1 id="wz-l">Twoja marka</h1>
+                            <p class="wz-lead">Nazwa, kolor i logo — to klienci zobaczą najpierw. Favikona, ikona na telefonie i ekran logowania zrobią się z tego same.</p>
+
+                            <div class="wz-field mb-3">
+                                <label class="form-label" for="wz-name">Nazwa studia</label>
+                                <input id="wz-name" class="form-control" maxlength="60" value="@_studio" @onchange="NameChangedAsync" />
+                            </div>
+
+                            <div class="wz-label">Kolor marki</div>
+                            @if (Colors.Count == 0 && !_customAllowed)
+                            {
+                                <div class="wz-note"><i class="bi bi-lock"></i><span>Kolor marki zmienisz w planie Starter i wyższych. <a href="/admin/upgrade">Porównaj plany</a></span></div>
+                            }
+                            else
+                            {
+                                <div class="wz-colors" role="radiogroup" aria-label="Kolor marki">
+                                    @foreach (var c in Colors)
+                                    {
+                                        var color = c;
+                                        var on = PTScheduler.Application.Branding.BrandPalette.Normalize(_theme) == color.Key;
+                                        <button type="button" role="radio" aria-checked="@(on ? "true" : "false")" class="wz-color @(on ? "on" : "")" style="--sw:@color.Primary"
+                                                title="@color.Name" aria-label="@color.Name" @onclick="e => PickColorAsync(color.Key, e)"></button>
+                                    }
+                                    @if (_customAllowed)
+                                    {
+                                        var own = PTScheduler.Application.Branding.BrandPalette.IsCustom(_theme);
+                                        <label class="wz-color wz-color-own @(own ? "on" : "")" style="@(own ? $"--sw:{_theme}" : null)" title="Własny kolor">
+                                            <i class="bi bi-eyedropper" aria-hidden="true"></i>
+                                            <input type="color" value="@(own ? _theme.ToLowerInvariant() : "#db2777")" aria-label="Własny kolor marki" @onchange="e => PickColorAsync(e.Value?.ToString() ?? _theme, null)" />
+                                        </label>
+                                    }
+                                </div>
+                                <p class="wz-muted mt-2 mb-0">@(PTScheduler.Application.Branding.BrandPalette.IsCustom(_theme) ? $"Własny kolor {_theme} — jaśniejsze odcienie i kolor tekstu na przyciskach dobierzemy same." : "Kliknij kolor — od razu zobaczysz go w podglądzie. Ostatnie kółko to własny kolor.")</p>
+                            }
+
+                            <div class="wz-label mt-4">Logo</div>
                             @if (_canLogo)
                             {
-                                <div class="wz-logo">
-                                    <span class="wz-logo-prev">
+                                <div class="wz-logo @(string.IsNullOrEmpty(_logo) ? "" : "got")">
+                                    <span class="wz-logo-prev" @key="_logoVersion">
                                         @if (!string.IsNullOrEmpty(_logo))
                                         {
-                                            <img src="@_logo" alt="Twoje logo" />
+                                            <img src="@LogoSrc" alt="Twoje logo" class="wz-land" />
                                         }
                                         else
                                         {
@@ -334,6 +402,13 @@
                                         }
                                     </div>
                                 </div>
+                                <div class="wz-auto @(string.IsNullOrEmpty(_logo) ? "" : "on")" @key="@($"auto-{_logoVersion}")" aria-live="polite">
+                                    @{ var i = 0; }
+                                    @foreach (var (label, made) in AutoIcons)
+                                    {
+                                        <span class="@(made ? "" : "keep")" style="--i:@(i++)"><i class="bi @(made ? "bi-check-circle-fill" : "bi-pin-angle")"></i>@label</span>
+                                    }
+                                </div>
                             }
                             else
                             {
@@ -342,32 +417,34 @@
 
                             @if (_assistant is { Enabled: true })
                             {
-                                <div class="wz-label mt-4">@AssistantName — Twój asystent</div>
-                                <p class="wz-muted">Podpowiada, co zrobić, i szkicuje wiadomości do klientów. Nic nie wysyła sam — zawsze decydujesz Ty.</p>
-                                <div class="wz-sub">Ruch maskotki</div>
-                                <div class="wz-chips" role="radiogroup" aria-label="Ruch maskotki">
-                                    @foreach (var (key, label) in MotionChoices)
-                                    {
-                                        var motion = key;
-                                        <button type="button" role="radio" aria-checked="@(_motion == motion ? "true" : "false")" class="wz-chip @(_motion == motion ? "on" : "")" @onclick="() => _motion = motion">@label</button>
-                                    }
-                                </div>
-                                @if (_trainerId is not null)
-                                {
-                                    <div class="wz-sub">Wiadomości do klientów</div>
-                                    <div class="wz-chips" role="radiogroup" aria-label="Forma zwracania się do klientów">
-                                        <button type="button" role="radio" aria-checked="@(_style.Address != "pan" ? "true" : "false")" class="wz-chip @(_style.Address != "pan" ? "on" : "")" @onclick='() => _style.Address = "ty"'>Na „Ty”</button>
-                                        <button type="button" role="radio" aria-checked="@(_style.Address == "pan" ? "true" : "false")" class="wz-chip @(_style.Address == "pan" ? "on" : "")" @onclick='() => _style.Address = "pan"'>Grzecznościowo</button>
-                                    </div>
-                                    <div class="wz-chips mt-2" role="radiogroup" aria-label="Emoji w wiadomościach">
-                                        @foreach (var (value, label) in EmojiChoices)
+                                <details class="wz-opts mt-4">
+                                    <summary>@AssistantName — ruch maskotki i styl wiadomości <span class="text-muted fw-normal">(opcjonalnie)</span></summary>
+                                    <p class="wz-muted mt-2">Podpowiada, co zrobić, i szkicuje wiadomości do klientów. Nic nie wysyła sam — zawsze decydujesz Ty.</p>
+                                    <div class="wz-sub">Ruch maskotki</div>
+                                    <div class="wz-chips" role="radiogroup" aria-label="Ruch maskotki">
+                                        @foreach (var (key, label) in MotionChoices)
                                         {
-                                            var emoji = value;
-                                            <button type="button" role="radio" aria-checked="@(_style.Emoji == emoji ? "true" : "false")" class="wz-chip @(_style.Emoji == emoji ? "on" : "")" @onclick="() => _style.Emoji = emoji">@label</button>
+                                            var motion = key;
+                                            <button type="button" role="radio" aria-checked="@(_motion == motion ? "true" : "false")" class="wz-chip @(_motion == motion ? "on" : "")" @onclick="() => _motion = motion">@label</button>
                                         }
                                     </div>
-                                    <div class="wz-says"><i class="bi bi-chat-dots"></i><span><small>Tak zacznie szkic do klienta:</small>@StyleSample</span></div>
-                                }
+                                    @if (_trainerId is not null)
+                                    {
+                                        <div class="wz-sub">Wiadomości do klientów</div>
+                                        <div class="wz-chips" role="radiogroup" aria-label="Forma zwracania się do klientów">
+                                            <button type="button" role="radio" aria-checked="@(_style.Address != "pan" ? "true" : "false")" class="wz-chip @(_style.Address != "pan" ? "on" : "")" @onclick='() => _style.Address = "ty"'>Na „Ty”</button>
+                                            <button type="button" role="radio" aria-checked="@(_style.Address == "pan" ? "true" : "false")" class="wz-chip @(_style.Address == "pan" ? "on" : "")" @onclick='() => _style.Address = "pan"'>Grzecznościowo</button>
+                                        </div>
+                                        <div class="wz-chips mt-2" role="radiogroup" aria-label="Emoji w wiadomościach">
+                                            @foreach (var (value, label) in EmojiChoices)
+                                            {
+                                                var emoji = value;
+                                                <button type="button" role="radio" aria-checked="@(_style.Emoji == emoji ? "true" : "false")" class="wz-chip @(_style.Emoji == emoji ? "on" : "")" @onclick="() => _style.Emoji = emoji">@label</button>
+                                            }
+                                        </div>
+                                        <div class="wz-says"><i class="bi bi-chat-dots"></i><span><small>Tak zacznie szkic do klienta:</small>@StyleSample</span></div>
+                                    }
+                                </details>
                             }
                             @Error()
                             <div class="wz-nav">
@@ -388,25 +465,19 @@
                             else
                             {
                                 <div class="wz-label">Wygląd strony</div>
-                                <div class="wz-tpls">
-                                    @foreach (var t in VisibleTemplates)
+                                <div class="wz-tpls wz-tpls-start">
+                                    @foreach (var t in StartTemplates)
                                     {
-                                        var tpl = t;
-                                        var th = SiteWidgets.ThemeOf(t.Theme);
-                                        <button type="button" class="wz-tpl @(_site.Template == t.Key ? "on" : "")" aria-pressed="@(_site.Template == t.Key ? "true" : "false")" @onclick="() => PickTemplateAsync(tpl.Key)">
-                                            <span class="wz-tpl-art" style="--bg:@th.Bg;--sf:@th.Surface;--ink:@th.Ink;--ac:@(string.IsNullOrEmpty(th.Accent) ? "var(--c-primary)" : th.Accent)"><span></span><span></span><i class="bi @t.Icon"></i></span>
+                                        var kind = t.Key;
+                                        var dark = kind == "ciemny";
+                                        <button type="button" class="wz-tpl @(StartKind == kind ? "on" : "")" aria-pressed="@(StartKind == kind ? "true" : "false")" @onclick="() => PickStartAsync(kind)">
+                                            <span class="wz-tpl-art wz-tpl-@kind" style="--bg:@(dark ? "#0f1117" : "#f6f7fb");--sf:@(dark ? "#181b24" : "#ffffff");--ink:@(dark ? "#eef1f7" : "#0f172a");--ac:var(--c-primary)"><span></span><span></span><i class="bi @t.Icon"></i></span>
                                             <b>@t.Name</b>
+                                            <small>@t.Description</small>
                                         </button>
                                     }
                                 </div>
-                                @if (!_allTemplates)
-                                {
-                                    <button type="button" class="wz-add" @onclick="() => _allTemplates = true"><i class="bi bi-grid me-1"></i>Pokaż wszystkie szablony (@SiteWidgets.Templates.Count)</button>
-                                }
-                                @if (SiteWidgets.Templates.FirstOrDefault(x => x.Key == _site.Template) is { } current)
-                                {
-                                    <p class="wz-muted mt-2 mb-0">@current.Description</p>
-                                }
+                                <p class="wz-muted mt-2 mb-0">Wszystkie trzy biorą kolor i logo Twojej marki. Więcej szablonów znajdziesz w <a href="/admin/site">edytorze strony</a>.</p>
 
                                 @if (Hero is { } hero)
                                 {
@@ -419,6 +490,13 @@
                                         <label class="form-label" for="wz-h2">Krótko: co oferujesz i dla kogo</label>
                                         <textarea id="wz-h2" class="form-control" rows="2" maxlength="300" @onchange="e => SiteEditAsync(() => { hero.Subtitle = Val(e); hero.Sample = false; })">@hero.Subtitle</textarea>
                                     </div>
+                                    @if (StartKind == "foto")
+                                    {
+                                        <div class="wz-field mb-2">
+                                            <label class="form-label">Zdjęcie w tle nagłówka <span class="text-muted fw-normal">(opcjonalnie — np. Ty na sali)</span></label>
+                                            <PTScheduler.Web.Components.Site.SiteImageField Value="@hero.ImageUrl" ValueChanged="v => SiteEditAsync(() => hero.ImageUrl = v)" />
+                                        </div>
+                                    }
                                 }
                                 @if (About is { } about)
                                 {
@@ -739,107 +817,6 @@
                         </section>
                         break;
 
-                    case "plan":
-                        <section class="wz-card" aria-labelledby="wz-pl">
-                            <h1 id="wz-pl">Pierwszy plan treningowy</h1>
-                            <p class="wz-lead">Klient zobaczy go w aplikacji i zapisze w nim wyniki, a Ty masz go pod ręką na wizycie. Ułożę propozycję z ćwiczeń z katalogu — dopracujesz ją później w Planach.</p>
-                            @if (_planDone is not null)
-                            {
-                                <div class="wz-detail"><div class="wz-ok"><i class="bi bi-check-circle-fill"></i><span><b>Plan przypisany</b><small>@_planDone</small></span></div></div>
-                            }
-                            else if (_planClients.Count == 0)
-                            {
-                                <div class="wz-note"><i class="bi bi-people"></i><span>Najpierw dodaj klienta w kroku „Klienci”. Plan ułożysz też później w zakładce Plany.</span></div>
-                            }
-                            else
-                            {
-                                <div class="wz-field mb-1">
-                                    <label class="form-label" for="wz-plan-client">Dla kogo</label>
-                                    <select id="wz-plan-client" class="form-select" @bind="_planClientId" @bind:after="PlanClientChanged">
-                                        @foreach (var c in _planClients)
-                                        {
-                                            <option value="@c.Id">@c.FullName@(string.IsNullOrWhiteSpace(c.TrainingGoal) ? "" : $" — {c.TrainingGoal}")</option>
-                                        }
-                                    </select>
-                                </div>
-                                <div class="wz-sub">Cel</div>
-                                <div class="wz-chips" role="radiogroup" aria-label="Cel planu">
-                                    @foreach (var f in Enum.GetValues<PlanGeneratorRules.Focus>())
-                                    {
-                                        var focus = f;
-                                        <button type="button" role="radio" aria-checked="@(_planFocus == focus ? "true" : "false")" class="wz-chip @(_planFocus == focus ? "on" : "")" @onclick="() => { _planFocus = focus; _planProposal = null; }">@PlanGeneratorRules.FocusLabel(focus)</button>
-                                    }
-                                </div>
-                                <div class="wz-sub">Treningi w tygodniu</div>
-                                <div class="wz-chips" role="radiogroup" aria-label="Treningi w tygodniu">
-                                    @foreach (var d in new[] { 2, 3, 4 })
-                                    {
-                                        var days = d;
-                                        <button type="button" role="radio" aria-checked="@(_planDays == days ? "true" : "false")" class="wz-chip @(_planDays == days ? "on" : "")" @onclick="() => { _planDays = days; _planProposal = null; }">@days× w tygodniu</button>
-                                    }
-                                </div>
-                                <div class="wz-sub">Sprzęt</div>
-                                <div class="wz-chips" role="radiogroup" aria-label="Sprzęt">
-                                    @foreach (var (kit, label) in KitChoices)
-                                    {
-                                        var k = kit;
-                                        <button type="button" role="radio" aria-checked="@(_planKit == k ? "true" : "false")" class="wz-chip @(_planKit == k ? "on" : "")" @onclick="() => { _planKit = k; _planProposal = null; }">@label</button>
-                                    }
-                                </div>
-                                <button type="button" class="btn btn-outline-primary mt-3" disabled="@_planBusy" @onclick="ProposePlanAsync">
-                                    @if (_planBusy)
-                                    {
-                                        <span class="spinner-border spinner-border-sm me-1"></span>
-                                    }
-                                    else
-                                    {
-                                        <i class="bi bi-magic me-1"></i>
-                                    }
-                                    @(_planProposal is null ? "Ułóż propozycję" : "Ułóż jeszcze raz")
-                                </button>
-                                @if (_planProposal is { } prop)
-                                {
-                                    @if (prop.Plan.Days.Count == 0)
-                                    {
-                                        <div class="wz-note warn mt-3 mb-0"><i class="bi bi-exclamation-circle"></i><span>Nie udało się dobrać ćwiczeń — zmień sprzęt albo cel.</span></div>
-                                    }
-                                    else
-                                    {
-                                        <div class="wz-plan">
-                                            <div class="wz-plan-head"><b>@prop.Plan.Name</b><small>@prop.Plan.Purpose</small></div>
-                                            <div class="wz-plan-days">
-                                                @foreach (var day in prop.Plan.Days)
-                                                {
-                                                    <div class="wz-plan-day">
-                                                        <span>@day.Label</span>
-                                                        <ol>
-                                                            @foreach (var x in day.Exercises)
-                                                            {
-                                                                <li>@x.Name <small>@Dose(x)</small></li>
-                                                            }
-                                                        </ol>
-                                                    </div>
-                                                }
-                                            </div>
-                                        </div>
-                                    }
-                                }
-                            }
-                            @Error()
-                            <div class="wz-nav">
-                                <button type="button" class="btn btn-link text-muted" @onclick="NextAsync">Pomiń</button>
-                                @if (_planDone is null && _planProposal is { Plan.Days.Count: > 0 })
-                                {
-                                    <button type="button" class="btn btn-primary btn-lg" disabled="@_busy" @onclick="AssignPlanAsync">@Busy()Przypisz plan i dalej<i class="bi bi-arrow-right ms-1"></i></button>
-                                }
-                                else
-                                {
-                                    <button type="button" class="btn btn-primary btn-lg" @onclick="NextAsync">Dalej<i class="bi bi-arrow-right ms-1"></i></button>
-                                }
-                            </div>
-                        </section>
-                        break;
-
                     case "phone":
                         <section class="wz-card" aria-labelledby="wz-ph">
                             <h1 id="wz-ph">Powiadomienia na telefonie</h1>
@@ -896,9 +873,69 @@
                 }
             </div>
 
-            <aside class="wz-side @(_peek ? "open" : "")" aria-label="Podgląd w telefonie" @onclick="() => _peek = false">
-                <div class="wz-side-k"><i class="bi @(ShowSite ? "bi-globe2" : "bi-phone")"></i>@(ShowSite ? "Twoja strona na telefonie" : "Tak widzi to klient")</div>
+            <aside class="wz-side @(_peek ? "open" : "")" aria-label="Podgląd na żywo" @onclick="() => _peek = false">
+                <div class="wz-side-k"><i class="bi @(ShowSite ? "bi-globe2" : "bi-phone")"></i>@(ShowSite ? "Twoja strona na telefonie" : Current == "look" ? "Podgląd na żywo" : "Tak widzi to klient")</div>
                 <button type="button" class="wz-side-close" aria-label="Zamknij podgląd" @onclick="() => _peek = false"><i class="bi bi-x-lg"></i></button>
+                @if (Current == "look")
+                {
+                    <div class="wz-pv-tabs" role="tablist" aria-label="Co pokazać w podglądzie" @onclick:stopPropagation="true">
+                        @foreach (var (key, label) in PreviewTabs)
+                        {
+                            var k = key;
+                            <button type="button" role="tab" aria-selected="@(_pv == k ? "true" : "false")" class="@(_pv == k ? "on" : "")" @onclick="() => { _pv = k; _pvTour = false; }">@label</button>
+                        }
+                    </div>
+                }
+                <div class="wz-stage" @ref="_stageEl" style="@BrandVars" @onclick:stopPropagation="true">
+                @if (Current == "look" && _pv != "app")
+                {
+                    <div class="wz-scene wz-scene-@_pv" @key="_pv">
+                        @if (_pv == "login")
+                        {
+                            <div class="wz-login">
+                                <div class="wz-login-top" style="@(string.IsNullOrEmpty(_loginBg) ? null : $"background-image:linear-gradient(rgba(0,0,0,.25),rgba(0,0,0,.35)),url('{_loginBg}')")">
+                                    <span class="wz-mark wz-land" @key="_logoVersion">@MarkContent()</span>
+                                </div>
+                                <div class="wz-login-b">
+                                    <b>Witaj w @_studio</b>
+                                    <small>Zaloguj się, żeby zapisać się na trening</small>
+                                    <span class="wz-login-in"></span><span class="wz-login-in"></span>
+                                    <span class="wz-login-go">Zaloguj się</span>
+                                </div>
+                            </div>
+                        }
+                        else if (_pv == "pwa")
+                        {
+                            <div class="wz-home">
+                                @for (var n = 0; n < 12; n++)
+                                {
+                                    if (n == 5)
+                                    {
+                                        <span class="wz-home-app me"><span class="wz-mark wz-mark-icon wz-land" @key="_logoVersion">@MarkContent(_pwaIcon)</span><small>@ShortName</small></span>
+                                    }
+                                    else
+                                    {
+                                        <span class="wz-home-app"><i></i><small>&nbsp;</small></span>
+                                    }
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="wz-browser">
+                                <div class="wz-browser-bar">
+                                    <span class="wz-browser-tab"><span class="wz-mark wz-mark-fav wz-land" @key="_logoVersion">@MarkContent(_favicon)</span><span>@_studio — zapisy online</span></span>
+                                    <span class="wz-browser-tab off">Nowa karta</span>
+                                </div>
+                                <div class="wz-browser-url"><i class="bi bi-lock-fill"></i>@AppHost</div>
+                                <div class="wz-browser-page"></div>
+                            </div>
+                            <div class="wz-fav-zoom"><span class="wz-mark wz-mark-big" @key="_logoVersion">@MarkContent(_favicon)</span><small>Favikona: karta przeglądarki i zakładki</small></div>
+                        }
+                    </div>
+                }
+                else
+                {
                 <div class="wz-phone" @onclick:stopPropagation="true">
                     @if (ShowSite)
                     {
@@ -914,7 +951,7 @@
                         <div class="wz-app-head">
                             @if (!string.IsNullOrEmpty(_logo))
                             {
-                                <img src="@_logo" alt="" class="wz-app-logo" />
+                                <img src="@LogoSrc" alt="" class="wz-app-logo wz-land" @key="_logoVersion" />
                             }
                             else
                             {
@@ -956,6 +993,8 @@
                         <div class="wz-app-rules @(Current == "rules" ? "hl" : "")"><i class="bi bi-info-circle"></i>@ClientRules</div>
                     </div>
                     }
+                </div>
+                }
                 </div>
                 @if (ShowSite)
                 {
@@ -1063,18 +1102,7 @@
         PaymentProviderCatalog.All.Where(m => m.Key is "payu" or "p24" or "autopay").ToArray();
     private PaymentProviderMeta? PayMeta => PayGateways.FirstOrDefault(m => m.Key == _payKey);
 
-    // Pierwszy plan
     private bool _isAdmin;
-    private List<ClientDto> _planClients = [];
-    private int _planClientId;
-    private PlanGeneratorRules.Focus _planFocus = PlanGeneratorRules.Focus.General;
-    private int _planDays = 2;
-    private PlanGeneratorRules.Kit _planKit = PlanGeneratorRules.Kit.Gym;
-    private PTScheduler.Web.Services.PlanGeneratorService.Proposal? _planProposal;
-    private bool _planBusy;
-    private string? _planDone;
-    private static readonly (PlanGeneratorRules.Kit Kit, string Label)[] KitChoices =
-        [(PlanGeneratorRules.Kit.Gym, "Siłownia"), (PlanGeneratorRules.Kit.Dumbbells, "Hantle i gumy"), (PlanGeneratorRules.Kit.Bodyweight, "Masa ciała")];
 
     /// <summary>Krok z linku (np. kod QR „otwórz na telefonie” → ?krok=phone).</summary>
     [SupplyParameterFromQuery(Name = "krok")] public string? Krok { get; set; }
@@ -1105,9 +1133,25 @@
 
     private static string StepName(string key) => key switch
     {
-        "me" => "Ty", "hours" => "Godziny", "offer" => "Oferta", "rules" => "Zasady", "look" => "Logo", "site" => "Strona",
-        "mail" => "E-maile", "pay" => "Płatności", "client" => "Klienci", "plan" => "Plan", "phone" => "Telefon", _ => "Gotowe"
+        "me" => "Kto prowadzi treningi", "hours" => "Godziny pracy", "offer" => "Oferta i ceny", "rules" => "Zasady odwołań",
+        "look" => "Kolor i logo", "site" => "Strona główna", "mail" => "E-maile", "pay" => "Płatności",
+        "client" => "Pierwsi klienci", "phone" => "Powiadomienia", _ => "Gotowe"
     };
+
+    // ── Etapy konfiguratora: Marka → Strona → Praca → Klienci → Start ──
+    private sealed record Group(string Name, string Icon, List<string> Keys);
+    private static readonly (string Name, string Icon, string[] Keys)[] GroupDefs =
+    [
+        ("Marka", "bi-palette", ["me", "look"]),
+        ("Strona", "bi-globe2", ["site"]),
+        ("Praca", "bi-calendar-week", ["hours", "offer", "rules", "pay"]),
+        ("Klienci", "bi-people", ["mail", "client", "phone"]),
+        ("Start", "bi-rocket-takeoff", ["done"]),
+    ];
+    private IEnumerable<Group> Groups => GroupDefs
+        .Select(g => new Group(g.Name, g.Icon, g.Keys.Where(k => k == "done" || _steps.Contains(k)).ToList()))
+        .Where(g => g.Keys.Count > 0);
+    private int Progress => _steps.Count == 0 ? 0 : (int)Math.Round(100.0 * Math.Min(_at, _steps.Count) / _steps.Count);
 
     private string Mood => Current switch { "done" => "celebrate", "client" or "site" => "happy", "mail" => "think", _ => "hello" };
 
@@ -1122,6 +1166,178 @@
 
     /// <summary>Telefon z podglądu pokazuje stronę główną przy kroku „Strona” i na koniec (już opublikowaną).</summary>
     private bool ShowSite => _steps.Contains("site") && Current is "site" or "done";
+
+    // ── Marka: kolor, podgląd na żywo ──
+    private string _theme = PTScheduler.Application.Branding.BrandPalette.DefaultKey;
+    private string _brandingTier = "preview";
+    private bool _customAllowed => _brandingTier is "full" or "premium";
+    private string _pv = "app";
+    private bool _pvTour;
+    private int _logoVersion;
+    private ElementReference _stageEl;
+    private string? _favicon, _pwaIcon, _loginBg;
+    private bool _small, _smallDismissed, _linkSent;
+    private string? _ownerEmail;
+    private static readonly (string Key, string Label)[] PreviewTabs = [("app", "Aplikacja"), ("login", "Logowanie"), ("pwa", "Na telefonie"), ("fav", "Przeglądarka")];
+    private static readonly HashSet<string> BasicColors = ["ocean", "forest", "slate", "teal"];
+
+    /// <summary>Gotowe kolory dostępne w planie (jak na stronie „Wygląd”).</summary>
+    private IReadOnlyList<PTScheduler.Application.Branding.BrandPalette.Preset> Colors => PTScheduler.Application.Branding.BrandPalette.Presets
+        .Where(p => _brandingTier switch { "basic" => BasicColors.Contains(p.Key), "full" => p.Key != "rose", "premium" => true, _ => false })
+        .ToList();
+
+    /// <summary>Zmienne koloru dla podglądu — zmieniają się od razu po kliknięciu, zanim przeładuje się cała strona.</summary>
+    private string BrandVars
+    {
+        get
+        {
+            var p = PTScheduler.Application.Branding.BrandPalette.Of(_theme);
+            return $"--c-primary:{p.Primary};--c-primary-hover:{p.Hover};--c-primary-light:{p.Light};--c-primary-text:{PTScheduler.Application.Branding.BrandPalette.OnColor(p.Primary)}";
+        }
+    }
+
+    private string? LogoSrc => string.IsNullOrEmpty(_logo) ? null : $"{_logo}?v={_logoVersion}";
+
+    /// <summary>
+    /// Co zrobiło się z logo — zgodnie z prawdą: ręcznie wgrana favikona/ikona zostaje (nie nadpisujemy jej),
+    /// a z logo SVG nie zrobimy ikony na telefon (potrzebny PNG lub JPG).
+    /// </summary>
+    private IEnumerable<(string Label, bool Made)> AutoIcons
+    {
+        get
+        {
+            var favAuto = string.IsNullOrEmpty(_favicon) || _favicon.Contains("/favicon-auto.", StringComparison.Ordinal);
+            yield return favAuto ? ("Favikona", !string.IsNullOrEmpty(_favicon)) : ("Favikona: zostaje Twoja", false);
+            var pwaAuto = File.Exists(Path.Combine(Env.WebRootPath, "branding", "pwa-icon.auto"));
+            yield return pwaAuto ? ("Ikona na telefonie", true)
+                : !string.IsNullOrEmpty(_pwaIcon) ? ("Ikona na telefonie: zostaje Twoja", false)
+                : ("Ikona na telefonie: wgraj logo PNG", false);
+            yield return ("Ekran logowania", true);
+        }
+    }
+    private string ShortName => _studio.Length <= 12 ? _studio : _studio[..11] + "…";
+
+    /// <summary>Znak marki w podglądzie: ikona (favikona/PWA), logo albo inicjały.</summary>
+    private RenderFragment MarkContent(string? icon = null) => __builder =>
+    {
+        var src = !string.IsNullOrEmpty(icon) ? $"{icon}?v={_logoVersion}" : LogoSrc;
+        if (src is not null)
+        {
+            <img src="@src" alt="" />
+        }
+        else
+        {
+            <span>@Initials</span>
+        }
+    };
+
+    private async Task PickColorAsync(string key, MouseEventArgs? e)
+    {
+        var theme = PTScheduler.Application.Branding.BrandPalette.Normalize(key);
+        if (theme == _theme) return;
+        var p = PTScheduler.Application.Branding.BrandPalette.Of(theme);
+        // Najpierw efekt: kopia podglądu w nowym kolorze rozlewa się kołem od kliknięcia; pod spodem Blazor podmienia kolory.
+        try
+        {
+            await JS.InvokeVoidAsync("ptFirstSetup.reveal", _stageEl, p.Primary, PTScheduler.Application.Branding.BrandPalette.OnColor(p.Primary),
+                p.Light, e?.ClientX ?? 0, e?.ClientY ?? 0);
+            await JS.InvokeVoidAsync("ptFirstSetup.brand", PTScheduler.Application.Branding.BrandPalette.DataTheme(theme), PTScheduler.Application.Branding.BrandPalette.Css(theme));
+        }
+        catch (JSException) { }
+        _theme = theme;
+        _siteVersion++;
+        try { await Branding.SetIdentityAsync(null, theme); }
+        catch (Exception) { _error = "Nie udało się zapisać koloru. Spróbuj jeszcze raz."; }
+    }
+
+    private async Task NameChangedAsync(ChangeEventArgs e)
+    {
+        var name = e.Value?.ToString()?.Trim();
+        if (string.IsNullOrWhiteSpace(name) || name == _studio) return;
+        _studio = name.Length > 60 ? name[..60] : name;
+        _siteVersion++;
+        try { await Branding.SetIdentityAsync(_studio, null); }
+        catch (Exception) { _error = "Nie udało się zapisać nazwy. Spróbuj jeszcze raz."; }
+    }
+
+    /// <summary>Po wgraniu logo podgląd sam pokazuje, co się z niego zrobiło: logowanie → telefon → przeglądarka → aplikacja.</summary>
+    private async Task TourPreviewAsync()
+    {
+        _pvTour = true;
+        foreach (var tab in new[] { "login", "pwa", "fav", "app" })
+        {
+            await Task.Delay(1300);
+            if (!_pvTour || Current != "look") return;
+            _pv = tab;
+            await InvokeAsync(StateHasChanged);
+        }
+        _pvTour = false;
+    }
+
+    private async Task RefreshIconsAsync()
+    {
+        try
+        {
+            var b = await Branding.GetAsync();
+            _favicon = b.FaviconPath;
+            _pwaIcon = b.PwaIconPath;
+            _loginBg = b.LoginBackgroundPath;
+        }
+        catch (Exception) { }
+    }
+
+    // ── Strona: trzy proste szablony na start, wszystkie w kolorach marki ──
+    private static readonly (string Key, string Name, string Description, string Icon)[] StartTemplates =
+    [
+        ("prosty", "Prosty", "Jasna strona, duży nagłówek i przycisk zapisów", "bi-layout-text-window"),
+        ("foto", "Ze zdjęciem", "Zdjęcie w tle nagłówka", "bi-image"),
+        ("ciemny", "Ciemny", "Ciemne tło i Twój kolor marki", "bi-moon-stars"),
+    ];
+
+    private string? StartKind => _site is null ? null
+        : _site.Theme == SiteWidgets.BrandDarkTheme ? "ciemny"
+        : _site.Theme == "studio" && string.IsNullOrWhiteSpace(_site.AccentOverride) ? (Hero?.Variant == "full" ? "foto" : "prosty")
+        : null;
+
+    private async Task PickStartAsync(string kind)
+    {
+        if (_site is null || StartKind == kind) return;
+        // Ten sam układ „Klasyka”, inny wygląd; kolor zawsze z marki (bez własnego akcentu szablonu). Kontakt zostaje.
+        if (_site.Template != "personal") _site = SiteWidgets.BuildTemplate("personal", _site);
+        _site.Theme = kind == "ciemny" ? SiteWidgets.BrandDarkTheme : "studio";
+        _site.AccentOverride = null;
+        if (Hero is { } hero) hero.Variant = kind == "foto" ? "full" : "split";
+        SiteWidgets.ApplyContact(_site, _sitePhone, SiteEmail, _siteInsta);
+        await SaveSiteDraftAsync();
+    }
+
+    // ── Dokończę później / link na komputer ──
+    private async Task LaterAsync()
+    {
+        try { await Setup.SetDecisionAsync(StartGate.Later, true); } catch (Exception) { }
+        Nav.NavigateTo("/app");
+    }
+
+    private async Task SendLinkAsync()
+    {
+        if (string.IsNullOrEmpty(_ownerEmail)) return;
+        _busy = true;
+        try
+        {
+            var url = Nav.BaseUri + "witaj";
+            var html = $"""
+                <div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px">
+                  <h2 style="margin:0 0 12px">Dokończ konfigurację {System.Net.WebUtility.HtmlEncode(_studio)}</h2>
+                  <p style="color:#374151">Otwórz ten link na komputerze lub tablecie — obok kroków zobaczysz duży podgląd aplikacji. Zaczniesz tam, gdzie skończono.</p>
+                  <p><a href="{url}" style="background:{PTScheduler.Application.Branding.BrandPalette.Primary(_theme)};color:#fff;text-decoration:none;padding:12px 24px;border-radius:8px;display:inline-block;font-weight:600">Otwórz konfigurator</a></p>
+                </div>
+                """;
+            await MailService.SendAsync(_ownerEmail, _studio, "Konfigurator startu — link na komputer", html);
+            _linkSent = true;
+        }
+        catch (Exception) { _error = "Nie udało się wysłać e-maila. Otwórz na komputerze adres: " + Nav.BaseUri + "witaj"; }
+        finally { _busy = false; }
+    }
     private string SiteSrc => Current == "done" ? $"/?v={_siteVersion}" : $"/?draft=1&v={_siteVersion}";
 
     private SiteBlock? Hero => _site?.Blocks.FirstOrDefault(b => b.Type == "hero" && b.Visible);
@@ -1157,7 +1373,6 @@
             ? "Wpisz adres — sam rozpoznam pocztę i powiem, co kliknąć u dostawcy."
             : "Najprościej zostawić wysyłkę mnie — działa od razu, a nadawcą jest Twoje studio.",
         "pay" => "Płatność online przy zapisie to mniej przypominania o pieniądzach. Na miejscu też jest w porządku — zmienisz to później.",
-        "plan" => "Plan z katalogu to dobry start. Klient od razu widzi, co będzie robić, a Ty poprawisz szczegóły po pierwszym treningu.",
         "phone" => "Z powiadomieniami nie przegapisz żadnej rezerwacji — także gdy aplikacja jest zamknięta.",
         "client" => "Zacznij od jednej osoby, która trenuje z Tobą najdłużej — zobaczysz, jak aplikacja działa po stronie klienta.",
         _ => "Świetna robota! Wyślij link klientom albo pokaż im kod QR na treningu."
@@ -1188,8 +1403,6 @@
             if (_steps.Contains("pay"))
                 yield return (_saved.Contains("pay"), "Płatności",
                     _paymentsOn ? (_payNames.Count > 0 ? $"online: {string.Join(", ", _payNames)}" : "online") : _payChoice == "offline" ? "na miejscu" : _ordered.Contains(PlatformHelpService.PaymentsSetup) ? "pomoc zamówiona — odezwiemy się" : "jeszcze nie wybrane", "/admin/payments");
-            if (_steps.Contains("plan"))
-                yield return (_saved.Contains("plan"), "Pierwszy plan", _planDone ?? "jeszcze nie przypisany", "/plans/new");
             if (_steps.Contains("client"))
             {
                 var n = _clientCount + _added.Count;
@@ -1220,12 +1433,27 @@
             var brand = await Branding.GetAsync();
             _studio = string.IsNullOrWhiteSpace(brand.CompanyName) || brand.CompanyName is "Hantly" or "PTScheduler" ? _studio : brand.CompanyName;
             _logo = brand.LogoPath;
+            _theme = PTScheduler.Application.Branding.BrandPalette.Normalize(brand.ThemeName);
+            _favicon = brand.FaviconPath;
+            _pwaIcon = brand.PwaIconPath;
+            _loginBg = brand.LoginBackgroundPath;
         }
         catch (Exception) { }
         try { _assistant = await Platform.GetConfigAsync(); } catch (Exception) { }
         _canLogo = isAdmin && Entitlements.IsAllowed("CustomLogo");
+        _brandingTier = Entitlements.Current.BrandingTier;
+        _ownerEmail = me?.Email;
 
         if (askWhoTrains) _steps.Add("me");
+        // Kolejność konfiguratora: Marka → Strona → Praca → Klienci → Start.
+        if (isAdmin)
+        {
+            _steps.Add("look");
+            if (_trainerId is not null) { try { _style = await Drafts.GetStyleAsync(_trainerId); } catch (Exception) { } }
+            if (!string.IsNullOrEmpty(_logo)) _saved.Add("look");
+            _steps.Add("site");
+            await LoadSiteAsync(me?.Email);
+        }
         if (_trainerId is not null)
         {
             _steps.Add("hours");
@@ -1243,23 +1471,15 @@
             try { _paymentsOn = (await PaymentSettings.GetAsync()).Enabled; } catch (Exception) { }
             if (!_paymentsOn) _cfg.OffPackageOnline = false;
         }
-        if (isAdmin)
+        if (access.Can(PTScheduler.Domain.Constants.Permissions.ManagePayments) && Entitlements.IsAllowed("PaymentsEnabled"))
         {
-            _steps.Add("look");
-            if (_trainerId is not null) { try { _style = await Drafts.GetStyleAsync(_trainerId); } catch (Exception) { } }
-            if (!string.IsNullOrEmpty(_logo)) _saved.Add("look");
-            _steps.Add("site");
-            await LoadSiteAsync(me?.Email);
+            _steps.Add("pay");
+            await LoadPayAsync();
         }
         if (_canMail)
         {
             _steps.Add("mail");
             await LoadMailAsync(me?.Email);
-        }
-        if (access.Can(PTScheduler.Domain.Constants.Permissions.ManagePayments) && Entitlements.IsAllowed("PaymentsEnabled"))
-        {
-            _steps.Add("pay");
-            await LoadPayAsync();
         }
         if (access.Can(PTScheduler.Domain.Constants.Permissions.ManageClients) || _trainerId is not null)
         {
@@ -1267,19 +1487,6 @@
             _clientCount = (await ClientService.GetClientsAsync(isAdmin ? null : _trainerId)).Count;
             if (_clientCount > 0) _saved.Add("client");
             await RefreshLimitAsync();
-        }
-        if (_trainerId is not null && Entitlements.IsAllowed("TrainingPlansEnabled"))
-        {
-            _steps.Add("plan");
-            try
-            {
-                if ((await TrainingPlans.GetPlansAsync(_trainerId, isAdmin)).Any(x => x.ClientId is not null))
-                {
-                    _saved.Add("plan");
-                    _planDone = "Masz już plan przypisany klientowi — kolejne ułożysz w zakładce Plany.";
-                }
-            }
-            catch (Exception) { }
         }
         _steps.Add("phone");
         _loading = false;
@@ -1299,9 +1506,12 @@
             if (idx > 0)
             {
                 _at = idx;
-                if (Current == "plan" && _planDone is null) await LoadPlanClientsAsync();
                 StateHasChanged();
             }
+        }
+        if (firstRender)
+        {
+            try { _small = await JS.InvokeAsync<bool>("ptFirstSetup.isSmall"); if (_small) StateHasChanged(); } catch (JSException) { }
         }
         if (!_loading && !_offersLoaded)
         {
@@ -1586,6 +1796,9 @@
             _logo = await Branding.UploadLogoAsync(stream, e.File.Name);
             _saved.Add("look");
             _siteVersion++;
+            _logoVersion++;
+            await RefreshIconsAsync();
+            _ = TourPreviewAsync();
         }
         catch (Exception) { _error = "Nie udało się wgrać logo. Spróbuj pliku PNG albo JPG do 2 MB."; }
         finally { _logoBusy = false; }
@@ -1593,7 +1806,7 @@
 
     private async Task RemoveLogoAsync()
     {
-        try { await Branding.DeleteLogoAsync(); _logo = null; _siteVersion++; }
+        try { await Branding.DeleteLogoAsync(); _logo = null; _siteVersion++; _logoVersion++; await RefreshIconsAsync(); }
         catch (Exception) { _error = "Nie udało się usunąć logo."; }
     }
 
@@ -1789,60 +2002,6 @@
         });
     }
 
-    // ── Pierwszy plan ──
-    private async Task LoadPlanClientsAsync()
-    {
-        try
-        {
-            _planClients = (await ClientService.GetClientsAsync(_isAdmin ? null : _trainerId))
-                .OrderByDescending(c => c.CreatedAt).Take(100).ToList();
-            if (_planClients.Count > 0 && _planClients.All(c => c.Id != _planClientId))
-            {
-                _planClientId = _planClients[0].Id;
-                PlanClientChanged();
-            }
-        }
-        catch (Exception) { _planClients = []; }
-    }
-
-    private void PlanClientChanged()
-    {
-        _planProposal = null;
-        _planFocus = PlanGeneratorRules.FocusFromGoal(_planClients.FirstOrDefault(c => c.Id == _planClientId)?.TrainingGoal);
-    }
-
-    private async Task ProposePlanAsync()
-    {
-        if (_trainerId is null || _planClientId == 0) return;
-        _planBusy = true;
-        _error = null;
-        try
-        {
-            // Tylko reguły (bez AI) — propozycja w sekundę; AI jest w edytorze planu, gdy trener zechce.
-            var minutes = _types.FirstOrDefault(t => t.Active)?.Minutes ?? 60;
-            _planProposal = await Generator.ProposeAsync(_planClientId, _trainerId, new PlanGeneratorRules.Options(_planDays, minutes, _planFocus, _planKit), false, null);
-        }
-        catch (Exception) { _error = "Nie udało się ułożyć propozycji. Spróbuj jeszcze raz albo pomiń — plan ułożysz w zakładce Plany."; }
-        finally { _planBusy = false; }
-    }
-
-    private async Task AssignPlanAsync()
-    {
-        if (_planProposal is not { } prop || _trainerId is null) return;
-        await RunAsync(async () =>
-        {
-            var meta = await Generator.MetaAsync(prop.Plan.Days.SelectMany(d => d.Exercises).Select(e => e.ExerciseId));
-            var dto = PTScheduler.Web.Services.PlanGeneratorService.ToEditDto(prop.Plan, _planClientId, meta);
-            await TrainingPlans.SavePlanAsync(_trainerId, dto, _isAdmin);
-            var who = _planClients.FirstOrDefault(c => c.Id == _planClientId)?.FullName ?? "Klient";
-            _planDone = $"„{dto.Name}” — {who} widzi go już w aplikacji.";
-            _saved.Add("plan");
-        });
-    }
-
-    private static string Dose(PlanGeneratorRules.Pick x) =>
-        x.DurationSeconds is int sec ? $"{x.Sets} × {sec} s" : $"{x.Sets} × {x.Reps ?? "—"}";
-
     // ── Klient ──
     private async Task AddClientAsync()
     {
@@ -1919,9 +2078,15 @@
     {
         _error = null;
         _at = Math.Clamp(idx, 0, _steps.Count);
-        if (Current == "plan" && _planDone is null) await LoadPlanClientsAsync();
         _qrDrawn = false;
+        _pvTour = false;
         try { await JS.InvokeVoidAsync("ptFirstSetup.save", StorageKey, _at >= _steps.Count ? "done" : _steps[_at]); } catch (JSException) { }
+        if (Current == "done")
+        {
+            // Konfigurator przejrzany do końca — nie otwiera się już sam; konfetti w kolorze marki.
+            try { await Setup.SetDecisionAsync(StartGate.Done, true); } catch (Exception) { }
+            try { await JS.InvokeVoidAsync("ptFirstSetup.confetti", PTScheduler.Application.Branding.BrandPalette.Primary(_theme)); } catch (JSException) { }
+        }
         try { await JS.InvokeVoidAsync("scrollTo", 0, 0); } catch (JSException) { }
     }
 

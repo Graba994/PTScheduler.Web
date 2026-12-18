@@ -33,21 +33,8 @@ public static class MedalArt
     /// <summary>Kolory marki z motywu aplikacji (te same co w „Wygląd aplikacji”).</summary>
     public static (string Primary, string Secondary) BrandColors(string? appTheme)
     {
-        var t = appTheme ?? "ocean";
-        if (t.EndsWith("-dark", StringComparison.Ordinal)) t = t[..^5];
-        return t switch
-        {
-            "forest" => ("#16A34A", "#10B981"),
-            "slate" => ("#475569", "#64748B"),
-            "teal" => ("#0D9488", "#06B6D4"),
-            "sunset" => ("#EA580C", "#FBBF24"),
-            "crimson" => ("#DC2626", "#F97316"),
-            "lavender" => ("#9333EA", "#EC4899"),
-            "amber" => ("#D97706", "#F59E0B"),
-            "indigo" => ("#4F46E5", "#7C3AED"),
-            "rose" => ("#E11D48", "#F43F5E"),
-            _ => ("#0284C7", "#06B6D4"),
-        };
+        var p = PTScheduler.Application.Branding.BrandPalette.Of(appTheme);
+        return (p.Primary, p.Secondary);
     }
 
     public static MedalPalette Palette(string? appTheme, string? siteTheme, string? accentOverride)

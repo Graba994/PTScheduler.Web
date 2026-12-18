@@ -121,21 +121,9 @@ public class ClientReportService(
     {
         public static ThemePalette For(string? themeName)
         {
-            // Strip "-dark" suffix if present — PDF doesn't have a dark mode
-            var key = (themeName ?? "ocean").Replace("-dark", "").ToLowerInvariant();
-            return key switch
-            {
-                "forest"   => new("#16A34A", "#15803D", "#DCFCE7"),
-                "sunset"   => new("#EA580C", "#C2410C", "#FFEDD5"),
-                "crimson"  => new("#DC2626", "#B91C1C", "#FEE2E2"),
-                "lavender" => new("#9333EA", "#7E22CE", "#F3E8FF"),
-                "slate"    => new("#475569", "#334155", "#F1F5F9"),
-                "rose"     => new("#E11D48", "#BE123C", "#FFE4E6"),
-                "teal"     => new("#0D9488", "#0F766E", "#CCFBF1"),
-                "amber"    => new("#D97706", "#B45309", "#FEF3C7"),
-                "indigo"   => new("#4F46E5", "#4338CA", "#E0E7FF"),
-                _          => new("#0284C7", "#0369A1", "#E0F2FE"),  // ocean (default)
-            };
+            // PDF nie ma trybu ciemnego — zawsze jasne odcienie (także dla własnego koloru marki).
+            var p = PTScheduler.Application.Branding.BrandPalette.Of(themeName);
+            return new(p.Primary, p.Hover, p.Light);
         }
     }
 

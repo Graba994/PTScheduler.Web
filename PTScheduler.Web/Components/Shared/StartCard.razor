@@ -1,0 +1,27 @@
+@* Karta „Konfigurator startu” — zastępuje listę i pasek „Pierwsze kroki”: postęp w pierścieniu, następny krok
+   i jeden przycisk, który otwiera konfigurator w tym miejscu (albo stronę ustawienia, gdy kroku tam nie ma).
+   Ta sama lista co wszędzie (SetupGuide). Gdy wszystko zrobione, karta znika. *@
+@if (Steps is { Count: > 0 } steps && steps.Any(s => !s.Done))
+{
+    var done = steps.Count(s => s.Done);
+    var next = steps.First(s => !s.Done);
+    var pct = done * 100 / steps.Count;
+    <section class="stc" aria-label="Konfigurator startu">
+        <span class="stc-ring" style="--p:@pct" aria-hidden="true"><span>@done/@steps.Count</span></span>
+        <div class="stc-txt">
+            <b>Konfigurator startu</b>
+            <span>Następny krok: <b>@next.Title</b> — @next.Hint</span>
+        </div>
+        <a class="stc-go" href="@next.Link">Dokończ <i class="bi bi-arrow-right"></i></a>
+        @if (OnHide.HasDelegate)
+        {
+            <button type="button" class="stc-hide" title="Nie pokazuj więcej" aria-label="Nie pokazuj więcej" @onclick="OnHide"><i class="bi bi-x-lg"></i></button>
+        }
+    </section>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<PTScheduler.Web.Services.SetupStep>? Steps { get; set; }
+    /// <summary>Opcjonalnie: „Nie pokazuj więcej” (ekran Dziś).</summary>
+    [Parameter] public EventCallback OnHide { get; set; }
+}

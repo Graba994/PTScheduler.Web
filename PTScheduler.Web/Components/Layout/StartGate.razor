@@ -1,0 +1,46 @@
+@using PTScheduler.Domain.Constants
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+@inject PTScheduler.Application.Interfaces.ISetupService Setup
+@inject PTScheduler.Application.Interfaces.IBrandingService Branding
+@rendermode PTScheduler.Web.RenderModes.Server
+
+@* Konfigurator startu otwiera się sam: właściciel nowej aplikacji trafia do /witaj, dopóki go nie przejdzie
+   do końca („start-done”) albo nie wybierze „Dokończę później” („start-later”). Starsze aplikacje (zainstalowane
+   przed konfiguratorem) nie są przekierowywane — mają kartę z postępem na ekranie Dziś. *@
+
+@code {
+    public const string Done = "start-done";
+    public const string Later = "start-later";
+    /// <summary>Od tej daty instalacji konfigurator jest obowiązkowy przy pierwszym wejściu.</summary>
+    public static readonly DateTime Since = new(2026, 12, 18, 0, 0, 0, DateTimeKind.Utc);
+
+    private static readonly string[] Skip = ["witaj", "account", "setup", "legal", "switch-account"];
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            var user = (await AuthState.GetAuthenticationStateAsync()).User;
+            if (!user.IsInRole(Roles.Admin) || user.IsInRole(Roles.Root)
+                || PTScheduler.Web.Services.AccountSwitchService.IsSwitched(user)) return;
+            var path = Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].ToLowerInvariant();
+            if (Skip.Any(p => path.StartsWith(p, StringComparison.Ordinal))) return;
+            if (!await ShouldOpenAsync()) return;
+            Nav.NavigateTo("/witaj");
+        }
+        catch (Exception) { /* bez bazy albo obwodu — po prostu bez przekierowania */ }
+    }
+
+    private async Task<bool> ShouldOpenAsync()
+    {
+        var b = await Branding.GetAsync();
+        var decisions = await Setup.GetDecisionsAsync();
+        return Required(b.SetupCompletedAt, decisions);
+    }
+
+    /// <summary>Czy konfigurator ma się otworzyć sam (nowa instalacja, ani skończony, ani odłożony).</summary>
+    public static bool Required(DateTime? installedAt, IReadOnlySet<string> decisions) =>
+        installedAt is { } at && at >= Since && !decisions.Contains(Done) && !decisions.Contains(Later);
+}

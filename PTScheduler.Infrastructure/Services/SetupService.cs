@@ -197,7 +197,7 @@ public class SetupService(
         }
 
         if (company is not null) branding.CompanyName = company;
-        if (dto.AppTheme is { } theme && AppThemes.Contains(theme)) branding.ThemeName = theme;
+        if (dto.AppTheme is { } theme && (AppThemes.Contains(theme) || PTScheduler.Application.Branding.BrandPalette.IsCustom(theme))) branding.ThemeName = PTScheduler.Application.Branding.BrandPalette.Normalize(theme);
         state.CompanyName = company;
         state.Email = email;
         state.FirstName = dto.OwnerFirstName?.Trim();

@@ -53,38 +53,7 @@ else
         var done = _setup.DoneCount;
         if (!_setup.AllDone)
         {
-            <section class="set-start" aria-labelledby="set-start-title">
-                <div class="set-start-head">
-                    <div>
-                        <h5 id="set-start-title"><i class="bi bi-rocket-takeoff"></i>Pierwsze kroki</h5>
-                        <div class="text-muted small">Zrób to raz, a aplikacja będzie gotowa dla klientów. <a href="/witaj">Przewodnik krok po kroku</a></div>
-                    </div>
-                    <div class="set-start-count"><b>@done</b> z @steps.Count</div>
-                </div>
-                <div class="set-progress" role="progressbar" aria-valuenow="@done" aria-valuemin="0" aria-valuemax="@steps.Count"><div style="width:@(done * 100 / steps.Count)%"></div></div>
-                <ol class="set-steps">
-                    @foreach (var step in steps.Where(x => !x.Done))
-                    {
-                        <li>
-                            <a href="@step.Href">
-                                <span class="set-step-check"><i class="bi @step.Icon"></i></span>
-                                <span class="set-step-text"><b>@step.Title</b><small>@step.Hint</small></span>
-                                <i class="bi bi-chevron-right ms-auto text-muted"></i>
-                            </a>
-                        </li>
-                    }
-                </ol>
-                @if (done > 0)
-                {
-                    <div class="set-steps-done">
-                        <span>Zrobione:</span>
-                        @foreach (var step in steps.Where(x => x.Done))
-                        {
-                            <a href="@step.Href"><i class="bi bi-check-circle-fill me-1"></i>@step.Title</a>
-                        }
-                    </div>
-                }
-            </section>
+            <StartCard Steps="steps" />
         }
         else
         {
