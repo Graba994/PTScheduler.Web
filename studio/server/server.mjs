@@ -23,7 +23,7 @@ import { createReadStream, createWriteStream } from "node:fs";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import path from "node:path";
-import { synthesize } from "./tts.mjs";
+import { synthesize, displayWords } from "./tts.mjs";
 import { captureScreens } from "./screens.mjs";
 import { captureTip } from "./tips.mjs";
 
@@ -290,7 +290,8 @@ async function post(props) {
 }
 
 /* ---------------- TTS ---------------- */
-async function tts({ slug, voice, credentials, scenes }) {
+
+async function tts({ slug, voice, credentials, scenes, display }) {
   const dir = episodeDir(slug);
   await fs.mkdir(dir, { recursive: true });
   let previous = [];
@@ -312,7 +313,7 @@ async function tts({ slug, voice, credentials, scenes }) {
       ? {...voice, rate: pace} : voice;
     const r = await synthesize(sceneVoice, credentials, s.text);
     await fs.writeFile(path.join(dir, file), r.audio);
-    audio[s.index] = { file, durationMs: r.durationMs, words: r.words };
+    audio[s.index] = { file, durationMs: r.durationMs, words: displayWords(r.words, display) };
     log(`tts ${slug} scena ${s.index}: ${(r.durationMs / 1000).toFixed(1)} s`);
   }
   const ordered = scenes.map((s) => audio[s.index]);

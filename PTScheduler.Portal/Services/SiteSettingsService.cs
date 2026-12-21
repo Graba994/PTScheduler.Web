@@ -285,6 +285,8 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
         public const string StudioElevenLabsKey = "studio_elevenlabs_key";
         /// <summary>Głos lektora (JSON: dostawca, voiceId, tempo, wysokość, model, ustawienia ElevenLabs).</summary>
         public const string StudioVoice = "studio_voice";
+        /// <summary>Słownik wymowy lektora: linie „AI = ej-aj” (puste — domyślny).</summary>
+        public const string StudioPronunciation = "studio_pronunciation";
         /// <summary>Muzyka w tle filmów: „losowo” | „brak” | klucz utworu z biblioteki.</summary>
         public const string StudioMusic = "studio_music";
         public const string StudioMusicVolume = "studio_music_volume";
