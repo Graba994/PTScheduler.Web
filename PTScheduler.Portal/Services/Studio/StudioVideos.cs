@@ -394,7 +394,10 @@ public class StudioVideos(
         var allowed = StudioScreens.Usable(state, v.Garmin).Select(s => s.File).ToHashSet();
         foreach (var key in sizes.Keys.Where(k => !allowed.Contains(k)).ToList()) sizes.Remove(key);
         var sound = StudioMedia.SoundSection(await media.SoundOptionsAsync(), media.AvailableSounds(), v.Id, v.Music, StudioMedia.MoodFor(v), v.MusicVolume);
-        var json = AdRules.EpisodeJson(v, v.Scenes.OrderBy(s => s.Order).ToList(), website, StudioScreens.Dir, sizes, sound, TipShots(v));
+        var arts = Directory.Exists(Dir(v))
+            ? Directory.EnumerateFiles(Dir(v), "art-*.png").Select(Path.GetFileName).OfType<string>().Where(StudioArt.IsArtFile).ToHashSet()
+            : [];
+        var json = AdRules.EpisodeJson(v, v.Scenes.OrderBy(s => s.Order).ToList(), website, StudioScreens.Dir, sizes, sound, TipShots(v), arts);
         Directory.CreateDirectory(Dir(v));
         await File.WriteAllTextAsync(Path.Combine(Dir(v), "episode.json"), json, ct);
         return json;
@@ -530,13 +533,17 @@ public class VoiceJobHandler(IDbContextFactory<PortalDbContext> dbFactory, AdWri
 
 /// <summary>„render”: episode.json → video.mp4; potem kontrola klatek (jeśli włączona) albo od razu do akceptacji.</summary>
 public class RenderJobHandler(IDbContextFactory<PortalDbContext> dbFactory, StudioVideos videos, AdWriter writer, RendererClient renderer,
-    StudioMedia media, AiService ai, StudioJobs jobs, StudioNotifier notifier) : IStudioJobHandler
+    StudioMedia media, AiService ai, StudioJobs jobs, StudioNotifier notifier, StudioArt art) : IStudioJobHandler
 {
     public string Type => "render";
 
     public async Task HandleAsync(StudioJob job, CancellationToken ct)
     {
         var v = await videos.GetAsync(job.VideoId ?? 0) ?? throw new StudioJobFatalException("Film został usunięty.");
+        // Ilustracje AI do ujęć ad-scene (raz na opis; brak = renderer pokaże tło zamiast obrazu).
+        await art.EnsureAsync(videos.Dir(v), v.Scenes.OrderBy(s => s.Order)
+            .Select(s => (s.Order, JsonNode.Parse(string.IsNullOrWhiteSpace(s.StoryJson) ? "{}" : s.StoryJson) as JsonObject ?? []))
+            .ToList(), ct);
         await videos.WriteEpisodeAsync(v, await writer.WebsiteAsync(), ct);
         var r = await renderer.RenderAsync(v.Slug, ct);
 

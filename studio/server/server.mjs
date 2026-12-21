@@ -28,6 +28,8 @@ import { captureScreens } from "./screens.mjs";
 import { captureTip } from "./tips.mjs";
 
 const PORT = Number(process.env.PORT ?? 3000);
+const X264_PRESET = ["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower"].includes(process.env.RENDER_PRESET ?? "")
+  ? process.env.RENDER_PRESET : "slow";
 const DATA = path.resolve(process.env.DATA_DIR ?? "/data");
 const EPISODES = path.join(DATA, "episodes");
 const CONCURRENCY = Number(process.env.RENDER_CONCURRENCY ?? 2);
@@ -208,10 +210,14 @@ async function render(slug) {
       composition,
       serveUrl,
       codec: "h264",
-      // jakość pod Reels/TikTok: niższe CRF (ziarno i gradienty bez „schodków”), kolory BT.709 (bez wyblakłych barw na telefonach)
-      crf: 18,
+      // jakość pod Reels/TikTok: klatki prawie bez strat (JPEG 95 zamiast 80 — gradienty i ilustracje bez „schodków”),
+      // niższe CRF i wolniejszy, dokładniejszy preset x264 (platformy i tak kompresują ponownie — im lepszy wsad, tym lepiej),
+      // kolory BT.709 (bez wyblakłych barw na telefonach). RENDER_PRESET=medium na słabszym komputerze.
+      crf: 16,
+      x264Preset: X264_PRESET,
+      jpegQuality: 95,
       colorSpace: "bt709",
-      audioBitrate: "256k",
+      audioBitrate: "320k",
       outputLocation: tmp,
       inputProps,
       concurrency: CONCURRENCY,

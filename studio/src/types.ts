@@ -30,6 +30,8 @@ export type Timeline = {
   screens?: Record<string, { w: number; h: number }>;
   /** kroki poradnika w katalogu odcinka (tip-N.png → wymiary) */
   tipShots?: Record<string, { w: number; h: number }>;
+  /** ilustracje AI (art-*.png) w katalogu odcinka — ujęcie ad-scene */
+  art?: string[];
   sound?: { music?: string | null; musicVolume?: number; sfx?: string[] };
   scenes: Scene[];
   audio: { file: string; durationMs: number; words: Word[] }[];
