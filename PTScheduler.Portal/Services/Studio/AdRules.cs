@@ -12,7 +12,11 @@ namespace PTScheduler.Portal.Services.Studio;
 /// </summary>
 public static class AdRules
 {
-    public static readonly string[] Templates = ["ad-hook", "ad-story", "ad-mascot", "ad-screen", "ad-assistant", "ad-compare", "ad-benefits", "ad-rebrand", "ad-cta"];
+    public static readonly string[] Templates = ["ad-hook", "ad-story", "ad-mascot", "ad-screen", "ad-assistant", "ad-compare", "ad-benefits", "ad-rebrand",
+        "ad-scene", "ad-kinetic", "ad-notify", "ad-cta"];
+
+    /// <summary>Najwięcej ilustracji AI (ad-scene) w jednym filmie — koszt i spójność.</summary>
+    public const int MaxArtScenes = 3;
 
     /// <summary>Ujęcia poradników (Tips.json) — tylko z katalogu, nie dla scenarzysty AI.</summary>
     public static readonly string[] TipTemplates = ["tip-intro", "tip-step", "tip-done"];
@@ -44,6 +48,14 @@ public static class AdRules
         - "ad-rebrand" – zmiana brandingu na żywo: telefon z aplikacją studia, obok paleta; palec stuka w kolor i nowa marka rozlewa się po ekranie (kolor przycisków, logo z inicjałem, nazwa studia). Do filmów o własnym wyglądzie aplikacji, kolorach i logo trenera.
           {"template":"ad-rebrand","title":"≤ 40 znaków z *wyróżnieniem*","themes":[{"name":"fikcyjna nazwa studia ≤ 18 znaków","color":"#RRGGBB"}],"mood":"happy|celebrate"}
           themes: 2–4, wyraźnie różne, nasycone kolory (np. fiolet → morski → pomarańcz); pierwszy = punkt wyjścia, ostatni zostaje do końca. Lektor mówi o zmianie, nie wylicza kolorów.
+        - "ad-scene" – PEŁNOEKRANOWA ILUSTRACJA AI (kinowa scena z życia trenera albo Hantelek w akcji), powolny najazd kamery, głębia, nagłówek. Najmocniejszy obraz filmu — do haka, emocji i puenty. Najwyżej 3 w filmie.
+          {"template":"ad-scene","art":"PO ANGIELSKU, 1–2 zdania: co dokładnie widać (miejsce, osoba, czynność, pora dnia, nastrój), bez napisów i logo","headline":"≤ 40 znaków z *wyróżnieniem*","hantelek":true|false,"mood":"happy|think|celebrate|remind|sleep","align":"top|bottom"}
+          Przykład art: "A tired female personal trainer sits alone in an empty gym at 11 pm, phone glowing with dozens of client messages". hantelek: true = maskotka jest bohaterem obrazu.
+        - "ad-kinetic" – sama typografia na pełen ekran: 2–4 krótkie linijki wbijają się jedna po drugiej, rytm jak w zwiastunie. Do mocnych stwierdzeń i zwrotów akcji.
+          {"template":"ad-kinetic","lines":["2–4 linijki po ≤ 18 znaków, z *wyróżnieniem*"],"mood":"think|happy"}
+        - "ad-notify" – ekran blokady telefonu, na który wpadają powiadomienia z Hantly (nowa rezerwacja, płatność, przypomnienie). Pokazuje, że aplikacja pracuje za trenera.
+          {"template":"ad-notify","title":"≤ 40 znaków z *wyróżnieniem*","time":"np. 21:47","notes":[{"title":"≤ 24 znaki","text":"≤ 60 znaków","ago":"teraz|1 min|5 min"}]}
+          notes: 2–3 (pierwsze = najnowsze), fikcyjne imiona, tylko funkcje z wiedzy o produkcie.
         - "ad-cta" – finał: Hantelek salto, logo, cena, pulsujący przycisk, adres.
           {"template":"ad-cta","headline":"≤ 40 znaków z *wyróżnieniem*","price":"≤ 10 znaków, np. 0 zł","button":"≤ 24 znaki","note":"≤ 50 znaków"}
         """;
@@ -122,6 +134,7 @@ public static class AdRules
             if (Str(s.Story["screen"]) is { Length: > 0 } f && usableScreens.Contains(f)) used.Add(f);
         }
         foreach (var s in d.Scenes.Where(s => Template(s.Story) == "ad-rebrand")) SanitizeRebrand(s.Story);
+        SanitizeNewShots(d);
         foreach (var s in d.Scenes.Where(s => Template(s.Story) == "ad-screen"))
         {
             if (usableScreens.Contains(Str(s.Story["screen"]))) continue;
@@ -156,6 +169,49 @@ public static class AdRules
         d.Tags = d.Tags.Select(t => t.Trim()).Where(t => t.Length > 0).Distinct().Take(15).ToList();
         d.Hooks = d.Hooks.Select(t => t.Trim()).Where(t => t.Length > 0).Take(3).ToList();
         return d;
+    }
+
+    /// <summary>
+    /// ad-scene: opis obrazu (8–400 znaków), najwyżej <see cref="MaxArtScenes"/> na film — nadmiarowe stają się ad-kinetic.
+    /// ad-kinetic: 1–4 linijki; ad-notify: 1–3 powiadomienia. Puste ujęcia zamieniają się w Hantelka z dymkiem.
+    /// </summary>
+    public static void SanitizeNewShots(Draft d)
+    {
+        var arts = 0;
+        foreach (var s in d.Scenes)
+        {
+            var st = s.Story;
+            switch (Template(st))
+            {
+                case "ad-scene":
+                    var art = Str(st["art"]).Trim();
+                    st["headline"] = Cut(Str(st["headline"]).Trim(), 44);
+                    st["align"] = Str(st["align"]) == "top" ? "top" : "bottom";
+                    if (art.Length >= 8 && arts < MaxArtScenes) { st["art"] = Cut(art, 400); arts++; break; }
+                    s.Story = new JsonObject { ["template"] = "ad-kinetic", ["lines"] = new JsonArray(Cut(Str(st["headline"]).Length > 0 ? Str(st["headline"]) : s.Headline, 40)), ["mood"] = "happy" };
+                    break;
+                case "ad-kinetic":
+                    var lines = new JsonArray();
+                    foreach (var l in st["lines"] as JsonArray ?? []) if (Str(l).Trim() is { Length: > 0 } t && lines.Count < 4) lines.Add(Cut(t, 24));
+                    if (lines.Count == 0 && (s.Headline.Length > 0 || s.Text.Length > 0)) lines.Add(Cut(s.Headline.Length > 0 ? s.Headline : s.Text, 24));
+                    st["lines"] = lines;
+                    break;
+                case "ad-notify":
+                    var notes = new JsonArray();
+                    foreach (var n in (st["notes"] as JsonArray ?? []).OfType<JsonObject>())
+                        if (Str(n["text"]).Trim() is { Length: > 0 } text && notes.Count < 3)
+                            notes.Add(new JsonObject { ["title"] = Cut(Str(n["title"]).Trim() is { Length: > 0 } nt ? nt : "Hantly", 26), ["text"] = Cut(text, 64), ["ago"] = Cut(Str(n["ago"]).Trim() is { Length: > 0 } a ? a : "teraz", 8) });
+                    if (notes.Count == 0)
+                    {
+                        s.Story = new JsonObject { ["template"] = "ad-mascot", ["bubble"] = Cut(s.Headline.Length > 0 ? s.Headline : s.Text, 70), ["mood"] = "happy" };
+                        break;
+                    }
+                    st["notes"] = notes;
+                    st["title"] = Cut(Str(st["title"]).Trim(), 44);
+                    st["time"] = System.Text.RegularExpressions.Regex.IsMatch(Str(st["time"]), "^[0-2]?[0-9]:[0-5][0-9]$") ? Str(st["time"]) : "21:47";
+                    break;
+            }
+        }
     }
 
     /// <summary>Kolory i nazwy motywów w ad-rebrand: tylko #RRGGBB, 2–4 różne; złe wpisy wypadają, za mało → gotowa paleta.</summary>
@@ -276,7 +332,7 @@ public static class AdRules
         if (edited is null) return result;
         foreach (var (key, value) in original)
         {
-            if (key is "template" or "screen" or "mood" or "side" or "from" or "y" or "scroll" or "shot" or "box" or "sfx") continue;
+            if (key is "template" or "screen" or "mood" or "side" or "from" or "y" or "scroll" or "shot" or "box" or "sfx" or "art" or "hantelek" or "align" or "image" or "time") continue;
             var e = edited[key];
             switch (value)
             {
@@ -303,9 +359,18 @@ public static class AdRules
 
     /// <summary>episode.json reklamy (format „ad”) — to, co czyta studio/src/ad/AdShort.tsx.</summary>
     public static string EpisodeJson(StudioVideo v, IReadOnlyList<StudioScene> scenes, string website, string screensDir,
-        IReadOnlyDictionary<string, (int W, int H)> screenSizes, object sound, IReadOnlyDictionary<string, (int W, int H)>? tipShots = null)
+        IReadOnlyDictionary<string, (int W, int H)> screenSizes, object sound, IReadOnlyDictionary<string, (int W, int H)>? tipShots = null,
+        IReadOnlySet<string>? arts = null)
     {
         var stories = scenes.Select(s => StoryOf(JsonNode.Parse(string.IsNullOrWhiteSpace(s.StoryJson) ? "{}" : s.StoryJson))).ToList();
+        // Ilustracja AI sceny ad-scene: tylko gdy plik już leży w katalogu filmu (inaczej renderer pokaże tło).
+        var artUsed = new List<string>();
+        for (var i = 0; i < stories.Count; i++)
+            if (StudioArt.FileFor(scenes[i].Order, stories[i]) is { } file && arts?.Contains(file) == true)
+            {
+                stories[i]["image"] = file;
+                artUsed.Add(file);
+            }
         var used = ScreensUsed(stories).Where(screenSizes.ContainsKey).ToDictionary(f => f, f => new { w = screenSizes[f].W, h = screenSizes[f].H });
         // kroki poradnika: tylko pliki, które leżą w katalogu odcinka (brakujący zrzut = plansza zamiast wywróconego renderu)
         var tips = stories.Where(s => Template(s) == "tip-step").Select(s => Str(s["shot"])).Distinct()
@@ -322,6 +387,7 @@ public static class AdRules
             sound,
             screens = used,
             tipShots = tips,
+            art = artUsed,
             scenes = scenes.Select((s, i) => new
             {
                 kind = s.Kind, number = s.Number, headline = s.Headline, keyline = "", icon = s.Icon,

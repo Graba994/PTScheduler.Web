@@ -19,6 +19,7 @@ public static class StudioRegistration
         services.AddScoped<StudioJobs>();
         services.AddScoped<StudioScreens>();
         services.AddScoped<AdWriter>();
+        services.AddScoped<StudioArt>();
         services.AddScoped<StudioVideos>();
         services.AddScoped<HomeVideoMover>();
         services.AddScoped<TipVideos>();
