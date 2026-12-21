@@ -42,9 +42,13 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
         var sounds = media.AvailableSounds();
         var system = SystemPrompt(k, garmin, usable, shortUrl, (await settings.GetAsync(K.InstagramVoice)).Trim(), sounds);
 
+        var briefText = string.IsNullOrWhiteSpace(brief) ? "wybierz najmocniejszą bolączkę trenera i funkcję, która ją rozwiązuje" : brief;
+        // Nowy film: najpierw reżyser wybiera najmocniejszą z kilku koncepcji (różne formaty opowieści).
+        var concept = previous is null ? await DirectAsync(system, briefText, comment, existing, k, ct) : "";
         var user = previous is null
-            ? $"Zrób reklamę.\nBrief: {(string.IsNullOrWhiteSpace(brief) ? "wybierz najmocniejszą bolączkę trenera i funkcję, która ją rozwiązuje" : brief)}"
+            ? $"Zrób reklamę.\nBrief: {briefText}"
               + (string.IsNullOrWhiteSpace(comment) ? "" : $"\n\nUwagi właściciela: {comment}")
+              + (concept.Length > 0 ? "\n\n" + concept : "")
             : $"""
               Popraw tę reklamę zgodnie z uwagami właściciela. Zachowaj to, co dobre; zmień tylko to, czego dotyczą uwagi.
               Uwagi: {comment}
@@ -61,8 +65,95 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
         var cta = k.Cta.Length is > 0 and <= 50 ? k.Cta : shortUrl;
         draft = AdRules.Sanitize(draft, usable.Select(s => s.File).ToList(), cta, sounds);
 
+        // Krytyk ocenia wg kryteriów; gdy coś wypada poniżej progu — jedna poprawka scenarzysty.
+        if (previous is null) draft = AdRules.Sanitize(await CritiqueAsync(system, draft, k, ct), usable.Select(s => s.File).ToList(), cta, sounds);
+
         draft = await CheckAndEditAsync(draft, k, garmin, ct);
         return AdRules.Sanitize(draft, usable.Select(s => s.File).ToList(), cta, sounds);
+    }
+
+    // ── Reżyser i krytyk ─────────────────────────────────────────────
+
+    /// <summary>4 koncepcje w różnych formatach → dyrektor kreatywny wybiera jedną. Błąd = pusto (scenarzysta pisze sam).</summary>
+    private async Task<string> DirectAsync(string system, string brief, string? comment, IReadOnlyList<AdRules.FilmSummary>? existing,
+        R.Knowledge k, CancellationToken ct)
+    {
+        try
+        {
+            var ask = $"""
+                Zanim napiszesz scenariusz, zaproponuj 4 WYRAŹNIE RÓŻNE koncepcje tej reklamy — każdą w innym formacie z listy:
+                {AdStory.Formats}
+                Brief: {brief}
+                {(string.IsNullOrWhiteSpace(comment) ? "" : "Uwagi właściciela: " + comment)}
+                {(existing is { Count: > 0 } ? AdRules.ExistingForPrompt(existing) : "")}
+                Hak ma być konkretną sytuacją z życia trenera, nie hasłem. Odpowiedz JSON-em:
+                {AdStory.ConceptSchema}
+                """;
+            var concepts = AdStory.ParseConcepts(await AskAsync(system, ask, 2500, ct));
+            if (concepts.Count == 0) return "";
+            var judgeSystem = $"""
+                Jesteś dyrektorem kreatywnym agencji, która robi krótkie reklamy wideo dla polskich firm. Klient: Hantly — aplikacja dla trenerów personalnych.
+                Odbiorca: trener personalny w Polsce, przewija Reels/TikToka między klientami. Wybierz koncepcję, która:
+                1) najmocniej zatrzyma kciuk w pierwszej sekundzie, 2) opowie jedną zrozumiałą historię, 3) najjaśniej pokaże prawdziwą funkcję
+                i jej skutek, 4) nie jest powtórką zrobionych filmów. Odrzuć banały i obietnice spoza wiedzy o produkcie.
+                Funkcje produktu: {string.Join("; ", k.Features.Take(14).Select(f => f.Name))}
+                Odpowiadasz wyłącznie poprawnym JSON-em: {AdStory.PickSchema}
+                """;
+            var list = string.Join("\n", concepts.Select((c, i) => $"[{i}] {c.Format} | hak: {c.Hook} | {c.Story} | funkcja: {c.Feature} | emocja: {c.Emotion}"));
+            var (pick, notes) = AdStory.ParsePick(await AskAsync(judgeSystem, "Koncepcje:\n" + list, 800, ct, edit: true), concepts.Count);
+            logger.LogInformation("Studio: reżyser wybrał koncepcję {Pick}/{Count}: {Format} — {Hook}", pick + 1, concepts.Count, concepts[pick].Format, concepts[pick].Hook);
+            return AdStory.ForPrompt(concepts[pick], notes);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or JsonException && !ct.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "Studio: koncepcje nie wyszły — scenarzysta pisze bez nich.");
+            return "";
+        }
+    }
+
+    /// <summary>Krytyk ocenia scenariusz (hak, historia, produkt, obraz, polszczyzna, wezwanie); poniżej progu — jedna poprawka.</summary>
+    private async Task<AdRules.Draft> CritiqueAsync(string writerSystem, AdRules.Draft draft, R.Knowledge k, CancellationToken ct)
+    {
+        try
+        {
+            var criticSystem = $"""
+                Jesteś surowym, ale konstruktywnym krytykiem krótkich reklam wideo (pion 9:16) i polskim redaktorem.
+                Oceń scenariusz w skali 0–10 wg kryteriów:
+                {AdStory.Rubric}
+                Bądź wymagający: 8 = gotowe do emisji, 10 = wybitne. Wskaż najwyżej 5 konkretnych poprawek (scena i co zmienić),
+                tylko tam, gdzie ocena < {AdStory.PassScore}. Fakty sprawdzaj względem wiedzy o produkcie.
+                Odpowiadasz wyłącznie poprawnym JSON-em: {AdStory.CritiqueSchema}
+
+                WIEDZA O PRODUKCIE (JSON):
+                {JsonSerializer.Serialize(k, R.Json)}
+                """;
+            var critique = AdStory.ParseCritique(await AskAsync(criticSystem, "Scenariusz:\n" + DraftJson(draft), 1500, ct, edit: true));
+            logger.LogInformation("Studio: ocena krytyka {Scores}", string.Join(", ", critique.Scores.Select(x => $"{x.Key} {x.Value}")));
+            if (!AdStory.NeedsRevision(critique)) return draft;
+
+            var user = $"""
+                Krytyk ocenił reklamę: {string.Join(", ", critique.Scores.Select(x => $"{x.Key} {x.Value}/10"))}.
+                Popraw ją wg tych uwag, zachowaj to, co dobre (koncepcję, długość, układ ujęć, o ile uwaga go nie dotyczy):
+                {string.Join("\n", critique.Fixes.Select(f => "- " + f))}
+
+                Obecna wersja:
+                {DraftJson(draft)}
+
+                Odpowiedz JSON-em wg schematu:
+                {Schema}
+                """;
+            if (AdRules.ParseDraft(await AskAsync(writerSystem, user, 7000, ct)) is { Scenes.Count: > 0 } revised)
+            {
+                revised.Music ??= draft.Music;
+                return revised;
+            }
+            return draft;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or JsonException && !ct.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "Studio: ocena krytyka nie wyszła — zostaje wersja scenarzysty.");
+            return draft;
+        }
     }
 
     private const string Schema = """
@@ -97,6 +188,11 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
         - Tekst lektora sceny MUSI pasować do tego, co widać w tej scenie.
         - Napisy na ekranie nie powtarzają lektora słowo w słowo — dopowiadają (lektor mówi emocję, ekran pokazuje konkret).
         - W scenariuszu liczby cyframi (lektor dostanie osobno wersję słowną).
+
+        ## Formaty opowieści (wybierz jeden na film, chyba że brief albo koncepcja mówią inaczej)
+        {AdStory.Formats}
+        Rytm: zmiana obrazu co 3–5 s, jedna obietnica na film, konkret (godzina, kwota, imię) zamiast ogólników.
+        Pierwsza scena działa bez dźwięku: napis na ekranie sam zatrzymuje kciuk.
 
         ## Ujęcia (pole "story" każdej sceny = obiekt JSON z polem "template" i parametrami; trzymaj się limitów znaków)
         {AdRules.Catalog}

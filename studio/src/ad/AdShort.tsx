@@ -33,7 +33,9 @@ const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
 const EXPO = Easing.bezier(0.16, 1, 0.3, 1);
 const SOFT = Easing.bezier(0.45, 0, 0.55, 1);
 const mood = (m: unknown, d: HantelekMood): HantelekMood => (MOODS.includes(m as HantelekMood) ? (m as HantelekMood) : d);
-const str = (v: unknown, max = 200) => (typeof v === "string" ? v.slice(0, max) : "");
+/** Polska typografia: jednoliterowe „a i o u w z” nie zostają na końcu linii (twarda spacja do następnego słowa). */
+export const nbspPl = (t: string) => t.replace(/(?<=^|[\s(„"\u00A0*])([aiouwzAIOUWZ]) (?=\S)/g, "$1\u00A0");
+const str = (v: unknown, max = 200) => (typeof v === "string" ? nbspPl(v.slice(0, max)) : "");
 const arr = (v: unknown): any[] => (Array.isArray(v) ? v : []);
 const prog = (f: number, start: number, dur: number, easing = EXPO) => interpolate(f, [start, start + dur], [0, 1], { ...clamp, easing });
 const pop = (f: number, fps: number, delay = 0, damping = 12) => spring({ frame: f - delay, fps, config: { damping, stiffness: 170 } });
@@ -121,7 +123,7 @@ const Finish: React.FC = () => {
 
 const parseStars = (text: string) => {
   let on = false;
-  return text.split(" ").filter(Boolean).map((w) => {
+  return nbspPl(text).split(" ").filter(Boolean).map((w) => {
     const start = w.startsWith("*"), end = /.\*[.,!?:;…)”"]*$/.test(w);
     if (start) on = true;
     const hi = on;

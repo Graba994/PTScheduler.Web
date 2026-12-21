@@ -325,6 +325,8 @@ public class StudioService(
         GŁOS MARKI: do trenera na „ty”, jak kolega z branży; humor z codzienności trenera, nigdy z klientów.
         Bez wykrzykników co zdanie i bez tonu telezakupów. Mieszaj bardzo krótkie zdania (2–4 słowa) z dłuższymi.
         Formy neutralne płciowo: zamiast „zrobiłeś/aś” pisz np. „warto”, „Twoi klienci”, „masz to w telefonie”.
+        TYPOGRAFIA w napisach: polskie cudzysłowy „…”, półpauza „–” we wtrąceniach (nie dywiz), godziny z dwukropkiem (18:00),
+        kwoty ze spacją i „zł” (49 zł), bez KAPITALIKÓW całych zdań, bez kropki na końcu krótkiego nagłówka.
         """;
 
     public const string GarminOn = """
