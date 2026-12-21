@@ -66,16 +66,18 @@ public class LeoReportService(
         var fromUtc = DateTime.SpecifyKind(local.Date.AddDays(-1) - offset, DateTimeKind.Utc);
         var toUtc = DateTime.SpecifyKind(local.Date - offset, DateTimeKind.Utc);
         await using var db = await dbFactory.CreateDbContextAsync();
-        var registrations = await db.Tenants.CountAsync(t => t.CreatedAt >= fromUtc && t.CreatedAt < toUtc);
+        // Demo i konta testowe nie zawyżają raportu.
+        var quiet = (await QuietTenants.IdsAsync(db, settings)).ToList();
+        var registrations = await db.Tenants.CountAsync(t => t.CreatedAt >= fromUtc && t.CreatedAt < toUtc && !quiet.Contains(t.Id));
         var launched = await db.TenantEvents.CountAsync(e => (e.EventType == TenantEventTypes.Provisioned || e.EventType == TenantEventTypes.AutoLaunched)
-            && e.OccurredAt >= fromUtc && e.OccurredAt < toUtc);
+            && e.OccurredAt >= fromUtc && e.OccurredAt < toUtc && !quiet.Contains(e.TenantId));
         // Wszystkie wpłaty (rachunki, sklep, Stripe) trafiają do PaymentRecords.
         var payments = await db.PaymentRecords.Where(p => p.Status == PaymentRecordStatus.Paid && p.CreatedAt >= fromUtc && p.CreatedAt < toUtc)
             .SumAsync(p => (decimal?)p.Amount) ?? 0m;
-        var feedback = await db.AppFeedbacks.CountAsync(f => f.CreatedAt >= fromUtc && f.CreatedAt < toUtc);
+        var feedback = await db.AppFeedbacks.CountAsync(f => f.CreatedAt >= fromUtc && f.CreatedAt < toUtc && !quiet.Contains(f.TenantId));
         var surveys = await db.TrainerSurveyResponses.CountAsync(r => r.CreatedAt >= fromUtc && r.CreatedAt < toUtc);
         var meetings = await db.TrainerMeetings.CountAsync(m => m.CreatedAt >= fromUtc && m.CreatedAt < toUtc);
-        var active = await db.Tenants.CountAsync(t => t.Status == TenantStatus.Active);
+        var active = await db.Tenants.CountAsync(t => t.Status == TenantStatus.Active && !quiet.Contains(t.Id));
         var aiUsd = await db.AiUsageLogs.Where(l => l.CreatedAt >= fromUtc && l.CreatedAt < toUtc).SumAsync(l => (decimal?)l.CostUsd) ?? 0m;
         return new(registrations, launched, payments, feedback, surveys, meetings, active, aiUsd);
     }

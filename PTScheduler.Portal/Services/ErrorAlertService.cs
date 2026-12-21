@@ -133,6 +133,8 @@ public class ErrorAlertService(
             {
                 db.TenantEvents.Add(new TenantEvent { TenantId = id, EventType = TenantEventTypes.ErrorSpike, Detail = $"{scan.Errors} błędów w {cfg.WindowMinutes} min" });
                 await db.SaveChangesAsync();
+                // Demo i konta testowe: fala błędów zostaje w historii instancji, bez e-maila i SMS-a.
+                if (await QuietTenants.IsQuietAsync(db, settings, id)) return true;
             }
         }
 

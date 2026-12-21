@@ -296,9 +296,11 @@ public class BillingService(
         await using var db = dbFactory.CreateDbContext();
         var now = DateTime.UtcNow;
         var billed = db.TenantBills.Where(b => b.PeriodStart == period && b.Status != TenantBillStatus.Cancelled).Select(b => b.TenantId);
+        var demo = await QuietTenants.DemoIdAsync(settings);
         return await db.Tenants.AsNoTracking()
             .Where(t => t.Status == TenantStatus.Active && t.CancelRequestedAt == null && (t.TrialEndsAt == null || t.TrialEndsAt <= now) && !billed.Contains(t.Id)
-                && !(t.TesterUntil > now)) // testerzy bez rachunków do końca programu
+                && !(t.TesterUntil > now) // testerzy bez rachunków do końca programu
+                && !t.IsTestAccount && (demo == null || t.Id != demo)) // demo i konta testowe — nigdy rachunków
             .Select(t => t.Id).ToListAsync();
     }
 

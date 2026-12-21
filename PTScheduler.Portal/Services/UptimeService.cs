@@ -281,6 +281,8 @@ public class UptimeService(
         if (m.TenantId is int tid && await db.Tenants.AnyAsync(x => x.Id == tid && x.IsHealthy == false && x.DownAlertSent)) return;
         // Studio zawieszone w trakcie sprawdzania — to nie awaria (zawieszenia trafiają do porannego raportu).
         if (m.TenantId is int sid && await db.Tenants.AnyAsync(x => x.Id == sid && x.Status != TenantStatus.Active)) return;
+        // Demo i konta testowe — bez alarmów (demo resetuje się co noc).
+        if (await QuietTenants.IsQuietAsync(db, settings, m.TenantId)) return;
         var s = await settings.GetAllAsync(SiteSettingsService.Keys.AdminNotificationEmail, SiteSettingsService.Keys.AdminNotificationPhone);
         var to = s[SiteSettingsService.Keys.AdminNotificationEmail];
         var link = $"{PortalUrls.Public(config)}/panel/dostepnosc?m={m.Id}";
