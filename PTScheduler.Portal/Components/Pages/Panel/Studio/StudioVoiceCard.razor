@@ -84,7 +84,13 @@
             <summary class="small">Ustawienia ElevenLabs</summary>
             <div class="row g-2 mt-1">
                 <div class="col-6"><label class="form-label small mb-1" for="sv-speed">Szybkość (0.7–1.2)</label><input id="sv-speed" class="form-control form-control-sm" @bind="_rate" placeholder="1.0" /></div>
-                <div class="col-6"><label class="form-label small mb-1" for="sv-model">Model</label><input id="sv-model" class="form-control form-control-sm" @bind="_model" /></div>
+                <div class="col-6"><label class="form-label small mb-1" for="sv-model">Model</label>
+                    <select id="sv-model" class="form-select form-select-sm" @bind="_model">
+                        @foreach (var (id, label) in StudioMedia.ElevenModels) { <option value="@id">@label</option> }
+                        @if (!StudioMedia.ElevenModels.Any(m => m.Id == _model) && !string.IsNullOrWhiteSpace(_model)) { <option value="@_model">@_model (własny)</option> }
+                    </select>
+                </div>
+                <div class="col-12 small text-muted">v4 i v3 grają emocje: lektor dostaje w tekście krótkie wskazówki, np. [excited] czy [whispers] — nie trafiają do napisów. Stabilność w v3: 0 = kreatywnie, 0,5 = naturalnie, 1 = równo. Klucz potrzebuje też uprawnienia „Forced Alignment” (dopasowanie napisów, gdy model nie podaje czasów słów).</div>
                 <div class="col-4"><label class="form-label small mb-1" for="sv-stab">Stabilność</label><input id="sv-stab" type="number" step="0.05" min="0" max="1" class="form-control form-control-sm" @bind="_stability" /></div>
                 <div class="col-4"><label class="form-label small mb-1" for="sv-sim">Podobieństwo</label><input id="sv-sim" type="number" step="0.05" min="0" max="1" class="form-control form-control-sm" @bind="_similarity" /></div>
                 <div class="col-4"><label class="form-label small mb-1" for="sv-style">Styl</label><input id="sv-style" type="number" step="0.05" min="0" max="1" class="form-control form-control-sm" @bind="_style" /></div>
@@ -94,6 +100,14 @@
     <div class="d-flex gap-2 flex-wrap mb-2">
         <button class="btn btn-outline-primary btn-sm" @onclick="SaveVoiceAsync" disabled="@string.IsNullOrWhiteSpace(_voiceId)"><i class="bi bi-save me-1"></i>Zapisz głos</button>
     </div>
+
+    <details class="mb-2">
+        <summary class="small fw-semibold">Słownik wymowy (@Pronunciation.Parse(_pronunciation).Count)</summary>
+        <div class="small text-muted my-1">Jedna linia = jedno słowo: <code>jak piszemy = jak mówi lektor</code>, np. <code>AI = ej-aj</code>, <code>SMS = es-em-es</code>, <code>Hantly = hantli</code>.
+            Lektor mówi wersję po „=”, a napisy w filmie pokazują oryginał (dla wymowy pisanej jednym ciągiem albo z łącznikiem). Wielkość liter ma znaczenie.</div>
+        <textarea class="form-control form-control-sm font-monospace mb-1" rows="4" @bind="_pronunciation" aria-label="Słownik wymowy"></textarea>
+        <button class="btn btn-outline-primary btn-sm" @onclick="SavePronunciationAsync"><i class="bi bi-save me-1"></i>Zapisz słownik</button>
+    </details>
 
     <label class="form-label small fw-semibold mb-1" for="sv-sample">Odsłuch</label>
     <textarea id="sv-sample" class="form-control form-control-sm mb-1" rows="2" maxlength="400" @bind="_sample" @bind:event="oninput"></textarea>
@@ -182,6 +196,7 @@
     private RendererClient.Health? _health;
     private string? _voiceOff, _audio, _azureKey, _elevenKey, _listen;
     private string _region = "", _voiceId = "", _rate = "", _pitch = "", _model = "", _music = "losowo";
+    private string _pronunciation = "";
     private string _sample = "Cześć! Jestem Hantelek, Twój asystent w Hantly. Grafik, płatności i plany treningowe? Spokojnie, mam to.";
     private double _stability, _similarity, _style, _volume;
     private bool _sfx, _qa, _previewing, _loadingVoices, _soundsQueued;
@@ -202,6 +217,7 @@
         _keys = await Media.KeysStateAsync();
         _region = _keys.AzureRegion;
         _voice = await Media.VoiceAsync();
+        _pronunciation = await Media.PronunciationTextAsync();
         (_voiceId, _rate, _pitch, _model, _stability, _similarity, _style) = (_voice.VoiceId, _voice.Rate, _voice.Pitch, _voice.Model, _voice.Stability, _voice.Similarity, _voice.Style);
         var o = await Media.SoundOptionsAsync();
         (_music, _volume, _sfx, _qa) = (o.Music, o.MusicVolume, o.Sfx, o.Qa);
@@ -257,6 +273,13 @@
         else if (voices.Count == 0) await Flash.InvokeAsync((false, "Na koncie ElevenLabs nie ma głosów — dodaj głos w ElevenLabs → Voices."));
     }
 
+    private async Task SavePronunciationAsync()
+    {
+        await Media.SavePronunciationAsync(_pronunciation);
+        _pronunciation = await Media.PronunciationTextAsync();
+        await Flash.InvokeAsync((true, $"Zapisano słownik wymowy ({Pronunciation.Parse(_pronunciation).Count} słów). Działa od następnego nagrania głosu."));
+    }
+
     private async Task SaveVoiceAsync()
     {
         var v = _voice with { VoiceId = _voiceId, Rate = _rate, Pitch = _pitch, Model = _model, Stability = _stability, Similarity = _similarity, Style = _style };
@@ -273,7 +296,8 @@
         _audio = null;
         try
         {
-            var mp3 = await Renderer.PreviewVoiceAsync(StudioMedia.RendererVoice(await Media.VoiceAsync()), await Media.CredentialsAsync(), _sample.Trim());
+            var mp3 = await Renderer.PreviewVoiceAsync(StudioMedia.RendererVoice(await Media.VoiceAsync()), await Media.CredentialsAsync(),
+                Pronunciation.Apply(_sample.Trim(), Pronunciation.Parse(_pronunciation)));
             _audio = "data:audio/mpeg;base64," + Convert.ToBase64String(mp3);
         }
         catch (Exception ex) when (ex is RendererException or HttpRequestException or TaskCanceledException)

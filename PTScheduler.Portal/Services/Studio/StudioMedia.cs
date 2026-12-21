@@ -86,6 +86,28 @@ public partial class StudioMedia(
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    /// <summary>Modele ElevenLabs do wyboru w Studiu (od najlepszego). v4 i v3 grają emocje tagami ([excited], [whispers]…).</summary>
+    public static readonly (string Id, string Label)[] ElevenModels =
+    [
+        ("eleven_v4", "Eleven v4 — najbardziej naturalny, emocje tagami"),
+        ("eleven_v4_turbo", "Eleven v4 Turbo — prawie jak v4, szybciej i taniej"),
+        ("eleven_v3", "Eleven v3 — ekspresyjny, emocje tagami"),
+        ("eleven_multilingual_v2", "Multilingual v2 — stabilny, bez tagów"),
+        ("eleven_flash_v2_5", "Flash v2.5 — najszybszy, najprostszy"),
+    ];
+
+    /// <summary>Głos ElevenLabs z modelem, który rozumie tagi emocji (v3, v4).</summary>
+    public static bool Expressive(Voice v) =>
+        v.Provider == "ElevenLabs" && (v.Model.StartsWith("eleven_v3", StringComparison.OrdinalIgnoreCase) || v.Model.StartsWith("eleven_v4", StringComparison.OrdinalIgnoreCase));
+
+    public async Task<string> PronunciationTextAsync() =>
+        await settings.GetAsync(K.StudioPronunciation) is { Length: > 0 } t ? t : Pronunciation.Default;
+
+    public async Task<List<Pronunciation.Rule>> PronunciationAsync() => Pronunciation.Parse(await settings.GetAsync(K.StudioPronunciation));
+
+    public Task SavePronunciationAsync(string? text) =>
+        settings.SetAsync(K.StudioPronunciation, string.Join("\n", (text ?? "").Replace("\r", "").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).Take(100)));
+
     public async Task<Voice> VoiceAsync()
     {
         var raw = await settings.GetAsync(K.StudioVoice);

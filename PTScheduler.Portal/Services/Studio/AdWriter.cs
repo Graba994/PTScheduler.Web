@@ -197,14 +197,14 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
     // ── Tekst dla lektora ────────────────────────────────────────────
 
     /// <summary>Liczby, daty, procenty i skróty słownie w poprawnym przypadku — reszta słów i szyk bez zmian.</summary>
-    public async Task<Dictionary<int, string>> SpeechAsync(IReadOnlyList<(int Index, string Text)> scenes, CancellationToken ct)
+    public async Task<Dictionary<int, string>> SpeechAsync(IReadOnlyList<(int Index, string Text)> scenes, CancellationToken ct, bool expressive = false)
     {
         if (await ai.UnavailableReasonAsync() is { } reason && scenes.All(s => !s.Text.Any(char.IsDigit)))
         {
             logger.LogWarning("Studio: lektor przeczyta oryginał. {Reason}", reason);
             return scenes.ToDictionary(s => s.Index, s => s.Text);
         }
-        const string system = """
+        var system = """
             Przygotowujesz tekst dla polskiego lektora syntezatora mowy (TTS). Syntezator źle czyta cyfry, skróty i symbole,
             więc zapisujesz je słownie, dokładnie tak, jak wymawia je Polak — w poprawnym przypadku i rodzaju.
             - Liczby słownie i odmienione: „po 3 tygodniach” → „po trzech tygodniach”; „8 osób” → „ośmiu osób” albo „osiem osób” zależnie od zdania.
@@ -212,15 +212,22 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
             - Procenty i zakresy: „70–80%” → „od siedemdziesięciu do osiemdziesięciu procent”.
             - Ułamki: „1,5 kg” → „półtora kilograma”. Godziny: „23:07” → „dwudziesta trzecia zero siedem”. „24/7” → „dwadzieścia cztery na siedem”.
             - Skróty: „np.” → „na przykład”, „ok.” → „około”, „zł” → odmienione „złotych/złote”. Skrótowce literowane po polsku (KSeF → „ksef”, PDF → „pe-de-ef”), BLIK zostaw.
+            - „AI”, „SMS”, nazwy marek i inne skrótowce ze słownika wymowy zostaw dokładnie tak, jak są (wymowę ustawia słownik).
             - Adresy stron: „hantly.pl” → „hantly kropka pe el”.
             - NIE zmieniaj żadnych innych słów, kolejności ani interpunkcji. Nie dodawaj i nie usuwaj treści.
             Odpowiadasz wyłącznie poprawnym JSON-em: {"scenes":[{"index":0,"speech":"…"}]}
-            """;
+            """ + (expressive ? """
+
+            Lektor gra emocje tagami w nawiasach kwadratowych (po angielsku, nie są wypowiadane ani nie trafiają do napisów).
+            Dodaj w każdej scenie 0–2 tagi tam, gdzie zmienia się emocja, np. na początku zdania: [excited], [warmly], [confident],
+            [playful], [curious], [surprised], [calm], [whispers], [laughs softly], [sighs], [short pause].
+            Oszczędnie: ton ma brzmieć jak naturalny, energiczny spot radiowy, nie teatr. Poza tagami zasady jak wyżej.
+            """ : "");
         var user = "Tekst dla lektora każdej sceny (te same indeksy):\n" + string.Join("\n", scenes.Select(s => $"[{s.Index}] {s.Text}"));
         var json = InstagramRules.JsonPart(await AskAsync(system, user, 3000, ct, edit: true)) ?? throw new InvalidOperationException("Tekst dla lektora: zły format.");
         var result = new Dictionary<int, string>();
         foreach (var n in (JsonNode.Parse(json) as JsonObject)?["scenes"] as JsonArray ?? [])
-            if (n?["index"] is JsonValue iv && iv.TryGetValue<int>(out var i) && AdRules.Str(n["speech"]).Trim() is { Length: > 0 } sp)
+            if (n?["index"] is JsonValue iv && iv.TryGetValue<int>(out var i) && AudioTags.Clean(AdRules.Str(n["speech"]), expressive).Trim() is { Length: > 0 } sp)
                 if (!result.TryAdd(i, sp)) throw new InvalidOperationException("Powtórzony numer sceny lektora.");
         if (result.Count != scenes.Count || scenes.Any(s => !result.ContainsKey(s.Index)))
             throw new InvalidOperationException("Brakuje tekstu dla lektora. Ponów przygotowanie głosu.");

@@ -491,19 +491,22 @@ public class VoiceJobHandler(IDbContextFactory<PortalDbContext> dbFactory, AdWri
         var scenes = v.Scenes.OrderBy(s => s.Order).ToList();
         if (scenes.Count == 0) throw new StudioJobFatalException("Film nie ma scen.");
 
+        var chosenVoice = await media.VoiceAsync();
         var missing = scenes.Where(s => string.IsNullOrWhiteSpace(s.SpeechText)).ToList();
         if (missing.Count > 0)
         {
-            var speech = await writer.SpeechAsync(missing.Select(s => (s.Order, s.Text)).ToList(), ct);
+            var speech = await writer.SpeechAsync(missing.Select(s => (s.Order, s.Text)).ToList(), ct, StudioMedia.Expressive(chosenVoice));
             foreach (var s in missing) s.SpeechText = speech[s.Order];
             await db.SaveChangesAsync(ct);
         }
 
         // Po zmianie liczby scen stare nagrania nie pasują do pozycji — nagrywamy wszystko.
         var all = !File.Exists(Path.Combine(DirOf(v), "timeline.json")) || TimelineCount(DirOf(v)) != scenes.Count;
-        var voice = StudioMedia.RendererVoice(await media.VoiceAsync());
+        var voice = StudioMedia.RendererVoice(chosenVoice);
+        var say = await media.PronunciationAsync();
         await renderer.TtsAsync(v.Slug, voice, await media.CredentialsAsync(),
-            scenes.Select((s, i) => new RendererClient.TtsScene(i, s.SpeechText, all || s.NeedsVoice, AdRules.Pace(JsonNode.Parse(s.StoryJson) as JsonObject))), ct);
+            scenes.Select((s, i) => new RendererClient.TtsScene(i, Pronunciation.Apply(s.SpeechText, say), all || s.NeedsVoice, AdRules.Pace(JsonNode.Parse(s.StoryJson) as JsonObject))), ct,
+            Pronunciation.Display(say));
 
         foreach (var s in scenes) s.NeedsVoice = false;
         v.Status = StudioVideoStatus.Rendering;

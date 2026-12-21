@@ -146,11 +146,13 @@ public class RendererClient(
     public sealed record TtsSceneResult(int DurationMs, int Words);
 
     /// <summary>Głos scen → scene-N.mp3 + timeline.json w katalogu filmu (z domu wracają do Portalu).</summary>
-    public async Task<TtsResult> TtsAsync(string slug, object voice, StudioMedia.Credentials credentials, IEnumerable<TtsScene> scenes, CancellationToken ct)
+    /// <param name="display">Napisy: słowo wypowiedziane (małe litery) → zapis, np. „ej-aj” → „AI” (słownik wymowy).</param>
+    public async Task<TtsResult> TtsAsync(string slug, object voice, StudioMedia.Credentials credentials, IEnumerable<TtsScene> scenes, CancellationToken ct,
+        IReadOnlyDictionary<string, string>? display = null)
     {
         var t = await PickAsync(ct);
         if (t.Home) await PushAsync(t, $"episodes/{slug}", IsEpisodeInput, ct);
-        var r = await PostAsync<TtsResult>(t, "/tts", new { slug, voice, credentials, scenes }, TimeSpan.FromMinutes(10), ct);
+        var r = await PostAsync<TtsResult>(t, "/tts", new { slug, voice, credentials, scenes, display = display ?? new Dictionary<string, string>() }, TimeSpan.FromMinutes(10), ct);
         if (t.Home) await PullAsync(t, $"episodes/{slug}", IsVoiceOutput, mirror: false, ct);
         return r;
     }
