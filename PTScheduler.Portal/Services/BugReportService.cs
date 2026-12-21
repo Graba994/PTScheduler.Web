@@ -94,6 +94,9 @@ public class BugReportService(
         if (string.IsNullOrWhiteSpace(to) || s[SiteSettingsService.Keys.NotifyBugsEmail] == "false") return;
         var r = await GetAsync(id);
         if (r is null) return;
+        // Zgłoszenia z demo i kont testowych zostają w panelu (Błędy), bez e-maila.
+        await using (var db = await dbFactory.CreateDbContextAsync())
+            if (await QuietTenants.IsQuietAsync(db, settings, r.TenantId)) return;
         try
         {
             var link = $"{PortalUrls.Public(config)}/panel/bledy?id={r.Id}";

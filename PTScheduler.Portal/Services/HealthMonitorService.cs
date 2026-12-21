@@ -40,6 +40,8 @@ public class HealthMonitorService(
         var adminEmail = config.GetValue<string>("Portal:AdminEmail") ?? "admin@ptscheduler.pl";
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
+        // Demo i konta testowe: zdarzenia zapisujemy, ale bez e-maili (demo resetuje się co noc).
+        var quiet = await QuietTenants.IdsAsync(db, scope.ServiceProvider.GetRequiredService<SiteSettingsService>(), ct);
         var tenants = await db.Tenants
             .Where(t => t.Status == TenantStatus.Active)
             .ToListAsync(ct);
@@ -108,7 +110,7 @@ public class HealthMonitorService(
                         EventType = TenantEventTypes.HealthDown,
                         Detail = error
                     });
-                    _ = email.SendAsync(adminEmail,
+                    if (!quiet.Contains(t.Id)) _ = email.SendAsync(adminEmail,
                         $"Tenant {t.Slug} nie odpowiada",
                         BuildDownAlert(t, error));
                     t.DownAlertSent = true;
@@ -127,7 +129,7 @@ public class HealthMonitorService(
                         EventType = TenantEventTypes.HealthRecovered,
                         Detail = $"Downtime: {downtime.TotalMinutes:0} min"
                     });
-                    _ = email.SendAsync(adminEmail,
+                    if (!quiet.Contains(t.Id)) _ = email.SendAsync(adminEmail,
                         $"Tenant {t.Slug} znow dziala",
                         BuildUpAlert(t, downtime));
                 }

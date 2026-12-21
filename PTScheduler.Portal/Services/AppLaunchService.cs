@@ -243,7 +243,7 @@ public class AppLaunchService(IServiceScopeFactory scopes, ILogger<AppLaunchServ
                 await email.SendAsync(tenant.OwnerEmail, $"{tenant.CompanyName} — aplikacja w kolejce do uruchomienia",
                     email.AppQueuedEmailBody(first ?? tenant.OwnerName, tenant.CompanyName));
             var adminEmail = await settings.GetAsync(SiteSettingsService.Keys.AdminNotificationEmail);
-            if (!string.IsNullOrWhiteSpace(adminEmail))
+            if (!string.IsNullOrWhiteSpace(adminEmail) && !tenant.IsTestAccount) // konta testowe — bez „Nowy trener”
                 await email.SendAsync(adminEmail, ok ? $"Nowy trener: {tenant.CompanyName}" : $"Rejestracja do dokończenia: {tenant.CompanyName}",
                     email.AdminAppLaunchedEmailBody(tenant.OwnerName, tenant.OwnerEmail, tenant.CompanyName, planName, tenant.Phone, launch.AppUrl ?? "", ok, output));
         }
