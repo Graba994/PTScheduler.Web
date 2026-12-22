@@ -26,7 +26,11 @@ public class AdsService(
 
     public sealed record Form(int PostId, string Mode, decimal DailyBudget, int Days, int AgeMin, int AgeMax,
         List<(string Id, string Name)> Interests, bool OnInstagram, bool OnFacebook, DateTime? StartUtc = null,
-        string Target = "/register", string? LinkLabel = null);
+        string Target = "/register", string? LinkLabel = null, string? VideoUrl = null);
+
+    /// <summary>Ile czekamy, aż Meta przetworzy film reklamy (pobranie z naszego adresu i kodowanie).</summary>
+    public static TimeSpan VideoWait = TimeSpan.FromMinutes(3);
+    public static TimeSpan VideoPoll = TimeSpan.FromSeconds(10);
 
     public sealed record Row(AdPromotion Promotion, string? LinkCode, int Signups, int Paid);
 
@@ -129,8 +133,31 @@ public class AdsService(
             igMediaId = post.ToInstagram && post.Status == InstagramPostStatus.Published ? post.IgMediaId : null;
             if (fbPostId is null && igMediaId is null) return (false, "Podbić można tylko post opublikowany na Facebooku albo Instagramie.", null);
         }
-        else if (post.Assets.FirstOrDefault(a => a.Kind == "image") is null)
-            return (false, "Reklama „ruch na stronę” potrzebuje grafiki — dodaj ją do posta (filmy: użyj „podbicia” opublikowanej rolki).", null);
+        else if (f.VideoUrl is null && post.Assets.FirstOrDefault(a => a.Kind == "image") is null)
+            return (false, "Reklama „ruch na stronę” potrzebuje grafiki albo filmu — dodaj grafikę do posta (albo wybierz film w kampanii).", null);
+
+        // Film: najpierw do Meta i czekamy na przetworzenie — zanim powstanie kampania, żeby przy błędzie nie zostawiać pustych kampanii.
+        string? videoId = null, videoPicture = null;
+        if (f.Mode == "traffic" && f.VideoUrl is { } videoUrl)
+        {
+            try
+            {
+                videoId = await client.VideoAsync(account.Id, token!, videoUrl, post.Title, ct);
+                var until = DateTime.UtcNow + VideoWait;
+                while (true)
+                {
+                    var (status, picture) = await client.VideoStatusAsync(videoId, token!, ct);
+                    if (status == "error") return (false, "Meta nie przetworzyła filmu (sprawdź, czy film otwiera się w Studiu). Nic nie zostało utworzone.", null);
+                    if (status == "ready" && picture is { Length: > 0 }) { videoPicture = picture; break; }
+                    if (DateTime.UtcNow >= until) return (false, "Meta wciąż przetwarza film — spróbuj utworzyć kampanię za kilka minut. Nic nie zostało utworzone.", null);
+                    await Task.Delay(VideoPoll, ct);
+                }
+            }
+            catch (InstagramApiException ex)
+            {
+                return (false, $"Meta nie przyjęła filmu: {ex.Message} (nic nie zostało utworzone).", null);
+            }
+        }
 
         var title = string.IsNullOrWhiteSpace(post.Title) ? $"Post #{post.Id}" : post.Title;
         var start = f.StartUtc is { } s && s > DateTime.UtcNow ? s : DateTime.UtcNow.AddMinutes(15);
@@ -155,12 +182,20 @@ public class AdsService(
             {
                 var (link, _) = await links.CreateAsync(f.LinkLabel ?? $"Reklama: {title}", "reklama", f.Target);
                 promo.LinkId = link?.Id;
-                var image = await ig.AssetBytesAsync(post.Assets.First(a => a.Kind == "image").Token)
-                            ?? throw new InstagramApiException("Nie znaleziono grafiki posta.");
-                var hash = await client.ImageHashAsync(account.Id, token!, image, ct);
                 var message = LinkService.ForInstagram(post.Caption).Replace(LinkService.InstagramText, "link poniżej");
-                promo.CreativeId = await client.LinkCreativeAsync(account.Id, token!, name, page.ExternalId!, igUserId,
-                    message.Length > 1500 ? message[..1500] : message, title.Length > 40 ? title[..40] : title, links.Url(link!.Code), hash, ct);
+                message = message.Length > 1500 ? message[..1500] : message;
+                var headline = title.Length > 40 ? title[..40] : title;
+                if (videoId is not null)
+                    promo.CreativeId = await client.VideoCreativeAsync(account.Id, token!, name, page.ExternalId!, igUserId, message, headline,
+                        links.Url(link!.Code), videoId, videoPicture!, ct);
+                else
+                {
+                    var image = await ig.AssetBytesAsync(post.Assets.First(a => a.Kind == "image").Token)
+                                ?? throw new InstagramApiException("Nie znaleziono grafiki posta.");
+                    var hash = await client.ImageHashAsync(account.Id, token!, image, ct);
+                    promo.CreativeId = await client.LinkCreativeAsync(account.Id, token!, name, page.ExternalId!, igUserId, message, headline,
+                        links.Url(link!.Code), hash, ct);
+                }
             }
             else promo.CreativeId = await client.PostCreativeAsync(account.Id, token!, name, f.OnFacebook ? fbPostId : null, igMediaId, igUserId, ct);
             promo.AdId = await client.AdAsync(account.Id, token!, promo.AdSetId, promo.CreativeId, name, ct);

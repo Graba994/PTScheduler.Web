@@ -20,12 +20,13 @@ public class MarketingHub(
     LaunchAgent agent,
     StudioService studio,
     StudioVideos videos,
-    TipVideos tips)
+    TipVideos tips,
+    StudioSimilar similar)
 {
     // ── Kolejka ──────────────────────────────────────────────────────
 
     /// <summary>Rodzaj sprawy — decyduje o przycisku w kolejce.</summary>
-    public enum TodoKind { Post, Script, Video, Publish, Comment, Messages, Campaign, Group, Problem }
+    public enum TodoKind { Post, Script, Video, Publish, Comment, Messages, Campaign, Group, Problem, Similar }
 
     /// <summary>Jedna sprawa do załatwienia. <paramref name="Key"/> — id posta, filmu, kampanii, komentarza albo zakładka.</summary>
     public sealed record Todo(TodoKind Kind, string Key, string Title, string Detail, string? Suggestion = null, InstagramPost? Post = null, StudioVideo? Video = null);
@@ -58,7 +59,8 @@ public class MarketingHub(
             var name = FilmName(v);
             switch (v.Status)
             {
-                case StudioVideoStatus.ScriptReview: todo.Add(new(TodoKind.Script, v.Id.ToString(), name, "Scenariusz gotowy — przeczytaj i zaakceptuj", Video: v)); break;
+                case StudioVideoStatus.ScriptReview: todo.Add(new(TodoKind.Script, v.Id.ToString(), name,
+                    v.Similar is { Length: > 0 } like ? $"Scenariusz gotowy, ale podobny do {like} — przeczytaj albo usuń" : "Scenariusz gotowy — przeczytaj i zaakceptuj", Video: v)); break;
                 case StudioVideoStatus.VideoReview: todo.Add(new(TodoKind.Video, v.Id.ToString(), name, QaLine(v.QaJson), Video: v)); break;
                 case StudioVideoStatus.ReadyToPublish: todo.Add(new(TodoKind.Publish, v.Id.ToString(), name, "Zaakceptowany — wstaw do planu publikacji", Video: v)); break;
                 case StudioVideoStatus.Failed: todo.Add(new(TodoKind.Problem, $"film:{v.Id}", name, "Film utknął — ponów albo sprawdź powód", Video: v)); break;
@@ -85,6 +87,11 @@ public class MarketingHub(
             todo.Add(new(TodoKind.Campaign, c.Id.ToString(), c.Name,
                 c.Status == AdCampaignStatus.Failed ? "Meta odrzuciła kampanię — sprawdź powód" : $"Gotowa, wstrzymana · {c.DailyBudget:0.##} zł/dzień — ruszy po Twoim potwierdzeniu"));
         }
+
+        // Podobne filmy — jedna pozycja na wszystkie pary z propozycją usunięcia.
+        var pairs = (await similar.PairsAsync()).Count(p => p.DeleteId is not null);
+        if (pairs > 0) todo.Add(new(TodoKind.Similar, "filmy", $"{pairs} {Pl(pairs, "para podobnych filmów", "pary podobnych filmów", "par podobnych filmów")}",
+            "Mówią prawie to samo — przejrzyj i usuń zbędne (z propozycją, który)"));
 
         foreach (var g in await groups.DueTodayAsync())
             todo.Add(new(TodoKind.Group, g.Id.ToString(), g.Name, "Dziś można się promować w tej grupie — AI napisze post"));
@@ -114,7 +121,8 @@ public class MarketingHub(
         TodoKind.Comment => 5,
         TodoKind.Messages => 6,
         TodoKind.Campaign => 7,
-        _ => 8
+        TodoKind.Similar => 8,
+        _ => 9
     };
 
     public static string FilmName(StudioVideo v) =>
@@ -230,11 +238,12 @@ public class MarketingHub(
     }
 
     /// <summary>Film z AI: materiał w Studiu + film; zwraca id filmu.</summary>
-    public async Task<(int VideoId, string? Error)> CreateFilmAsync(string brief, bool garmin = false)
+    /// <param name="allowSimilar">Checkbox „Pozwól na podobny” — bez kontroli powtórek.</param>
+    public async Task<(int VideoId, string? Error)> CreateFilmAsync(string brief, bool garmin = false, bool allowSimilar = false)
     {
         var (id, error) = await studio.CreateAsync(StudioKind.Video, brief, garmin, false);
         if (error is not null) return (0, error);
-        var (videoId, videoError) = await videos.CreateAsync(id, brief, garmin, false);
+        var (videoId, videoError) = await videos.CreateAsync(id, brief, garmin, false, allowSimilar: allowSimilar);
         if (videoError is not null) { await studio.DeleteAsync(id); return (0, videoError); }
         return (videoId, null);
     }

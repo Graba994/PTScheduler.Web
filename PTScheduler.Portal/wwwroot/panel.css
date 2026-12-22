@@ -1816,3 +1816,22 @@ legend.mk-q { margin-top: 0; }
 [data-bs-theme="dark"] .mk-kpis > div, [data-bs-theme="dark"] .mk-item, [data-bs-theme="dark"] .mk-modal, [data-bs-theme="dark"] .mk-kind,
 [data-bs-theme="dark"] .mk-chips button, [data-bs-theme="dark"] .mk-tip, [data-bs-theme="dark"] .mk-mode, [data-bs-theme="dark"] .mk-details { background: var(--bs-body-bg); }
 [data-bs-theme="dark"] .mk-item-quiet { background: transparent; }
+
+/* Podobne filmy */
+.mk-similar { border: 1px solid var(--warn-bd); background: var(--warn-bg); border-radius: 1rem; padding: .9rem 1rem; margin-bottom: 1rem; }
+.mk-similar-head { display: flex; flex-direction: column; gap: .15rem; margin-bottom: .6rem; }
+.mk-similar-head h2 { font-size: 1rem; font-weight: 800; margin: 0; color: var(--ink); }
+.mk-similar-head span { font-size: .85rem; color: var(--ink-3); }
+.mk-similar-pair { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; padding: .6rem 0; border-top: 1px solid var(--warn-bd); }
+.mk-similar-films { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .5rem; flex: 1 1 420px; }
+.mk-similar-film { display: flex; flex-direction: column; gap: .15rem; padding: .55rem .7rem; border: 1px solid var(--card-bd); border-radius: .8rem; background: #fff; color: var(--ink); text-decoration: none; min-width: 0; }
+.mk-similar-film b { font-size: .88rem; overflow-wrap: anywhere; }
+.mk-similar-film small { color: var(--muted); font-size: .75rem; }
+.mk-similar-film .pp-chip { align-self: flex-start; font-size: .68rem; }
+.mk-similar-film.is-drop { border-color: var(--danger-bd); }
+.mk-similar-film:hover b { color: var(--accent); }
+.mk-similar-score { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--ink); color: #fff; font-size: .72rem; font-weight: 800; padding: .15rem .45rem; border-radius: 999px; font-variant-numeric: tabular-nums; }
+.mk-similar .mk-acts { align-items: center; }
+@media (max-width: 560px) { .mk-similar-films { grid-template-columns: minmax(0, 1fr); } }
+[data-bs-theme="dark"] .mk-similar-film { background: var(--bs-body-bg); }
+.mkt-sub.active .text-muted { color: #cbd5e1 !important; }

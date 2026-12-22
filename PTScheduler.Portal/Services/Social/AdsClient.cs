@@ -158,6 +158,37 @@ public class AdsClient(IHttpClientFactory httpFactory, IConfiguration? config = 
                ?? throw new InstagramApiException("Meta nie zwróciła id kreacji.");
     }
 
+    /// <summary>Film do kreacji: Meta sama pobiera plik z publicznego (podpisanego) adresu → id filmu.</summary>
+    public async Task<string> VideoAsync(string act, string token, string fileUrl, string title, CancellationToken ct = default) =>
+        Str(await Post($"{act}/advideos", new() { ["file_url"] = fileUrl, ["name"] = title }, token, ct), "id")
+        ?? throw new InstagramApiException("Meta nie przyjęła filmu reklamy.");
+
+    /// <summary>Stan przetwarzania filmu: gotowy (ready), błąd (error) albo w toku; okładka z Meta, gdy już jest.</summary>
+    public async Task<(string Status, string? Picture)> VideoStatusAsync(string videoId, string token, CancellationToken ct = default)
+    {
+        var j = await Get(videoId, "fields=status,picture", token, ct);
+        var status = j.TryGetProperty("status", out var st) && st.ValueKind == JsonValueKind.Object ? Str(st, "video_status") ?? "" : "";
+        return (status, Str(j, "picture"));
+    }
+
+    /// <summary>Kreacja „ruch na stronę” z filmem: film, okładka, tekst, link (śledzący) i przycisk „Zarejestruj się”.</summary>
+    public async Task<string> VideoCreativeAsync(string act, string token, string name, string pageId, string? instagramUserId, string message,
+        string headline, string link, string videoId, string imageUrl, CancellationToken ct = default)
+    {
+        var spec = new Dictionary<string, object>
+        {
+            ["page_id"] = pageId,
+            ["video_data"] = new
+            {
+                video_id = videoId, message, title = headline, image_url = imageUrl,
+                call_to_action = new { type = "SIGN_UP", value = new { link } }
+            }
+        };
+        if (instagramUserId is { Length: > 0 }) spec["instagram_user_id"] = instagramUserId;
+        return Str(await Post($"{act}/adcreatives", new() { ["name"] = name, ["object_story_spec"] = JsonSerializer.Serialize(spec) }, token, ct), "id")
+               ?? throw new InstagramApiException("Meta nie zwróciła id kreacji.");
+    }
+
     /// <summary>Kreacja „podbicie posta”: istniejący post z Facebooka (object_story_id) albo z Instagrama (source_instagram_media_id).</summary>
     public async Task<string> PostCreativeAsync(string act, string token, string name, string? facebookPostId, string? instagramMediaId,
         string? instagramUserId, CancellationToken ct = default)

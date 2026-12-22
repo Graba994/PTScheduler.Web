@@ -3890,6 +3890,9 @@ namespace PTScheduler.Portal.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<bool>("AllowSimilar")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Brief")
                         .IsRequired()
                         .HasMaxLength(2000)

@@ -265,8 +265,8 @@ public static class AdRules
 
     // ── Bez powtórek ─────────────────────────────────────────────────
 
-    /// <summary>Zrobiony już film: tytuł, hak (lektor sceny 0) i układ ujęć — scenarzysta ma się od nich odróżnić.</summary>
-    public sealed record FilmSummary(int Id, string Title, string Hook, string Shape, string Brief = "");
+    /// <summary>Zrobiony już film: tytuł, hak (lektor sceny 0), układ ujęć i cały tekst lektora — scenarzysta ma się od nich odróżnić.</summary>
+    public sealed record FilmSummary(int Id, string Title, string Hook, string Shape, string Brief = "", string Body = "");
 
     /// <summary>Od tego podobieństwa (0–1) nowy scenariusz uznajemy za powtórkę: jedno ponowienie, potem ostrzeżenie.</summary>
     public const double SimilarThreshold = 0.5;
@@ -280,23 +280,43 @@ public static class AdRules
     {
         var list = scenes.ToList();
         var shape = string.Join(">", list.Select(s => Template(StoryOf(TryParse(s.StoryJson))).Replace("ad-", "")).Where(t => t.Length > 0));
-        return new FilmSummary(id, title, list.Count > 0 ? list[0].Text : "", shape, brief);
+        return new FilmSummary(id, title, list.Count > 0 ? list[0].Text : "", shape, brief, string.Join(" ", list.Select(s => s.Text)));
     }
 
     public static FilmSummary Summary(Draft d) =>
-        new(0, d.Title, d.Scenes.Count > 0 ? d.Scenes[0].Text : "", string.Join(">", d.Scenes.Select(s => Template(s.Story).Replace("ad-", ""))));
+        new(0, d.Title, d.Scenes.Count > 0 ? d.Scenes[0].Text : "", string.Join(">", d.Scenes.Select(s => Template(s.Story).Replace("ad-", ""))),
+            Body: string.Join(" ", d.Scenes.Select(s => s.Text)));
 
     /// <summary>
-    /// Podobieństwo dwóch filmów 0–1: wspólne słowa tytułu, haka i briefu (rdzenie, bez krótkich słów) — 70% — oraz ten sam układ ujęć — 30%.
-    /// Liczone lokalnie, bez AI.
+    /// Podobieństwo dwóch filmów 0–1, liczone lokalnie, bez AI. Wspólne rdzenie słów tytułu, haka i briefu oraz układ ujęć;
+    /// gdy oba filmy mają tekst lektora — także wspólne słowa całego tekstu (40%), bo dwa filmy o tym samym mówią podobnie
+    /// nawet przy innym tytule. Układ ujęć: ten sam = 1, częściowo wspólny = udział wspólnej kolejności.
     /// </summary>
     public static double Similarity(FilmSummary a, FilmSummary b)
     {
-        var wa = Stems($"{a.Title} {a.Hook} {a.Brief}");
-        var wb = Stems($"{b.Title} {b.Hook} {b.Brief}");
-        var words = wa.Count == 0 || wb.Count == 0 ? 0 : (double)wa.Intersect(wb).Count() / wa.Union(wb).Count();
-        var shape = a.Shape.Length > 0 && a.Shape == b.Shape ? 1 : 0;
-        return Math.Round(0.7 * words + 0.3 * shape, 2);
+        var head = Jaccard(Stems($"{a.Title} {a.Hook} {a.Brief}"), Stems($"{b.Title} {b.Hook} {b.Brief}"));
+        var shape = ShapeSimilarity(a.Shape, b.Shape);
+        if (a.Body.Length == 0 || b.Body.Length == 0) return Math.Round(0.7 * head + 0.3 * (shape == 1 ? 1 : 0), 2);
+        // Teksty lektora o różnych tematach i tak dzielą trochę słów (grafik, termin…) — skala 1,6 rozciąga zakres „naprawdę podobnych”.
+        var body = Math.Min(1, 1.6 * Jaccard(Stems(a.Body), Stems(b.Body)));
+        return Math.Round(0.4 * head + 0.4 * body + 0.2 * shape, 2);
+    }
+
+    private static double Jaccard(HashSet<string> a, HashSet<string> b) =>
+        a.Count == 0 || b.Count == 0 ? 0 : (double)a.Intersect(b).Count() / a.Union(b).Count();
+
+    /// <summary>Układ ujęć: 1 — identyczny, inaczej długość najdłuższego wspólnego podciągu / dłuższy układ.</summary>
+    public static double ShapeSimilarity(string a, string b)
+    {
+        if (a.Length == 0 || b.Length == 0) return 0;
+        if (a == b) return 1;
+        var x = a.Split('>');
+        var y = b.Split('>');
+        var dp = new int[x.Length + 1, y.Length + 1];
+        for (var i = 1; i <= x.Length; i++)
+            for (var j = 1; j <= y.Length; j++)
+                dp[i, j] = x[i - 1] == y[j - 1] ? dp[i - 1, j - 1] + 1 : Math.Max(dp[i - 1, j], dp[i, j - 1]);
+        return Math.Round((double)dp[x.Length, y.Length] / Math.Max(x.Length, y.Length), 2);
     }
 
     public static (FilmSummary Film, double Score)? MostSimilar(FilmSummary draft, IEnumerable<FilmSummary> existing) =>

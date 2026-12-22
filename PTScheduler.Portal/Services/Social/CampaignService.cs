@@ -301,29 +301,9 @@ public class CampaignService(
         string? metaError = null;
         if (PlatformKeys(c).Contains("meta"))
         {
-            if (c.Visual != "grafika" || c.ImageId is not int imageId)
-                metaError = "Meta przez API przyjmuje w kreatorze grafikę. Film: opublikuj rolkę i podbij ją w „Promocje Meta” — albo wgraj z paczki.";
-            else
-            {
-                var bytes = await kit.BytesAsync(imageId);
-                if (bytes is null) metaError = "Nie znaleziono grafiki w Bibliotece.";
-                else
-                {
-                    // Post-nośnik reklamy: szkic z grafiką i tekstem (nie publikuje się sam — to tylko kreacja dla Meta).
-                    var postId = await ig.CreatePostAsync(InstagramPostKind.Image, Clip(c.Headline, 40), "reklama", "kampania");
-                    await ig.SavePostAsync(postId, Clip(c.Headline, 40), c.Body, InstagramPostKind.Image, "reklama", true);
-                    var (photoOk, photoMsg) = await ig.AddPhotoAsync(postId, bytes);
-                    if (!photoOk) metaError = photoMsg;
-                    else
-                    {
-                        var form = new AdsService.Form(postId, "traffic", c.DailyBudget, c.Days, c.AgeMin, c.AgeMax, Interests(c), true, true,
-                            Target: TargetOf(c), LinkLabel: $"Kampania: {c.Name} · Meta");
-                        var (ok, message, pid) = await ads.CreateAsync(form, ct);
-                        if (ok) promotionId = pid;
-                        else metaError = message;
-                    }
-                }
-            }
+            var (ok, message, pid) = c.Visual == "film" ? await MetaFilmAsync(c, ct) : await MetaImageAsync(c, ct);
+            if (ok) promotionId = pid;
+            else metaError = message;
         }
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
@@ -342,6 +322,56 @@ public class CampaignService(
         else if (metaError is not null) parts.Add($"Meta: {metaError.TrimEnd('.')} — dodaliśmy ją do paczki");
         if (map.Count > 0) parts.Add("paczka dla pozostałych platform gotowa do pobrania");
         return (true, string.Join("; ", parts) + ".");
+    }
+
+    private AdsService.Form MetaForm(AdCampaign c, int postId, string? videoUrl = null) =>
+        new(postId, "traffic", c.DailyBudget, c.Days, c.AgeMin, c.AgeMax, Interests(c), true, true,
+            Target: TargetOf(c), LinkLabel: $"Kampania: {c.Name} · Meta", VideoUrl: videoUrl);
+
+    /// <summary>Meta z grafiką: post-nośnik (szkic, nie publikuje się sam) z grafiką i tekstem → reklama WSTRZYMANA.</summary>
+    private async Task<(bool Ok, string Message, int? Id)> MetaImageAsync(AdCampaign c, CancellationToken ct)
+    {
+        if (c.ImageId is not int imageId) return (false, "Wybierz grafikę reklamy.", null);
+        var bytes = await kit.BytesAsync(imageId);
+        if (bytes is null) return (false, "Nie znaleziono grafiki w Bibliotece.", null);
+        var postId = await ig.CreatePostAsync(InstagramPostKind.Image, Clip(c.Headline, 40), "reklama", "kampania");
+        await ig.SavePostAsync(postId, Clip(c.Headline, 40), c.Body, InstagramPostKind.Image, "reklama", true);
+        var (photoOk, photoMsg) = await ig.AddPhotoAsync(postId, bytes);
+        if (!photoOk) return (false, photoMsg, null);
+        return await ads.CreateAsync(MetaForm(c, postId), ct);
+    }
+
+    /// <summary>
+    /// Meta z filmem ze Studia: Meta pobiera film z podpisanego adresu /media/film/…, przetwarza go (do kilku minut),
+    /// a reklama „ruch na stronę” powstaje z filmem, tekstem i przyciskiem — WSTRZYMANA. Post-nośnik to szkic rolki.
+    /// </summary>
+    private async Task<(bool Ok, string Message, int? Id)> MetaFilmAsync(AdCampaign c, CancellationToken ct)
+    {
+        if (c.FilmId is not int filmId) return (false, "Wybierz film ze Studia.", null);
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var film = await db.StudioVideos.AsNoTracking().FirstOrDefaultAsync(v => v.Id == filmId, ct);
+        if (film is null) return (false, "Nie ma już tego filmu w Studiu.", null);
+        if (film.RenderedAt is null || film.Status is not (StudioVideoStatus.VideoReview or StudioVideoStatus.ReadyToPublish or StudioVideoStatus.Published))
+            return (false, "Film nie jest jeszcze gotowy — zaakceptuj go w Studiu, potem utwórz kampanię.", null);
+        var url = await films.PublicUrlAsync(film);
+        var postId = await ig.CreatePostAsync(InstagramPostKind.Reel, Clip(c.Headline, 40), "reklama", "kampania");
+        await ig.SavePostAsync(postId, Clip(c.Headline, 40), c.Body, InstagramPostKind.Reel, "reklama", true);
+        var (videoOk, videoMsg) = await ig.AddVideoAsync(postId, url);
+        if (!videoOk) return (false, videoMsg, null);
+        return await ads.CreateAsync(MetaForm(c, postId, url), ct);
+    }
+
+    /// <summary>Kampania, która nie powstała, wraca do szkicu — można ją poprawić i utworzyć ponownie.</summary>
+    public async Task<bool> ReopenAsync(int id)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        var c = await db.AdCampaigns.FirstOrDefaultAsync(x => x.Id == id);
+        if (c is null || c.Status != AdCampaignStatus.Failed) return false;
+        c.Status = AdCampaignStatus.Draft;
+        c.Error = null;
+        c.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        return true;
     }
 
     /// <summary>Uruchomienie po potwierdzeniu pełnej kwoty — tylko w ramach limitu miesięcznego.</summary>
