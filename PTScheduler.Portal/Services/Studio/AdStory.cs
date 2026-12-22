@@ -19,7 +19,34 @@ public static class AdStory
         - „Rozmowa z Hantelkiem”: szybki dialog trenera z maskotką, humor z sytuacji, konkretna funkcja w odpowiedzi.
         - „Zrób to w minutę”: wyzwanie na czas — od zera do działającej rzeczy (np. zapisy online) z odliczaniem.
         - „Zanim / po”: tydzień trenera przed i po — porównanie jednym rytmem, bez przesady.
+        - „Przedstawienie”: Hantelek wita się w imieniu marki („Cześć! Jestem Hantly — aplikacja dla trenerów personalnych”), potem 3 najważniejsze korzyści, każda jednym konkretnym obrazem, i zaproszenie.
         """;
+
+    // ── Seria „Cześć, jestem Hantly” ─────────────────────────────────
+
+    /// <summary>Znacznik w briefie: film przedstawiający markę (bez koncepcji do wyboru i bez haka-scenki z SMS-em).</summary>
+    public const string IntroMarker = "FORMAT: Przedstawienie Hantly";
+
+    public sealed record IntroVariant(string Key, string Label, string Focus, int Seconds);
+
+    /// <summary>Warianty serii — każdy z innym zestawem korzyści (do testów A/B w reklamach). Korzyści tylko z wiedzy o produkcie.</summary>
+    public static readonly IntroVariant[] IntroSeries =
+    [
+        new("grafik", "Zapisy i grafik", "klienci sami rezerwują wolne godziny o każdej porze, przypomnienia przed treningiem, wolne okienka i lista rezerwowa", 25),
+        new("pieniadze", "Pakiety i płatności", "pakiety treningów, które same się odliczają, płatności online albo na miejscu, widać, kto zalega — bez zeszytu", 25),
+        new("klienci", "Plany i postępy klientów", "plany treningowe w telefonie klienta, zapis treningów i postępów, wiadomości z klientem w jednej aplikacji", 25),
+        new("krotka", "Krótka — trzy w jednym", "trzy najmocniejsze korzyści naraz: zapisy online, pakiety i płatności, plany treningowe — szybko, po jednym zdaniu", 15),
+    ];
+
+    public static string IntroBrief(IntroVariant v) => $"""
+        {IntroMarker} — wariant „{v.Label}”.
+        Otwarcie (pierwsze słowa lektora, Hantelek mówi w imieniu marki): „Cześć! Jestem Hantly — aplikacja dla trenerów personalnych.” Możesz minimalnie dopasować szyk, sens zostaje.
+        Pierwsza scena: ad-mascot (Hantelek macha) albo ad-scene z Hantelkiem jako bohaterem — bez SMS-ów i bez scenki z problemem.
+        Potem 3 najważniejsze korzyści: {v.Focus}. Każda korzyść = jedna scena z konkretem (prawdziwy ekran, powiadomienia, typografia albo ilustracja), jedno krótkie zdanie lektora.
+        Długość ok. {v.Seconds} s. Na końcu ad-cta z zaproszeniem do sprawdzenia za darmo.
+        """;
+
+    public static bool IsIntro(string? brief) => brief?.Contains(IntroMarker, StringComparison.Ordinal) == true;
 
     public sealed record Concept(string Format, string Hook, string Story, string Feature, string Emotion);
 
@@ -44,7 +71,8 @@ public static class AdStory
         """;
 
     public const string Rubric = """
-        - hak (0–10): czy pierwsze 1,5 s zatrzymuje kciuk — konkretna sytuacja, napięcie albo zaskoczenie, bez wstępów.
+        - hak (0–10): czy pierwsze 1,5 s zatrzymuje kciuk — konkretna sytuacja, napięcie albo zaskoczenie, bez wstępów
+          (w przedstawieniu marki: ciepłe, pewne powitanie i jasne „czym jest Hantly” od pierwszego zdania).
         - historia (0–10): jedna osoba, jeden wątek, przyczyna → skutek; widz chce wiedzieć, co dalej; puenta wraca do haka.
         - produkt (0–10): widać prawdziwą funkcję Hantly i jej skutek dla trenera; zgodne z wiedzą o produkcie.
         - obraz (0–10): każde ujęcie pokazuje to, o czym mówi lektor; zmiana obrazu co 3–5 s; napisy dopowiadają, nie powtarzają.
