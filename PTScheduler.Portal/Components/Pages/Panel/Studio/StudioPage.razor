@@ -364,6 +364,8 @@
     private string _direction = "Z życia trenera", _topic = "";
     [SupplyParameterFromQuery(Name = "temat")] public string? Topic { get; set; }
     [SupplyParameterFromQuery(Name = "format")] public string? Format { get; set; }
+    /// <summary>?ustawienia=1 — od razu otwarta szuflada ustawień (link z Marketing → Ustawienia).</summary>
+    [SupplyParameterFromQuery(Name = "ustawienia")] public string? OpenSettings { get; set; }
     private StudioKind _kind = StudioKind.Video;
     private StudioVideos.ShortStory _story = StudioVideos.Stories[0];
     private bool _shortCut;
@@ -387,6 +389,7 @@
         if (!string.IsNullOrWhiteSpace(Topic)) _brief = R.Cut(Topic, 1800);
         if (Format == "post") _kind = StudioKind.Post;
         if (Format == "reklama") _kind = StudioKind.Ads;
+        _settingsOpen = OpenSettings == "1";
         _aiOff = await AiSvc.UnavailableReasonAsync();
         _opt = await Studio.OptionsAsync();
         _model = _opt.Model;

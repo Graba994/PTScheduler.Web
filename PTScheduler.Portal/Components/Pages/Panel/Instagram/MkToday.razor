@@ -1,0 +1,311 @@
+@using PTScheduler.Portal.Services.Marketing
+@using PTScheduler.Portal.Services.Social
+@inject MarketingHub Hub
+@inject CampaignService Campaigns
+@inject LaunchAgent Agent
+@inject InstagramService Ig
+
+@* Dziś: faza startu i cztery liczby, potem kolejka „Czeka na Ciebie” — każdą sprawę kończysz tu, jednym kliknięciem —
+   i „W drodze”, czyli to, co powstaje bez Ciebie. Kampanie płatne uruchamia się dalej na ich stronie (potwierdzenie kwoty). *@
+
+@if (_today is null || _o is null)
+{
+    <div class="text-muted small py-4 text-center"><span class="spinner-border spinner-border-sm me-2"></span>Wczytuję…</div>
+}
+else
+{
+    var o = _o;
+    <div class="mk-phase">
+        <div class="mk-phase-text">
+            <span class="mk-phase-eyebrow">@(o.RegistrationClosed && o.OpensAt is { } opens ? $"Start zapisów · {RegistrationLockService.Friendly(opens)}" : "Po starcie zapisów")</span>
+            <strong>@LaunchPlan.Label(_phase)@(_days > 0 ? $" — {_days} {MarketingHub.Pl(_days, "dzień", "dni", "dni")} do startu" : "").@(o.RegistrationClosed ? $" Na liście oczekujących: {o.Waitlist}." : "")</strong>
+            <ol class="mk-phase-track" aria-label="Fazy kampanii startu">
+                @foreach (var ph in Enum.GetValues<LaunchPlan.Phase>())
+                {
+                    <li class="@(ph == _phase ? "is-now" : ph < _phase ? "is-done" : "")" aria-current="@(ph == _phase ? "step" : null)">@LaunchPlan.Label(ph)</li>
+                }
+            </ol>
+        </div>
+        @if (o.RegistrationClosed)
+        {
+            <a class="btn btn-light fw-semibold" href="/panel/marketing/kampania?szablon=odliczanie"><i class="bi bi-megaphone me-1"></i>Kampania „Odliczanie”</a>
+        }
+    </div>
+
+    <div class="mk-kpis">
+        <div><b>@Money(o.Spent)</b><span>wydane z @Money(o.Limit)</span></div>
+        <div><b>@o.Clicks.ToString("N0", Pl)</b><span>wejść z linków kampanii</span></div>
+        <div><b>@(o.WaitlistFromAds + o.Accounts)</b><span>zapisów i kont z kampanii</span></div>
+        <div><b>@(_followers?.ToString("N0", Pl) ?? "—")</b><span>obserwujących na Instagramie</span></div>
+    </div>
+
+    <div class="mk-sec">
+        <h2>Czeka na Ciebie@(Left > 0 ? $" ({Left})" : "")</h2>
+        @if (_today.Todo.Count(t => t.Kind == MarketingHub.TodoKind.Post && !_done.Contains(Key(t))) > 1)
+        {
+            <button type="button" class="btn btn-outline-primary btn-sm" disabled="@_busy" @onclick="ApproveAllAsync"><i class="bi bi-check2-all me-1"></i>Zatwierdź wszystkie posty</button>
+        }
+    </div>
+
+    @if (Left == 0)
+    {
+        <div class="mk-clear">
+            <i class="bi bi-emoji-smile"></i>
+            <div>
+                <b>Wszystko załatwione.</b>
+                <span>@(_automat == LaunchAgent.Off ? "Nowe treści zrobisz przyciskiem „Utwórz” — albo włącz Automat." : "Automat przygotuje kolejne treści — zajrzą tu do akceptacji.")</span>
+            </div>
+        </div>
+    }
+
+    <div class="mk-list">
+        @foreach (var t in _today.Todo)
+        {
+            var item = t;
+            var key = Key(item);
+            var done = _done.Contains(key);
+            <div class="mk-item @(done ? "is-done" : "") @(item.Kind == MarketingHub.TodoKind.Problem ? "is-problem" : "")" @key="key">
+                @Thumb(item)
+                <div class="mk-item-body">
+                    <span class="pp-chip pp-tone-@Tone(item.Kind)">@Chip(item.Kind)</span>
+                    <b>@item.Title</b>
+                    <span class="mk-item-detail">@(item.Kind == MarketingHub.TodoKind.Comment ? $"„{item.Detail}”" : item.Detail)</span>
+                </div>
+                @if (done)
+                {
+                    <span class="mk-item-done"><i class="bi bi-check2-circle me-1"></i>@(_doneText.GetValueOrDefault(key) ?? "Załatwione")</span>
+                }
+                else if (item.Kind == MarketingHub.TodoKind.Comment)
+                {
+                    <div class="mk-reply">
+                        @if (_drafts.TryGetValue(item.Key, out var draft))
+                        {
+                            <textarea class="form-control" rows="2" maxlength="1000" aria-label="Odpowiedź na komentarz @item.Title"
+                                      value="@draft" @oninput='e => _drafts[item.Key] = e.Value?.ToString() ?? ""'></textarea>
+                            <small class="text-muted">Szkic od AI — zmień, jeśli chcesz. Bez danych klientów, tylko fakty o Hantly.</small>
+                            <div class="mk-acts">
+                                <button type="button" class="btn btn-success btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(_drafts[item.Key]))" @onclick="() => ReplyAsync(item)"><i class="bi bi-send me-1"></i>Wyślij</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@_busy" @onclick="() => SuggestAsync(item)">Inna wersja</button>
+                                <button type="button" class="btn btn-link btn-sm text-muted" disabled="@_busy" @onclick="() => SkipAsync(item)">Pomiń</button>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="mk-acts">
+                                <button type="button" class="btn btn-primary btn-sm" disabled="@_busy" @onclick="() => SuggestAsync(item)"><i class="bi bi-stars me-1"></i>@(_suggesting == item.Key ? "Piszę…" : "Napisz odpowiedź")</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@_busy" @onclick='() => _drafts[item.Key] = ""'>Odpowiem sam</button>
+                                <button type="button" class="btn btn-link btn-sm text-muted" disabled="@_busy" @onclick="() => SkipAsync(item)">Pomiń</button>
+                            </div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="mk-acts">
+                        @switch (item.Kind)
+                        {
+                            case MarketingHub.TodoKind.Post:
+                                <button type="button" class="btn btn-success btn-sm" disabled="@_busy" @onclick="() => ApproveAsync(item)"><i class="bi bi-check2 me-1"></i>Zatwierdź</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" @onclick='() => Go.InvokeAsync(("plan", int.Parse(item.Key)))'>Otwórz</button>
+                                break;
+                            case MarketingHub.TodoKind.Script:
+                                <a class="btn btn-primary btn-sm" href="/panel/studio/film/@item.Key">Przeczytaj i zaakceptuj</a>
+                                break;
+                            case MarketingHub.TodoKind.Video:
+                                <a class="btn btn-primary btn-sm" href="/panel/studio/film/@item.Key">Obejrzyj i zaakceptuj</a>
+                                break;
+                            case MarketingHub.TodoKind.Publish:
+                                <a class="btn btn-primary btn-sm" href="/panel/studio/film/@item.Key#publikacja">Wstaw do planu</a>
+                                break;
+                            case MarketingHub.TodoKind.Messages:
+                                <button type="button" class="btn btn-primary btn-sm" @onclick='() => Go.InvokeAsync(("wiadomosci", null))'>Odpowiedz</button>
+                                break;
+                            case MarketingHub.TodoKind.Campaign:
+                                <a class="btn btn-primary btn-sm" href="/panel/marketing/kampania/@item.Key">Sprawdź i uruchom</a>
+                                break;
+                            case MarketingHub.TodoKind.Group:
+                                <button type="button" class="btn btn-primary btn-sm" @onclick='() => Go.InvokeAsync(("grupy", null))'>Napisz post</button>
+                                break;
+                            default:
+                                @if (item.Key.StartsWith("film:", StringComparison.Ordinal))
+                                {
+                                    <a class="btn btn-outline-danger btn-sm" href="/panel/studio/film/@item.Key[5..]">Zobacz</a>
+                                }
+                                else
+                                {
+                                    <button type="button" class="btn btn-outline-danger btn-sm" @onclick='() => Go.InvokeAsync((item.Key, null))'>Napraw</button>
+                                }
+                                break;
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </div>
+
+    @if (_error is not null)
+    {
+        <div class="alert alert-danger py-2 small mt-2" role="alert">@_error</div>
+    }
+
+    <div class="mk-sec"><h2>W drodze <span class="text-muted fw-normal">— nic nie musisz robić</span></h2></div>
+    @if (_today.Flight.Count == 0)
+    {
+        <p class="text-muted small mb-0">Nic się teraz nie tworzy ani nie czeka na publikację.</p>
+    }
+    else
+    {
+        <div class="mk-list">
+            @foreach (var f in _today.Flight)
+            {
+                <div class="mk-item mk-item-quiet" @key='$"f-{f.Video?.Id}-{f.Post?.Id}"'>
+                    @if (f.Post is { } p) { <IgThumb Post="p" Class="mk-thumb" /> }
+                    else { <span class="mk-thumb mk-thumb-film"><i class="bi @(f.Label == "Poradnik" ? "bi-mortarboard" : "bi-film")"></i></span> }
+                    <div class="mk-item-body">
+                        <span class="pp-chip pp-tone-ok">@f.Label</span>
+                        <b>@f.Title</b>
+                        <span class="mk-item-detail">@f.Detail</span>
+                    </div>
+                    <div class="mk-acts">
+                        @if (f.Video is { } v) { <a class="btn btn-link btn-sm" href="/panel/studio/film/@v.Id">Podgląd</a> }
+                        else if (f.Post is { } post) { <button type="button" class="btn btn-link btn-sm" @onclick='() => Go.InvokeAsync(("plan", post.Id))'>Podgląd</button> }
+                    </div>
+                </div>
+            }
+        </div>
+    }
+}
+
+@code {
+    [Parameter] public EventCallback<(string, int?)> Go { get; set; }
+    [Parameter] public EventCallback<(bool, string)> Flash { get; set; }
+    /// <summary>Po każdej akcji — odświeża liczniki w zakładkach.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private static readonly System.Globalization.CultureInfo Pl = new("pl-PL");
+
+    private MarketingHub.Today? _today;
+    private CampaignService.Overview? _o;
+    private LaunchPlan.Phase _phase;
+    private int _days;
+    private int? _followers;
+    private string _automat = LaunchAgent.Off;
+    private readonly HashSet<string> _done = [];
+    private readonly Dictionary<string, string> _doneText = [];
+    private readonly Dictionary<string, string> _drafts = [];
+    private string? _suggesting, _error;
+    private bool _busy;
+
+    private int Left => _today?.Todo.Count(t => !_done.Contains(Key(t))) ?? 0;
+
+    private static string Key(MarketingHub.Todo t) => $"{t.Kind}:{t.Key}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _o = await Campaigns.OverviewAsync();
+        var launch = await Agent.LaunchAtAsync();
+        _phase = LaunchPlan.PhaseOf(launch, DateTime.UtcNow);
+        _days = Math.Max(0, LaunchPlan.DaysTo(launch, DateTime.UtcNow));
+        _followers = (await Ig.AccountAsync())?.Followers;
+        _automat = await Hub.AutomatAsync();
+        _today = await Hub.TodayAsync();
+        foreach (var c in _today.Todo.Where(t => t.Kind == MarketingHub.TodoKind.Comment && !string.IsNullOrWhiteSpace(t.Suggestion)))
+            _drafts[c.Key] = c.Suggestion!;
+    }
+
+    private async Task Done(MarketingHub.Todo t, string text)
+    {
+        _done.Add(Key(t));
+        _doneText[Key(t)] = text;
+        _error = null;
+        await Changed.InvokeAsync();
+    }
+
+    private async Task ApproveAsync(MarketingHub.Todo t)
+    {
+        _busy = true;
+        var (ok, msg) = await Ig.ApproveAsync(int.Parse(t.Key));
+        _busy = false;
+        if (ok) await Done(t, msg); else _error = $"{t.Title}: {msg} Otwórz post, żeby to poprawić.";
+    }
+
+    private async Task ApproveAllAsync()
+    {
+        _busy = true;
+        var (n, errors) = await Hub.ApproveAllPostsAsync();
+        _busy = false;
+        foreach (var t in _today!.Todo.Where(t => t.Kind == MarketingHub.TodoKind.Post && !errors.Any(e => e.StartsWith(t.Title, StringComparison.Ordinal))))
+        {
+            _done.Add(Key(t));
+            _doneText[Key(t)] = "Zatwierdzony — w planie";
+        }
+        _error = errors.Count > 0 ? $"Do poprawki (Otwórz post): {string.Join(" ", errors)}" : null;
+        if (n > 0) await Flash.InvokeAsync((true, $"Zatwierdzono {n} {MarketingHub.Pl(n, "post", "posty", "postów")} — są w planie."));
+        await Changed.InvokeAsync();
+    }
+
+    private async Task SuggestAsync(MarketingHub.Todo t)
+    {
+        _busy = true;
+        _suggesting = t.Key;
+        var (text, error) = await Hub.SuggestAsync(t.Key);
+        _busy = false;
+        _suggesting = null;
+        if (text is not null) _drafts[t.Key] = text;
+        else _error = error ?? "AI nie odpowiedziało — napisz odpowiedź sam.";
+    }
+
+    private async Task ReplyAsync(MarketingHub.Todo t)
+    {
+        _busy = true;
+        var (ok, msg) = await Hub.ReplyAsync(t.Key, _drafts[t.Key]);
+        _busy = false;
+        if (ok) await Done(t, "Odpowiedź wysłana"); else _error = msg;
+    }
+
+    private async Task SkipAsync(MarketingHub.Todo t)
+    {
+        await Hub.SkipCommentAsync(t.Key);
+        await Done(t, "Pominięty");
+    }
+
+    private RenderFragment Thumb(MarketingHub.Todo t) => t.Post is { } p
+        ? @<IgThumb Post="p" Class="mk-thumb" />
+        : t.Video is { } v && t.Kind is MarketingHub.TodoKind.Video or MarketingHub.TodoKind.Publish
+            ? @<span class="mk-thumb"><video src="/api/panel/studio/film/@v.Id/video.mp4#t=1.5" muted playsinline preload="metadata"></video></span>
+            : @<span class="mk-thumb mk-thumb-@Tone(t.Kind)"><i class="bi @Icon(t.Kind)"></i></span>;
+
+    private static string Chip(MarketingHub.TodoKind k) => k switch
+    {
+        MarketingHub.TodoKind.Post => "Post do akceptacji",
+        MarketingHub.TodoKind.Script => "Scenariusz filmu",
+        MarketingHub.TodoKind.Video => "Film do obejrzenia",
+        MarketingHub.TodoKind.Publish => "Film gotowy",
+        MarketingHub.TodoKind.Comment => "Komentarz",
+        MarketingHub.TodoKind.Messages => "Wiadomości",
+        MarketingHub.TodoKind.Campaign => "Kampania",
+        MarketingHub.TodoKind.Group => "Grupa",
+        _ => "Do naprawy"
+    };
+
+    private static string Tone(MarketingHub.TodoKind k) => k switch
+    {
+        MarketingHub.TodoKind.Problem => "danger",
+        MarketingHub.TodoKind.Campaign => "warn",
+        MarketingHub.TodoKind.Comment or MarketingHub.TodoKind.Messages or MarketingHub.TodoKind.Group => "ok",
+        _ => "info"
+    };
+
+    private static string Icon(MarketingHub.TodoKind k) => k switch
+    {
+        MarketingHub.TodoKind.Script => "bi-file-earmark-text",
+        MarketingHub.TodoKind.Video or MarketingHub.TodoKind.Publish => "bi-film",
+        MarketingHub.TodoKind.Comment => "bi-chat-dots",
+        MarketingHub.TodoKind.Messages => "bi-envelope",
+        MarketingHub.TodoKind.Campaign => "bi-megaphone",
+        MarketingHub.TodoKind.Group => "bi-people",
+        _ => "bi-exclamation-triangle"
+    };
+
+    private static string Money(decimal v) => $"{v.ToString("N0", Pl)} zł";
+}
