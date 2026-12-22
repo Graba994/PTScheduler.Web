@@ -1,0 +1,64 @@
+@using PTScheduler.Portal.Services.Marketing
+@inject MarketingHub Hub
+
+@* Automat: jeden przełącznik dla filmów (agent startu) i postów (autopilot). Szczegóły obu — niżej, zwinięte. *@
+
+<section class="pp-card">
+    <h2 class="pp-card-title mb-1">Automat</h2>
+    <p class="pp-card-sub mb-3">Sam przygotowuje filmy, poradniki i posty na temat bieżącej fazy startu. Reklamy płatne zawsze czekają na Twoje „Uruchom”.</p>
+    <div class="mk-modes" role="radiogroup" aria-label="Tryb Automatu">
+        @foreach (var m in Modes)
+        {
+            var mode = m;
+            <button type="button" role="radio" class="mk-mode" aria-checked="@(_mode == mode.Key ? "true" : "false")" disabled="@_busy" @onclick="() => SetAsync(mode.Key)">
+                <b>@mode.Label</b>
+                <small>@mode.Text</small>
+            </button>
+        }
+    </div>
+    @if (_mode == MarketingHub.Mixed)
+    {
+        <p class="small text-muted mt-2 mb-0"><i class="bi bi-sliders me-1"></i>Filmy i posty mają teraz różne tryby (ustawione niżej). Wybierz jeden kafelek, żeby je zrównać.</p>
+    }
+</section>
+
+<details class="mk-details" @key="_version">
+    <summary>Filmy i poradniki — ile w tygodniu, data startu</summary>
+    <MkLaunchAgent Go="Go" Flash="Flash" />
+</details>
+<details class="mk-details" @key="_version + 1000">
+    <summary>Posty — dni, godzina, tematy, komentarze</summary>
+    <IgAutopilot Go="Go" Flash="Flash" />
+</details>
+
+@code {
+    [Parameter] public EventCallback<(string, int?)> Go { get; set; }
+    [Parameter] public EventCallback<(bool, string)> Flash { get; set; }
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private sealed record Mode(string Key, string Label, string Text);
+
+    private static readonly Mode[] Modes =
+    [
+        new(LaunchAgent.Off, "Wyłączony", "Nic nie powstaje samo. Tworzysz przyciskiem „Utwórz”."),
+        new(LaunchAgent.Drafts, "Szkice do akceptacji", "Przygotowuje filmy i posty — zatwierdzasz je w „Dziś”."),
+        new(LaunchAgent.Auto, "Sam publikuje", "Publikuje, gdy kontrola jakości przejdzie. Ty tylko zaglądasz."),
+    ];
+
+    private string _mode = LaunchAgent.Off;
+    private bool _busy;
+    private int _version;
+
+    protected override async Task OnInitializedAsync() => _mode = await Hub.AutomatAsync();
+
+    private async Task SetAsync(string mode)
+    {
+        _busy = true;
+        await Hub.SetAutomatAsync(mode);
+        _mode = await Hub.AutomatAsync();
+        _version++; // szczegóły pokazują nowy tryb
+        _busy = false;
+        await Flash.InvokeAsync((true, $"Automat: {MarketingHub.ModeLabel(_mode)}."));
+        await Changed.InvokeAsync();
+    }
+}

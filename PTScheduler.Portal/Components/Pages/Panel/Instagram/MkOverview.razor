@@ -1,12 +1,9 @@
 @using PTScheduler.Portal.Services.Social
 @inject CampaignService Campaigns
-@inject GroupService Groups
 @inject PromotionService Promos
 
-@* Przegląd marketingu: start i lista oczekujących, pieniądze wobec limitu, lejek od wyświetlenia do płacącego
-   i „Co dalej”. Liczby z linków śledzących kampanii (bez ciasteczek) i wyników Meta. *@
-
-<MkPack Go="Go" />
+@* Wyniki → Lejek: pieniądze wobec limitu, promocje i lejek od wyświetlenia do płacącego trenera.
+   Liczby z linków śledzących kampanii (bez ciasteczek) i wyników Meta. Sprawy do załatwienia są w „Dziś” (MkToday). *@
 
 @if (_o is null)
 {
@@ -15,18 +12,6 @@
 else
 {
     var o = _o;
-    @if (o.RegistrationClosed && o.OpensAt is { } opens)
-    {
-        var days = Math.Max(0, (int)Math.Ceiling((opens - DateTime.UtcNow).TotalDays));
-        <div class="mkt-banner">
-            <div class="mkt-banner-text">
-                <span class="mkt-banner-eyebrow">Start zapisów · @RegistrationLockService.Friendly(opens)</span>
-                <strong>@(days == 0 ? "Zapisy otwieramy dziś." : $"Za {days} {Pl(days, "dzień", "dni", "dni")} otwieramy zapisy.") Na liście oczekujących: @o.Waitlist.</strong>
-            </div>
-            <a class="btn btn-light btn-sm fw-semibold" href="/panel/marketing/kampania?szablon=odliczanie"><i class="bi bi-megaphone me-1"></i>Kampania „Odliczanie”</a>
-        </div>
-    }
-
     <div class="pp-stats">
         <div class="pp-stat">
             <div class="pp-stat-label">Wydane w tym miesiącu</div>
@@ -80,7 +65,7 @@ else
         </section>
     }
 
-    <div class="mkt-two">
+    <div>
         <section class="pp-card">
             <h2 class="pp-card-title mb-3">Lejek: od reklamy do płacącego trenera</h2>
             @foreach (var (label, value) in Funnel(o))
@@ -93,40 +78,16 @@ else
             }
             <p class="pp-card-sub mt-2 mb-0">Wyświetlenia z Meta, reszta z linków śledzących kampanii — bez ciasteczek i pixeli.</p>
         </section>
-        <section class="pp-card">
-            <h2 class="pp-card-title mb-2">Co dalej</h2>
-            @if (_next.Count == 0)
-            {
-                <p class="pp-card-sub mb-0">Nic pilnego. Zacznij od szablonu kampanii albo dodaj grupy, w których bywają trenerzy.</p>
-            }
-            @foreach (var n in _next)
-            {
-                <div class="mkt-next">
-                    <span class="pp-chip pp-tone-@n.Tone">@n.Tag</span>
-                    <span class="flex-grow-1">@n.Text</span>
-                    @if (n.Href is not null)
-                    {
-                        <a href="@n.Href">@n.Action</a>
-                    }
-                    else
-                    {
-                        <button type="button" class="btn btn-link btn-sm p-0" @onclick='() => Go.InvokeAsync((n.Tab!, null))'>@n.Action</button>
-                    }
-                </div>
-            }
-        </section>
     </div>
 }
 
 @code {
     [Parameter] public EventCallback<(string, int?)> Go { get; set; }
 
-    private sealed record Next(string Tag, string Tone, string Text, string Action, string? Href = null, string? Tab = null);
 
     private CampaignService.Overview? _o;
     /// <summary>Promocje włączone albo z kontami (statystyki z linków /promo i kont trenerów).</summary>
     private List<(PromotionService.Info Info, PromotionService.Stats Stats)> _promos = [];
-    private List<Next> _next = [];
     private static readonly System.Globalization.CultureInfo Pl_ = new("pl-PL");
 
     protected override async Task OnInitializedAsync()
@@ -134,16 +95,6 @@ else
         _o = await Campaigns.OverviewAsync();
         foreach (var i in (await Promos.ListAsync()).Where(i => i.Promotion.IsActive || i.Used > 0).Take(4))
             _promos.Add((i, await Promos.StatsAsync(i.Promotion.Id)));
-        foreach (var g in await Groups.DueTodayAsync())
-            _next.Add(new("Dziś", "warn", $"Grupa „{g.Name}”: dziś można się promować.", "Napisz post", Tab: "grupy"));
-        if (_o.Paused > 0)
-            _next.Add(new("Kampania", "info", $"{_o.Paused} {Pl(_o.Paused, "kampania czeka", "kampanie czekają", "kampanii czeka")} wstrzymana — potwierdź kwotę, żeby ruszyła.", "Otwórz", Tab: "kampanie"));
-        if (_o.Failed > 0)
-            _next.Add(new("Błąd", "danger", "Meta odrzuciła kampanię — sprawdź powód i utwórz ją od nowa.", "Zobacz", Tab: "kampanie"));
-        if (_o.Drafts > 0)
-            _next.Add(new("Szkic", "muted", $"Masz {_o.Drafts} {Pl(_o.Drafts, "szkic", "szkice", "szkiców")} kampanii.", "Dokończ", Tab: "kampanie"));
-        if (_o.Active == 0 && _o.Paused == 0 && _o.Drafts == 0)
-            _next.Add(new("Start", "ok", "Nie ma jeszcze żadnej kampanii — zacznij od szablonu.", "Szablony", Tab: "kampanie"));
     }
 
     private static List<(string Label, long Value)> Funnel(CampaignService.Overview o) =>

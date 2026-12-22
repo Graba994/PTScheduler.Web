@@ -1,0 +1,103 @@
+@using Microsoft.EntityFrameworkCore
+@using PTScheduler.Portal.Data
+@using PTScheduler.Portal.Services.Marketing
+@inject IDbContextFactory<PortalDbContext> DbFactory
+
+@* Treści → Filmy: wszystkie filmy i poradniki ze Studia jako siatka okładek z filtrem stanu. *@
+
+<div class="mk-bar">
+    <div class="mkt-subs" role="group" aria-label="Filtr filmów">
+        @foreach (var f in Filters)
+        {
+            var filter = f;
+            <button type="button" class="mkt-sub @(_filter == filter.Key ? "active" : "")" aria-pressed="@(_filter == filter.Key ? "true" : "false")" @onclick="() => _filter = filter.Key">
+                @filter.Label <span class="text-muted small">@Count(filter.Key)</span>
+            </button>
+        }
+    </div>
+    <a class="btn btn-outline-secondary btn-sm ms-auto" href="/panel/studio"><i class="bi bi-camera-reels me-1"></i>Studio</a>
+</div>
+
+@if (_films is null)
+{
+    <div class="text-muted small py-4 text-center"><span class="spinner-border spinner-border-sm me-2"></span>Wczytuję…</div>
+}
+else if (!Shown.Any())
+{
+    <div class="pp-empty py-4">
+        <i class="bi bi-film"></i>
+        <div class="pp-empty-title">Nie ma tu jeszcze filmów</div>
+        <p>Kliknij „Utwórz” na górze — film, seria albo poradnik.</p>
+    </div>
+}
+else
+{
+    <div class="mk-films">
+        @foreach (var v in Shown)
+        {
+            <a class="mk-film" href="/panel/studio/film/@v.Id" @key="v.Id">
+                @if (v.RenderedAt is not null)
+                {
+                    <span class="mk-film-cover"><video src="/api/panel/studio/film/@v.Id/video.mp4#t=1.5" muted playsinline preload="metadata"></video></span>
+                }
+                else
+                {
+                    <span class="mk-film-cover mk-film-empty"><i class="bi @(v.TipKey is null ? "bi-film" : "bi-mortarboard")"></i></span>
+                }
+                <b>@MarketingHub.FilmName(v)</b>
+                <span class="pp-chip pp-tone-@Tone(v.Status)">@Label(v.Status)</span>
+            </a>
+        }
+    </div>
+}
+
+@code {
+    private sealed record Filter(string Key, string Label);
+
+    private static readonly Filter[] Filters =
+    [
+        new("all", "Wszystkie"), new("work", "W produkcji"), new("review", "Do akceptacji"), new("ready", "Gotowe"), new("published", "Opublikowane"),
+    ];
+
+    private List<StudioVideo>? _films;
+    private string _filter = "all";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _films = await db.StudioVideos.AsNoTracking().Where(v => v.Status != StudioVideoStatus.Rejected).OrderByDescending(v => v.CreatedAt).Take(120).ToListAsync();
+    }
+
+    private IEnumerable<StudioVideo> Shown => (_films ?? []).Where(v => _filter == "all" || Group(v.Status) == _filter);
+
+    private int Count(string filter) => (_films ?? []).Count(v => filter == "all" || Group(v.Status) == filter);
+
+    public static string Group(StudioVideoStatus s) => s switch
+    {
+        StudioVideoStatus.ScriptReview or StudioVideoStatus.VideoReview => "review",
+        StudioVideoStatus.ReadyToPublish => "ready",
+        StudioVideoStatus.Published => "published",
+        _ => "work"
+    };
+
+    private static string Label(StudioVideoStatus s) => s switch
+    {
+        StudioVideoStatus.Writing => "AI pisze",
+        StudioVideoStatus.ScriptReview => "Scenariusz do akceptacji",
+        StudioVideoStatus.Voicing => "Nagrywam głos",
+        StudioVideoStatus.Rendering => "Składam film",
+        StudioVideoStatus.VideoReview => "Do obejrzenia",
+        StudioVideoStatus.ReadyToPublish => "Gotowy",
+        StudioVideoStatus.Published => "Opublikowany",
+        StudioVideoStatus.Failed => "Utknął",
+        _ => "—"
+    };
+
+    private static string Tone(StudioVideoStatus s) => s switch
+    {
+        StudioVideoStatus.ScriptReview or StudioVideoStatus.VideoReview => "warn",
+        StudioVideoStatus.ReadyToPublish or StudioVideoStatus.Published => "ok",
+        StudioVideoStatus.Failed => "danger",
+        _ => "info"
+    };
+}

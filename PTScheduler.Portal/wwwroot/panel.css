@@ -1705,3 +1705,114 @@ button.pp-chip:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .la-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .35rem; font-size: .85rem; }
 .la-log li { display: flex; gap: .6rem; }
 .la-log time { flex: none; color: var(--ink-3); font-variant-numeric: tabular-nums; width: 5.5rem; }
+
+/* ── Marketing: Dziś, Utwórz, Automat, Filmy ───────────────────── */
+.mk-auto { display: inline-flex; align-items: center; gap: .45rem; min-height: 32px; padding: 0 .8rem; border-radius: 999px; border: 1px solid var(--muted-bd);
+    background: var(--muted-bg); color: var(--ink-3); font-size: .82rem; font-weight: 700; }
+.mk-auto i { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; }
+.mk-auto-drafts, .mk-auto-auto { background: var(--ok-bg); border-color: var(--ok-bd); color: var(--ok); }
+.mk-auto-drafts i, .mk-auto-auto i { background: #10b981; }
+.mk-auto-mixed { background: var(--info-bg); border-color: var(--info-bd); color: var(--info); }
+.mk-auto-mixed i { background: var(--accent); }
+.mk-auto:focus-visible, .mk-kind:focus-visible, .mk-chips button:focus-visible, .mk-tip:focus-visible, .mk-mode:focus-visible, .mk-film:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.mk-phase { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding: 1rem 1.2rem; border-radius: 1rem; background: var(--ink); color: #fff; }
+.mk-phase-text { flex: 1 1 320px; display: flex; flex-direction: column; gap: .25rem; }
+.mk-phase-eyebrow { font-size: .78rem; font-weight: 700; color: #a5b4fc; }
+.mk-phase strong { font-size: 1.05rem; text-wrap: balance; }
+.mk-phase-track { list-style: none; margin: .4rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .3rem; font-size: .72rem; font-weight: 700; color: #94a3b8; }
+.mk-phase-track li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-phase-track li::before { content: ""; display: block; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .15); margin-bottom: .25rem; }
+.mk-phase-track li.is-done::before { background: #34d399; }
+.mk-phase-track li.is-now { color: #fff; }
+.mk-phase-track li.is-now::before { background: #a78bfa; }
+
+.mk-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .6rem; margin-top: .75rem; }
+.mk-kpis > div { padding: .65rem .9rem; border: 1px solid var(--card-bd); border-radius: .85rem; background: #fff; display: flex; flex-direction: column; }
+.mk-kpis b { font-size: 1.3rem; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
+.mk-kpis span { font-size: .78rem; color: var(--muted); }
+
+.mk-sec { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 1.4rem 0 .6rem; }
+.mk-sec h2 { font-size: 1rem; font-weight: 700; color: var(--ink); margin: 0 auto 0 0; }
+.mk-list { display: flex; flex-direction: column; gap: .55rem; }
+.mk-item { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: .9rem; align-items: center; padding: .65rem .8rem; border: 1px solid var(--card-bd); border-radius: 1rem; background: #fff; transition: opacity .25s; }
+.mk-item.is-problem { border-color: var(--danger-bd); background: var(--danger-bg); }
+.mk-item.is-done { opacity: .5; }
+.mk-item-quiet { background: transparent; }
+.mk-item-body { display: flex; flex-direction: column; gap: .1rem; min-width: 0; }
+.mk-item-body .pp-chip { align-self: flex-start; font-size: .7rem; }
+.mk-item-body b { color: var(--ink); font-size: .93rem; overflow-wrap: anywhere; }
+.mk-item-detail { color: var(--ink-3); font-size: .85rem; overflow-wrap: anywhere; }
+.mk-item-done { font-size: .85rem; font-weight: 600; color: var(--ok); white-space: nowrap; }
+.mk-acts { display: flex; flex-wrap: wrap; gap: .4rem; justify-content: flex-end; }
+.mk-reply { grid-column: 2 / -1; display: flex; flex-direction: column; gap: .35rem; }
+.mk-reply .mk-acts { justify-content: flex-start; }
+.mk-thumb, .mk-item .ig-thumb { width: 52px; aspect-ratio: 4 / 5; border-radius: .6rem; overflow: hidden; display: grid; place-items: center; background: var(--muted-bg); color: var(--muted); font-size: 1.25rem; }
+.mk-thumb video { width: 100%; height: 100%; object-fit: cover; }
+.mk-thumb-info { background: var(--info-bg); color: var(--accent); }
+.mk-thumb-ok { background: var(--ok-bg); color: var(--ok); }
+.mk-thumb-warn { background: var(--warn-bg); color: var(--warn); }
+.mk-thumb-danger { background: #fff; color: var(--danger); }
+.mk-thumb-film { background: var(--ink); color: #a5b4fc; }
+.mk-clear { display: flex; align-items: center; gap: .9rem; padding: 1rem 1.1rem; margin-bottom: .55rem; border: 1px dashed var(--ok-bd); border-radius: 1rem; background: var(--ok-bg); color: var(--ok); }
+.mk-clear > i { font-size: 1.6rem; }
+.mk-clear div { display: flex; flex-direction: column; }
+.mk-clear span { color: var(--ink-3); font-size: .88rem; }
+@media (max-width: 640px) {
+    .mk-item { grid-template-columns: 44px minmax(0, 1fr); }
+    .mk-thumb, .mk-item .ig-thumb { width: 44px; }
+    .mk-item > .mk-acts, .mk-item > .mk-item-done { grid-column: 1 / -1; justify-content: stretch; }
+    .mk-item > .mk-acts > .btn { flex: 1 1 auto; }
+    .mk-reply { grid-column: 1 / -1; }
+}
+
+.mk-modal-back { position: fixed; inset: 0; background: rgba(15, 23, 42, .5); z-index: 1060; }
+.mk-modal { position: fixed; z-index: 1061; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(720px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
+    display: flex; flex-direction: column; background: #fff; border-radius: 1.1rem; box-shadow: 0 30px 80px -20px rgba(15, 23, 42, .45); }
+.mk-modal-head { display: flex; align-items: center; gap: .75rem; padding: 1rem 1.2rem; border-bottom: 1px solid var(--line); }
+.mk-modal-head h2 { font-size: 1.15rem; font-weight: 800; margin: 0 auto 0 0; color: var(--ink); }
+.mk-modal-body { padding: 1rem 1.2rem; overflow-y: auto; }
+.mk-modal-body fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.mk-modal-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: .9rem 1.2rem; border-top: 1px solid var(--line); }
+.mk-modal-foot p { flex: 1 1 260px; margin: 0; font-size: .85rem; color: var(--ink-3); }
+.mk-q { display: block; float: none; width: auto; font-size: .92rem; font-weight: 700; color: var(--ink); margin: 1rem 0 .5rem; }
+legend.mk-q { margin-top: 0; }
+.mk-kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .5rem; }
+.mk-kind { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: .6rem; align-items: center; text-align: left; padding: .7rem .8rem; border: 1.5px solid var(--card-bd); border-radius: .9rem; background: #fff; color: var(--ink); }
+.mk-kind i { grid-row: span 2; width: 34px; height: 34px; border-radius: .6rem; display: grid; place-items: center; background: var(--accent-bg); color: var(--accent); font-size: 1rem; }
+.mk-kind b { font-size: .9rem; }
+.mk-kind small { color: var(--muted); font-size: .76rem; line-height: 1.3; }
+.mk-kind[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-bg); }
+.mk-kind[aria-pressed="true"] i { background: var(--accent); color: #fff; }
+.mk-chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+.mk-chips button { min-height: 36px; padding: 0 .85rem; border-radius: 999px; border: 1.5px solid var(--card-bd); background: #fff; color: var(--ink-2); font-size: .85rem; font-weight: 600; }
+.mk-chips button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.mk-more { margin-top: 1rem; padding: .6rem .8rem; border: 1px solid var(--card-bd); border-radius: .8rem; }
+.mk-more summary { cursor: pointer; font-weight: 600; font-size: .88rem; }
+.mk-tips { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .4rem; max-height: 320px; overflow-y: auto; }
+.mk-tip { display: flex; flex-direction: column; text-align: left; padding: .5rem .7rem; border: 1.5px solid var(--card-bd); border-radius: .7rem; background: #fff; color: var(--ink); font-size: .85rem; font-weight: 600; }
+.mk-tip small { color: var(--muted); font-weight: 600; font-size: .7rem; }
+.mk-tip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-bg); }
+
+.mk-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: .6rem; }
+.mk-mode { display: flex; flex-direction: column; gap: .2rem; text-align: left; padding: .85rem 1rem; border: 1.5px solid var(--card-bd); border-radius: 1rem; background: #fff; color: var(--ink); }
+.mk-mode b { font-size: .95rem; }
+.mk-mode small { color: var(--muted); font-size: .8rem; }
+.mk-mode[aria-checked="true"] { border-color: var(--accent); background: var(--accent-bg); }
+.mk-details { margin-top: .75rem; border: 1px solid var(--card-bd); border-radius: 1rem; background: #fff; padding: .2rem 1rem; }
+.mk-details > summary { cursor: pointer; font-weight: 700; color: var(--ink); padding: .7rem 0; }
+.mk-details[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: .75rem; }
+
+.mk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .9rem; }
+.mk-films { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: .9rem; }
+.mk-film { display: flex; flex-direction: column; gap: .3rem; color: var(--ink); text-decoration: none; font-size: .85rem; }
+.mk-film b { line-height: 1.3; overflow-wrap: anywhere; }
+.mk-film .pp-chip { align-self: flex-start; font-size: .7rem; }
+.mk-film-cover { aspect-ratio: 9 / 16; border-radius: .8rem; overflow: hidden; background: var(--ink); display: grid; place-items: center; }
+.mk-film-cover video { width: 100%; height: 100%; object-fit: cover; }
+.mk-film-empty { color: #a5b4fc; font-size: 1.8rem; background: linear-gradient(160deg, #312e81, #0f172a); }
+.mk-film:hover b { color: var(--accent); }
+
+[data-bs-theme="dark"] .mk-kpis > div, [data-bs-theme="dark"] .mk-item, [data-bs-theme="dark"] .mk-modal, [data-bs-theme="dark"] .mk-kind,
+[data-bs-theme="dark"] .mk-chips button, [data-bs-theme="dark"] .mk-tip, [data-bs-theme="dark"] .mk-mode, [data-bs-theme="dark"] .mk-details { background: var(--bs-body-bg); }
+[data-bs-theme="dark"] .mk-item-quiet { background: transparent; }

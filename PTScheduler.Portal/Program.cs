@@ -80,6 +80,7 @@ builder.Services.AddScoped<OfferService>();
 builder.Services.AddHostedService<RegistrationOpenNotifier>();
 builder.Services.AddHostedService<InboxTriageWorker>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Marketing.LaunchAgent>();
+builder.Services.AddScoped<PTScheduler.Portal.Services.Marketing.MarketingHub>();
 builder.Services.AddHostedService<PTScheduler.Portal.Services.Marketing.LaunchAgentWorker>();
 builder.Services.AddHostedService<OfferSyncService>();
 builder.Services.AddScoped<SiteSettingsService>();
