@@ -117,6 +117,17 @@
             </div>
             @if (_kind == StudioKind.Video)
             {
+                <div class="p-3 rounded-3 bg-body-tertiary mb-3 d-flex flex-wrap gap-3 align-items-center">
+                    <img src="/assistant/mascot/hello.png" width="54" height="54" alt="" />
+                    <div class="flex-grow-1" style="min-width:220px">
+                        <b>Seria „Cześć, jestem Hantly”</b>
+                        <div class="small text-muted">@AdStory.IntroSeries.Length reklamy przedstawiające aplikację — każda z innym zestawem korzyści
+                            (@string.Join(", ", AdStory.IntroSeries.Select(v => v.Label.ToLowerInvariant()))). Dobre na start i do testów reklam: podbij tę, która pójdzie najlepiej.</div>
+                    </div>
+                    <button class="btn btn-primary btn-sm" @onclick="CreateIntroSeriesAsync" disabled="@(_busy || _aiOff is not null)" title="@(_aiOff ?? "")">
+                        <i class="bi bi-collection-play me-1"></i>Utwórz serię (@AdStory.IntroSeries.Length)
+                    </button>
+                </div>
                 <details class="p-3 rounded-3 bg-body-tertiary mb-3">
                     <summary class="fw-semibold">Skorzystaj z gotowej historii z Hantelkiem</summary>
                     <div class="d-flex align-items-center gap-2 mb-2">
@@ -437,6 +448,28 @@
         _brief = "";
         _open = id;
         await FlashAsync((true, manual ? "Pusty szablon gotowy — wypełnij pola." : "AI pisze — gotowe zwykle w 1–2 minuty."));
+    }
+
+    /// <summary>Seria przedstawiająca markę: po jednym filmie na wariant korzyści (scenariusze pisze AI, akceptujesz jak zwykle).</summary>
+    private async Task CreateIntroSeriesAsync()
+    {
+        _busy = true;
+        var made = 0;
+        string? problem = null;
+        foreach (var v in AdStory.IntroSeries)
+        {
+            var brief = AdStory.IntroBrief(v);
+            var (id, error) = await Studio.CreateAsync(StudioKind.Video, brief, false, false);
+            if (error is not null) { problem = error; break; }
+            var (videoId, videoError) = await Videos.CreateAsync(id, brief, false, false);
+            if (videoError is not null) { await Studio.DeleteAsync(id); problem = videoError; break; }
+            await Videos.SetOriginAsync(videoId, $"intro:{v.Key}");
+            made++;
+        }
+        _busy = false;
+        await FlashAsync(problem is null
+            ? (true, $"Seria w drodze: {made} reklamy „Cześć, jestem Hantly”. Scenariusze będą gotowe do akceptacji za kilka minut.")
+            : (made > 0, $"Utworzono {made} z {AdStory.IntroSeries.Length}. {problem}"));
     }
 
     private async Task ReviseAsync(int id)

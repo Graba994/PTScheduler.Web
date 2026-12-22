@@ -47,4 +47,20 @@ public class AdStoryTests
         p.Should().Contain("hak (pierwsze słowa lektora): Klient odwołuje o 6:55").And.Contain("wskazówki reżysera: skróć scenę 3");
         AdStory.Formats.Should().Contain("POV").And.Contain("Dzień trenera");
     }
+
+    [Fact]
+    public void Intro_series_has_distinct_variants_with_the_greeting()
+    {
+        AdStory.IntroSeries.Select(v => v.Key).Should().OnlyHaveUniqueItems();
+        AdStory.IntroSeries.Should().HaveCountGreaterThanOrEqualTo(3);
+        foreach (var v in AdStory.IntroSeries)
+        {
+            var brief = AdStory.IntroBrief(v);
+            AdStory.IsIntro(brief).Should().BeTrue();
+            brief.Should().Contain("Cześć! Jestem Hantly — aplikacja dla trenerów personalnych").And.Contain(v.Focus);
+            ("intro:" + v.Key).Length.Should().BeLessThanOrEqualTo(40);
+        }
+        AdStory.IsIntro("Pokaż zapisy online").Should().BeFalse();
+        AdStory.Formats.Should().Contain("Przedstawienie");
+    }
 }

@@ -90,6 +90,13 @@ public class StudioVideos(
         return (v.Id, null);
     }
 
+    /// <summary>Kto zlecił film (np. „intro:grafik” — seria przedstawiająca markę, „agent:…” — agent startu).</summary>
+    public async Task SetOriginAsync(int videoId, string origin)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        if (await db.StudioVideos.FirstOrDefaultAsync(x => x.Id == videoId) is { } v) { v.Origin = origin.Length > 40 ? origin[..40] : origin; await db.SaveChangesAsync(); }
+    }
+
     /// <summary>Szablon ręcznego scenariusza: hak, Hantelek, ekran, asystent, korzyści, CTA.</summary>
     public static List<StudioScene> ManualTemplate(IEnumerable<StudioScreens.Screen>? available = null) =>
     [
@@ -422,7 +429,8 @@ public class WriteVideoJobHandler(IDbContextFactory<PortalDbContext> dbFactory, 
 
         // Bez powtórek: za podobny do zrobionego → jedno ponowienie z konkretną uwagą (koszt tylko przy powtórce), potem ostrzeżenie.
         string? similar = null;
-        if (previous is null && AdRules.MostSimilar(AdRules.Summary(draft), existing) is { Score: >= AdRules.SimilarThreshold } hit)
+        // Seria „Cześć, jestem Hantly” ma celowo to samo otwarcie — tam podobieństwo nie jest błędem.
+        if (previous is null && !AdStory.IsIntro(v.Brief) && AdRules.MostSimilar(AdRules.Summary(draft), existing) is { Score: >= AdRules.SimilarThreshold } hit)
         {
             draft = await writer.WriteAsync(v.Brief, v.Garmin, null,
                 $"Za podobny do filmu „{hit.Film.Title}” (hak: {hit.Film.Hook}). Zrób wyraźnie inny temat, hak i układ ujęć.", ct, existing);

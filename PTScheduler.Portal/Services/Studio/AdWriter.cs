@@ -44,7 +44,9 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
 
         var briefText = string.IsNullOrWhiteSpace(brief) ? "wybierz najmocniejszą bolączkę trenera i funkcję, która ją rozwiązuje" : brief;
         // Nowy film: najpierw reżyser wybiera najmocniejszą z kilku koncepcji (różne formaty opowieści).
-        var concept = previous is null ? await DirectAsync(system, briefText, comment, existing, k, ct) : "";
+        var intro = AdStory.IsIntro(brief);
+        // Przedstawienie marki ma stały format — reżyser nie wybiera innego.
+        var concept = previous is null && !intro ? await DirectAsync(system, briefText, comment, existing, k, ct) : "";
         var user = previous is null
             ? $"Zrób reklamę.\nBrief: {briefText}"
               + (string.IsNullOrWhiteSpace(comment) ? "" : $"\n\nUwagi właściciela: {comment}")
@@ -57,7 +59,7 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
               {DraftJson(previous)}
               """;
         // Nowy film: lista zrobionych, żeby nie powtarzać tematu, haka i układu (przy poprawce — niepotrzebna).
-        if (previous is null && existing is { Count: > 0 }) user += "\n\n" + AdRules.ExistingForPrompt(existing);
+        if (previous is null && !intro && existing is { Count: > 0 }) user += "\n\n" + AdRules.ExistingForPrompt(existing);
         user += $"\n\nOdpowiedz JSON-em wg schematu:\n{Schema}";
 
         var text = await AskAsync(system, user, 7000, ct);
@@ -66,7 +68,7 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
         draft = AdRules.Sanitize(draft, usable.Select(s => s.File).ToList(), cta, sounds);
 
         // Krytyk ocenia wg kryteriów; gdy coś wypada poniżej progu — jedna poprawka scenarzysty.
-        if (previous is null) draft = AdRules.Sanitize(await CritiqueAsync(system, draft, k, ct), usable.Select(s => s.File).ToList(), cta, sounds);
+        if (previous is null) draft = AdRules.Sanitize(await CritiqueAsync(system, draft, k, ct, intro), usable.Select(s => s.File).ToList(), cta, sounds);
 
         draft = await CheckAndEditAsync(draft, k, garmin, ct);
         return AdRules.Sanitize(draft, usable.Select(s => s.File).ToList(), cta, sounds);
@@ -112,7 +114,7 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
     }
 
     /// <summary>Krytyk ocenia scenariusz (hak, historia, produkt, obraz, polszczyzna, wezwanie); poniżej progu — jedna poprawka.</summary>
-    private async Task<AdRules.Draft> CritiqueAsync(string writerSystem, AdRules.Draft draft, R.Knowledge k, CancellationToken ct)
+    private async Task<AdRules.Draft> CritiqueAsync(string writerSystem, AdRules.Draft draft, R.Knowledge k, CancellationToken ct, bool intro = false)
     {
         try
         {
@@ -122,6 +124,7 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
                 {AdStory.Rubric}
                 Bądź wymagający: 8 = gotowe do emisji, 10 = wybitne. Wskaż najwyżej 5 konkretnych poprawek (scena i co zmienić),
                 tylko tam, gdzie ocena < {AdStory.PassScore}. Fakty sprawdzaj względem wiedzy o produkcie.
+                {(intro ? "To PRZEDSTAWIENIE MARKI: powitanie „Cześć! Jestem Hantly — aplikacja dla trenerów personalnych” zostaje na początku; nie proponuj zamiany na scenkę z problemem ani SMS-y." : "")}
                 Odpowiadasz wyłącznie poprawnym JSON-em: {AdStory.CritiqueSchema}
 
                 WIEDZA O PRODUKCIE (JSON):
@@ -174,6 +177,7 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
 
         ## Polska reklama mówiona. Domyślnie 7–9 scen, 95–120 słów lektora, ok. 37–46 s. Uszanuj długość podaną w briefie.
         1. Zacznij w środku sytuacji z sali. W ad-hook pokaż SMS od klienta. Głos odpowiada na SMS albo ujawnia stawkę, maksymalnie 9 słów.
+           WYJĄTEK: brief z „{AdStory.IntroMarker}” — zacznij od powitania Hantelka w imieniu marki, dokładnie jak w briefie (bez SMS-ów).
         2. Prowadź jedną historię do końca. Ta sama osoba, godzina i liczby. Widz ma chcieć się dowiedzieć, co było dalej.
         3. Pokaż dwie różne czynności w Hantly. Przy każdej daj ekranowi czas na przeczytanie, wybierz najwyżej dwa trafne zbliżenia z listy.
            Użyj dwóch ad-screen, jeśli są pasujące zrzuty. Jeśli brak trafnego ekranu, wybierz ad-story, ad-compare lub ad-benefits.
