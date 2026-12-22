@@ -383,8 +383,9 @@ public class StudioVideos(
     }
 
     /// <summary>Plik kroku poradnika do podglądu w panelu; null = brak albo zła nazwa.</summary>
+    /// <summary>Zrzut kroku poradnika (tip-N.png) albo ilustracja AI sceny (art-….png) z katalogu filmu — do podglądu w scenorysie.</summary>
     public string? TipShotPath(StudioVideo v, string file) =>
-        RendererClient.IsTipShot(file) && File.Exists(Path.Combine(Dir(v), file)) ? Path.Combine(Dir(v), file) : null;
+        (RendererClient.IsTipShot(file) || StudioArt.IsArtFile(file)) && File.Exists(Path.Combine(Dir(v), file)) ? Path.Combine(Dir(v), file) : null;
 
     public static List<string> List(string json) => JsonSerializer.Deserialize<List<string>>(string.IsNullOrWhiteSpace(json) ? "[]" : json) ?? [];
 
@@ -600,5 +601,32 @@ public class QaJobHandler(IDbContextFactory<PortalDbContext> dbFactory, StudioVi
         e.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
         await notifier.NotifyAsync("Studio reklam: film czeka na akceptację", $"„{v.Title}” ({v.VideoSeconds:0} s) — obejrzyj i zaakceptuj.", v.Id);
+    }
+}
+
+/// <summary>Pasek etapów filmu: scenariusz → głos → obraz → akceptacja → publikacja.</summary>
+public static class FilmStages
+{
+    public static readonly string[] Order = ["script", "voice", "render", "video", "ready"];
+
+    /// <summary>Etap, na którym film teraz jest (null — opublikowany albo poza paskiem).</summary>
+    public static string? Current(StudioVideoStatus? s) => s switch
+    {
+        StudioVideoStatus.Writing or StudioVideoStatus.ScriptReview => "script",
+        StudioVideoStatus.Voicing => "voice",
+        StudioVideoStatus.Rendering => "render",
+        StudioVideoStatus.VideoReview => "video",
+        StudioVideoStatus.ReadyToPublish => "ready",
+        _ => null,
+    };
+
+    /// <summary>„done”, „current” albo „todo” dla etapu <paramref name="key"/>.</summary>
+    public static string State(StudioVideoStatus? s, string key)
+    {
+        if (s == StudioVideoStatus.Published) return "done";
+        if (Current(s) is not { } current) return "todo";
+        var c = Array.IndexOf(Order, current);
+        var k = Array.IndexOf(Order, key);
+        return k < c ? "done" : k == c ? "current" : "todo";
     }
 }
