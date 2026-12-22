@@ -203,6 +203,15 @@
                     <b>Reklamuj też integrację z Garmin Connect™</b> — zgodnie z zasadami marki Garmin (poprawna nazwa ze znakiem ™, bez sugerowania partnerstwa, z dopiskiem o znakach towarowych).
                 </label>
             </div>
+            @if (_kind == StudioKind.Video)
+            {
+                <div class="form-check mt-2">
+                    <input class="form-check-input" type="checkbox" id="st-similar" @bind="_allowSimilar" />
+                    <label class="form-check-label small" for="st-similar">
+                        <b>Pozwól na film podobny do zrobionych</b> — np. wariant istniejącej reklamy. Bez tego AI pilnuje, żeby każdy film był o czymś innym.
+                    </label>
+                </div>
+            }
             <div class="d-flex flex-wrap gap-2 mt-3 align-items-center">
                 <button class="btn btn-primary btn-sm" @onclick="() => CreateAsync(false)" disabled="@(_busy || _aiOff is not null)" title="@(_aiOff ?? "")"><i class="bi bi-stars me-1"></i>Przygotuj z AI</button>
                 <button class="btn btn-outline-secondary btn-sm" @onclick="() => CreateAsync(true)" disabled="@_busy"><i class="bi bi-pencil me-1"></i>Napiszę sam</button>
@@ -370,7 +379,7 @@
     private StudioVideos.ShortStory _story = StudioVideos.Stories[0];
     private bool _shortCut;
     private string _brief = "", _model = "", _writer = "", _editor = "";
-    private bool _garmin, _gdef, _busy, _editKnowledge, _settingsOpen;
+    private bool _garmin, _gdef, _busy, _editKnowledge, _settingsOpen, _allowSimilar;
     private Dictionary<int, StudioVideo> _films = [];
     private string? _aiOff, _flash;
     private bool _flashOk;
@@ -441,7 +450,7 @@
         var (id, error) = await Studio.CreateAsync(_kind, brief, garmin, manual);
         if (error is null && _kind == StudioKind.Video)
         {
-            var (videoId, videoError) = await Videos.CreateAsync(id, brief, garmin, manual, story, _shortCut);
+            var (videoId, videoError) = await Videos.CreateAsync(id, brief, garmin, manual, story, _shortCut, _allowSimilar);
             if (videoError is not null) { await Studio.DeleteAsync(id); _busy = false; await FlashAsync((false, videoError)); return; }
             Nav.NavigateTo($"/panel/studio/film/{videoId}");
             return;

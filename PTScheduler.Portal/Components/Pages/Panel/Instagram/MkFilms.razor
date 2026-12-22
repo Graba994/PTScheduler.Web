@@ -3,7 +3,9 @@
 @using PTScheduler.Portal.Services.Marketing
 @inject IDbContextFactory<PortalDbContext> DbFactory
 
-@* Treści → Filmy: wszystkie filmy i poradniki ze Studia jako siatka okładek z filtrem stanu. *@
+@* Treści → Filmy: podobne pary do przejrzenia, a pod nimi wszystkie filmy i poradniki ze Studia jako siatka okładek z filtrem stanu. *@
+
+<MkSimilar Changed="ReloadAsync" />
 
 <div class="mk-bar">
     <div class="mkt-subs" role="group" aria-label="Filtr filmów">
@@ -62,7 +64,9 @@ else
     private List<StudioVideo>? _films;
     private string _filter = "all";
 
-    protected override async Task OnInitializedAsync()
+    protected override Task OnInitializedAsync() => ReloadAsync();
+
+    private async Task ReloadAsync()
     {
         await using var db = await DbFactory.CreateDbContextAsync();
         _films = await db.StudioVideos.AsNoTracking().Where(v => v.Status != StudioVideoStatus.Rejected).OrderByDescending(v => v.CreatedAt).Take(120).ToListAsync();

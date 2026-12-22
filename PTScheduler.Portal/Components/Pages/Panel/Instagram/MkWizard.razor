@@ -122,7 +122,7 @@
                     <h2 class="pp-card-title mb-3">Co pokazujemy?</h2>
                     <div class="mkt-options mb-3">
                         <button type="button" class="mkt-option @(_c.Visual == "grafika" ? "on" : "")" @onclick='() => _c.Visual = "grafika"'><strong>Grafika</strong><span>Z Biblioteki albo Galerii marki — działa na każdej platformie, także przez API Meta.</span></button>
-                        <button type="button" class="mkt-option @(_c.Visual == "film" ? "on" : "")" @onclick='() => _c.Visual = "film"'><strong>Film ze Studia</strong><span>9:16 — do paczki (TikTok, Shorts). Na Meta: opublikuj rolkę i podbij ją w Promocjach.</span></button>
+                        <button type="button" class="mkt-option @(_c.Visual == "film" ? "on" : "")" @onclick='() => _c.Visual = "film"'><strong>Film ze Studia</strong><span>9:16 — reklama z filmem na Facebooku i Instagramie (Meta przetwarza go do kilku minut) i do paczki (TikTok, Shorts).</span></button>
                     </div>
                     @if (_c.Visual == "grafika")
                     {
@@ -393,6 +393,22 @@
         await ReloadAsync();
     }
 
+    /// <summary>Kampania, która nie powstała: od razu jeszcze raz (np. po dodaniu obsługi filmów albo naprawie konta).</summary>
+    private async Task RetryAsync()
+    {
+        if (!await Campaigns.ReopenAsync(_c.Id)) return;
+        await ReloadAsync();
+        await CreateAsync();
+    }
+
+    /// <summary>Kampania, która nie powstała: wraca do kreatora (szkic).</summary>
+    private async Task EditAsync()
+    {
+        if (!await Campaigns.ReopenAsync(_c.Id)) return;
+        await ReloadAsync();
+        _step = 1;
+    }
+
     private async Task ReloadAsync()
     {
         _c = await Campaigns.GetAsync(_c.Id) ?? _c;
@@ -436,6 +452,14 @@
             <span class="pp-chip pp-tone-@tone mb-2">@label</span>
             <h2 class="pp-card-title mb-2">@(_c.Status == AdCampaignStatus.Active ? "Kampania działa" : _c.Status == AdCampaignStatus.Failed ? "Kampania nie powstała" : "Kampania utworzona")</h2>
             @if (_c.Error is not null) { <p class="small text-danger">@_c.Error</p> }
+            @if (_c.Status == AdCampaignStatus.Failed)
+            {
+                <div class="d-flex flex-wrap gap-2 mb-2">
+                    <button class="btn btn-primary" disabled="@_busy" @onclick="RetryAsync"><i class="bi bi-arrow-repeat me-1"></i>@(_busy ? "Tworzę… (film: do kilku minut)" : "Utwórz ponownie")</button>
+                    <button class="btn btn-outline-secondary" disabled="@_busy" @onclick="EditAsync"><i class="bi bi-pencil me-1"></i>Popraw kampanię</button>
+                </div>
+                <p class="small text-muted">Nic nie zostało uruchomione ani opłacone.</p>
+            }
             @if (_promotion is not null && _c.Status == AdCampaignStatus.Paused)
             {
                 <div class="mkt-confirm">

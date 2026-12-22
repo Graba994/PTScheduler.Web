@@ -287,6 +287,8 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
         public const string StudioVoice = "studio_voice";
         /// <summary>Słownik wymowy lektora: linie „AI = ej-aj” (puste — domyślny).</summary>
         public const string StudioPronunciation = "studio_pronunciation";
+        /// <summary>Pary filmów oznaczone „Zostaw oba” w przeglądzie podobnych („12-34,5-9”).</summary>
+        public const string StudioSimilarIgnored = "studio_similar_ignored";
         /// <summary>Muzyka w tle filmów: „losowo” | „brak” | klucz utworu z biblioteki.</summary>
         public const string StudioMusic = "studio_music";
         public const string StudioMusicVolume = "studio_music_volume";

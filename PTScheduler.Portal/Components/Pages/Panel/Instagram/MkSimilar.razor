@@ -1,0 +1,97 @@
+@using PTScheduler.Portal.Services.Studio
+@inject StudioSimilar Similar
+
+@* Podobne filmy: pary reklam mówiących prawie to samo, z propozycją, który usunąć (mniej zaawansowany, przy remisie nowszy).
+   Opublikowanych i pracujących nie proponujemy do usunięcia. „Zostaw oba” — para już nie wraca. *@
+
+@if (_pairs is { Count: > 0 })
+{
+    <section class="mk-similar" aria-labelledby="mk-similar-title">
+        <div class="mk-similar-head">
+            <h2 id="mk-similar-title"><i class="bi bi-files me-2"></i>Podobne filmy (@_pairs.Count)</h2>
+            <span>Te pary mówią prawie to samo — tytuł, hak i tekst lektora. Zostaw jeden, żeby widzowie nie oglądali powtórek.</span>
+        </div>
+        @foreach (var p in _pairs)
+        {
+            var pair = p;
+            <div class="mk-similar-pair" @key="pair.Key">
+                <div class="mk-similar-films">
+                    @foreach (var f in new[] { pair.A, pair.B })
+                    {
+                        var drop = pair.DeleteId == f.Id;
+                        <a class="mk-similar-film @(drop ? "is-drop" : pair.DeleteId is not null ? "is-keep" : "")" href="/panel/studio/film/@f.Id">
+                            <b>@f.Title</b>
+                            <small>#@f.Id · @Label(f.Status) · @InstagramRules.ToWarsaw(f.CreatedAt).ToString("dd.MM")</small>
+                            @if (pair.DeleteId is not null) { <span class="pp-chip pp-tone-@(drop ? "danger" : "ok")">@(drop ? "do usunięcia" : "zostaje")</span> }
+                        </a>
+                    }
+                    <span class="mk-similar-score" title="Podobieństwo tytułu, haka, tekstu lektora i układu ujęć">@pair.Score.ToString("P0")</span>
+                </div>
+                <div class="mk-acts">
+                    @if (pair.ToDelete is { } del)
+                    {
+                        @if (_confirm == pair.Key)
+                        {
+                            <span class="small">Usunąć „@del.Title” razem z plikami?</span>
+                            <button type="button" class="btn btn-danger btn-sm" disabled="@_busy" @onclick="() => DeleteAsync(pair)">Usuń</button>
+                            <button type="button" class="btn btn-link btn-sm" @onclick="() => _confirm = null">Nie</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="btn btn-outline-danger btn-sm" disabled="@_busy" @onclick="() => _confirm = pair.Key"><i class="bi bi-trash3 me-1"></i>Usuń „@Short(del.Title)”</button>
+                        }
+                    }
+                    else
+                    {
+                        <span class="small text-muted">Oba zostają — @(pair.A.Status == StudioVideoStatus.Published && pair.B.Status == StudioVideoStatus.Published ? "oba opublikowane." : "jeden jest opublikowany albo w trakcie pracy.")</span>
+                    }
+                    <button type="button" class="btn btn-link btn-sm" disabled="@_busy" @onclick="() => KeepAsync(pair)">Zostaw oba</button>
+                </div>
+            </div>
+        }
+        @if (_error is not null) { <div class="alert alert-danger py-2 small mt-2 mb-0" role="alert">@_error</div> }
+    </section>
+}
+
+@code {
+    /// <summary>Po usunięciu filmu — lista filmów odświeża się.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private List<StudioSimilar.Pair>? _pairs;
+    private string? _confirm, _error;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync() => _pairs = await Similar.PairsAsync();
+
+    private async Task DeleteAsync(StudioSimilar.Pair pair)
+    {
+        _busy = true;
+        _error = await Similar.DeleteAsync(pair.DeleteId!.Value);
+        _confirm = null;
+        _pairs = await Similar.PairsAsync();
+        _busy = false;
+        if (_error is null) await Changed.InvokeAsync();
+    }
+
+    private async Task KeepAsync(StudioSimilar.Pair pair)
+    {
+        _busy = true;
+        await Similar.KeepBothAsync(pair.A.Id, pair.B.Id);
+        _pairs = await Similar.PairsAsync();
+        _busy = false;
+    }
+
+    private static string Short(string t) => t.Length <= 32 ? t : t[..31].TrimEnd() + "…";
+
+    private static string Label(StudioVideoStatus s) => s switch
+    {
+        StudioVideoStatus.Writing => "AI pisze",
+        StudioVideoStatus.ScriptReview => "scenariusz",
+        StudioVideoStatus.Voicing or StudioVideoStatus.Rendering => "w produkcji",
+        StudioVideoStatus.VideoReview => "do obejrzenia",
+        StudioVideoStatus.ReadyToPublish => "gotowy",
+        StudioVideoStatus.Published => "opublikowany",
+        StudioVideoStatus.Failed => "utknął",
+        _ => ""
+    };
+}

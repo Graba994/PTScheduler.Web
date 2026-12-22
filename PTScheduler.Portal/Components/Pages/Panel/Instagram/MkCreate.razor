@@ -56,6 +56,10 @@
                             <input type="checkbox" class="form-check-input" @bind="_garmin" />
                             <span class="form-check-label">Pokaż Garmin Connect™ w filmie</span>
                         </label>
+                        <label class="form-check mt-1">
+                            <input type="checkbox" class="form-check-input" @bind="_allowSimilar" />
+                            <span class="form-check-label">Pozwól na film podobny do zrobionych <span class="text-muted">(np. wariant istniejącej reklamy — bez tego AI pilnuje, żeby każdy był o czymś innym)</span></span>
+                        </label>
                         <p class="small text-muted mb-0 mt-1">Gotowe historie z Hantelkiem i scenariusz pisany samodzielnie są w <a href="/panel/studio">Studiu</a>.</p>
                     </details>
                 }
@@ -114,13 +118,13 @@
     ];
 
     private string _kind = "film", _topic = "", _direction = "Z życia trenera", _text = "";
-    private bool _garmin, _busy;
+    private bool _garmin, _busy, _allowSimilar;
     private string? _tip, _error;
     private List<TipCatalog.Tip>? _tips;
 
     private string Summary => _kind switch
     {
-        "film" => $"Film{(_topic.Length > 0 ? $" · {_topic}" : "")} · {_direction.ToLowerInvariant()}. Scenariusz za 1–2 minuty trafi do „Dziś” do akceptacji.",
+        "film" => $"Film{(_topic.Length > 0 ? $" · {_topic}" : "")} · {_direction.ToLowerInvariant()}{(_allowSimilar ? " · może być podobny" : "")}. Scenariusz za 1–2 minuty trafi do „Dziś” do akceptacji.",
         "seria" => $"{AdStory.IntroSeries.Length} scenariusze trafią do „Dziś” za kilka minut — każdy zatwierdzasz osobno.",
         "poradnik" => "Nagram ekrany na koncie demo i złożę film — gotowy trafi do „Dziś”.",
         "post" => "Otworzy się edytor posta: grafika z szablonu marki albo własne zdjęcie, opis z AI.",
@@ -163,7 +167,7 @@
             {
                 case "film":
                 {
-                    var (_, error) = await Hub.CreateFilmAsync(MarketingHub.FilmBrief(_topic, _direction, _text), _garmin);
+                    var (_, error) = await Hub.CreateFilmAsync(MarketingHub.FilmBrief(_topic, _direction, _text), _garmin, _allowSimilar);
                     if (error is not null) { _error = error; return; }
                     _text = "";
                     await OpenChangedAsync(false);

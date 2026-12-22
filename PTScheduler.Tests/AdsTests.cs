@@ -81,4 +81,26 @@ public class AdsTests
         fake.Calls[4].Body.Should().Contain("status=PAUSED").And.Contain("{\"creative_id\":\"cr1\"}");
         fake.Calls.Should().OnlyContain(c => !c.Body.Contains("status=ACTIVE"), "nic nie startuje bez decyzji człowieka");
     }
+
+    [Fact]
+    public async Task Video_ad_uploads_film_by_url_and_uses_video_creative_with_signup_button()
+    {
+        var fake = new Fake((req, _) => req.RequestUri!.AbsolutePath switch
+        {
+            var p when p.EndsWith("/advideos") => "{\"id\":\"v1\"}",
+            var p when p.EndsWith("/v1") => "{\"status\":{\"video_status\":\"ready\"},\"picture\":\"https://cdn.example/v1.jpg\"}",
+            var p when p.EndsWith("/adcreatives") => "{\"id\":\"cr2\"}",
+            _ => "{\"success\":true}"
+        });
+        var ads = new AdsClient(new Factory(fake));
+        (await ads.VideoAsync("act_1", "T", "https://hantly.pl/media/film/7/podpis.mp4", "Klient odwołuje")).Should().Be("v1");
+        (await ads.VideoStatusAsync("v1", "T")).Should().Be(("ready", "https://cdn.example/v1.jpg"));
+        (await ads.VideoCreativeAsync("act_1", "T", "Hantly", "555", null, "Opis", "Tytuł", "https://hantly.pl/go/abc", "v1", "https://cdn.example/v1.jpg")).Should().Be("cr2");
+
+        fake.Calls[0].Body.Should().Contain("file_url=https://hantly.pl/media/film/7/podpis.mp4");
+        fake.Calls[1].Url.Should().Contain("fields=status,picture");
+        fake.Calls[2].Body.Should().Contain("\"video_data\"").And.Contain("\"video_id\":\"v1\"").And.Contain("\"type\":\"SIGN_UP\"")
+            .And.Contain("\"image_url\":\"https://cdn.example/v1.jpg\"").And.NotContain("instagram_user_id");
+        fake.Calls.Should().OnlyContain(c => !c.Body.Contains("status=ACTIVE"));
+    }
 }

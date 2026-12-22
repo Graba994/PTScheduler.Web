@@ -123,6 +123,9 @@ else
                             case MarketingHub.TodoKind.Campaign:
                                 <a class="btn btn-primary btn-sm" href="/panel/marketing/kampania/@item.Key">Sprawdź i uruchom</a>
                                 break;
+                            case MarketingHub.TodoKind.Similar:
+                                <button type="button" class="btn btn-primary btn-sm" @onclick='() => Go.InvokeAsync(("filmy", null))'>Przejrzyj</button>
+                                break;
                             case MarketingHub.TodoKind.Group:
                                 <button type="button" class="btn btn-primary btn-sm" @onclick='() => Go.InvokeAsync(("grupy", null))'>Napisz post</button>
                                 break;
@@ -285,13 +288,14 @@ else
         MarketingHub.TodoKind.Messages => "Wiadomości",
         MarketingHub.TodoKind.Campaign => "Kampania",
         MarketingHub.TodoKind.Group => "Grupa",
+        MarketingHub.TodoKind.Similar => "Podobne filmy",
         _ => "Do naprawy"
     };
 
     private static string Tone(MarketingHub.TodoKind k) => k switch
     {
         MarketingHub.TodoKind.Problem => "danger",
-        MarketingHub.TodoKind.Campaign => "warn",
+        MarketingHub.TodoKind.Campaign or MarketingHub.TodoKind.Similar => "warn",
         MarketingHub.TodoKind.Comment or MarketingHub.TodoKind.Messages or MarketingHub.TodoKind.Group => "ok",
         _ => "info"
     };
@@ -304,6 +308,7 @@ else
         MarketingHub.TodoKind.Messages => "bi-envelope",
         MarketingHub.TodoKind.Campaign => "bi-megaphone",
         MarketingHub.TodoKind.Group => "bi-people",
+        MarketingHub.TodoKind.Similar => "bi-files",
         _ => "bi-exclamation-triangle"
     };
 

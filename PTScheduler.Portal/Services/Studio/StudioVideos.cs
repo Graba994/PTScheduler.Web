@@ -61,13 +61,14 @@ public class StudioVideos(
     // ── Nowy film ────────────────────────────────────────────────────
 
     /// <summary>Film z AI (zadanie „write”) albo ręczny (gotowy szablon scen do wypełnienia).</summary>
-    public async Task<(int VideoId, string? Error)> CreateAsync(int promotionId, string brief, bool garmin, bool manual, ShortStory? story = null, bool shortCut = false)
+    /// <param name="allowSimilar">true — świadomie podobny film (wariant): AI nie dostaje listy zrobionych filmów i nie ma kontroli powtórek.</param>
+    public async Task<(int VideoId, string? Error)> CreateAsync(int promotionId, string brief, bool garmin, bool manual, ShortStory? story = null, bool shortCut = false, bool allowSimilar = false)
     {
         if (!manual && await ai.UnavailableReasonAsync() is { } reason) return (0, $"{reason} Możesz napisać scenariusz sam.");
         await using var db = await dbFactory.CreateDbContextAsync();
         var v = new StudioVideo
         {
-            PromotionId = promotionId, Slug = AdRules.NewSlug(DateTime.UtcNow), Brief = brief.Trim(), Garmin = garmin, Manual = manual,
+            PromotionId = promotionId, Slug = AdRules.NewSlug(DateTime.UtcNow), Brief = brief.Trim(), Garmin = garmin, Manual = manual, AllowSimilar = allowSimilar,
             Status = manual ? StudioVideoStatus.ScriptReview : StudioVideoStatus.Writing,
             Title = manual ? "Reklama Hantly 💪" : "",
         };
@@ -419,25 +420,33 @@ public class WriteVideoJobHandler(IDbContextFactory<PortalDbContext> dbFactory, 
 {
     public string Type => "write";
 
+    /// <summary>Ile razy AI przepisuje scenariusz zbyt podobny do zrobionego, zanim zostawi ostrzeżenie.</summary>
+    public const int MaxRepeatRetries = 2;
+
     public async Task HandleAsync(StudioJob job, CancellationToken ct)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var v = await db.StudioVideos.Include(x => x.Scenes).FirstOrDefaultAsync(x => x.Id == job.VideoId, ct)
             ?? throw new StudioJobFatalException("Film został usunięty.");
         var previous = v.Scenes.Count > 0 && v.ReviewComment is not null ? ToDraft(v) : null;
-        var existing = previous is null ? await ExistingAsync(db, v.Id, ct) : [];
+        // Świadomie podobny film (checkbox „Pozwól na podobny”) i seria „Cześć, jestem Hantly” — bez listy i bez kontroli powtórek.
+        var checkRepeats = previous is null && !v.AllowSimilar && !AdStory.IsIntro(v.Brief);
+        var existing = checkRepeats ? await ExistingAsync(db, v.Id, ct) : [];
         var draft = await writer.WriteAsync(v.Brief, v.Garmin, previous, v.ReviewComment, ct, existing);
 
-        // Bez powtórek: za podobny do zrobionego → jedno ponowienie z konkretną uwagą (koszt tylko przy powtórce), potem ostrzeżenie.
+        // Bez powtórek: za podobny do zrobionego → do dwóch ponowień z konkretną uwagą (koszt tylko przy powtórce), potem ostrzeżenie.
         string? similar = null;
-        // Seria „Cześć, jestem Hantly” ma celowo to samo otwarcie — tam podobieństwo nie jest błędem.
-        if (previous is null && !AdStory.IsIntro(v.Brief) && AdRules.MostSimilar(AdRules.Summary(draft), existing) is { Score: >= AdRules.SimilarThreshold } hit)
+        for (var attempt = 0; checkRepeats && attempt < MaxRepeatRetries; attempt++)
         {
+            if (AdRules.MostSimilar(AdRules.Summary(draft), existing) is not { Score: >= AdRules.SimilarThreshold } hit) break;
+            var close = existing.Select(f => (Film: f, Score: AdRules.Similarity(AdRules.Summary(draft), f)))
+                .Where(x => x.Score >= AdRules.SimilarThreshold * 0.8).OrderByDescending(x => x.Score).Take(3)
+                .Select(x => $"„{x.Film.Title}” (hak: {AdRules.Cut(x.Film.Hook, 80)})");
             draft = await writer.WriteAsync(v.Brief, v.Garmin, null,
-                $"Za podobny do filmu „{hit.Film.Title}” (hak: {hit.Film.Hook}). Zrób wyraźnie inny temat, hak i układ ujęć.", ct, existing);
-            if (AdRules.MostSimilar(AdRules.Summary(draft), existing) is { Score: >= AdRules.SimilarThreshold } again)
-                similar = $"#{again.Film.Id} „{again.Film.Title}” — {again.Score:P0}";
+                $"Za podobny do: {string.Join("; ", close)}. Zrób wyraźnie inną bolączkę trenera, inną funkcję Hantly, inny hak i inny układ ujęć — nie parafrazuj tamtych.", ct, existing);
         }
+        if (checkRepeats && AdRules.MostSimilar(AdRules.Summary(draft), existing) is { Score: >= AdRules.SimilarThreshold } again)
+            similar = $"#{again.Film.Id} „{again.Film.Title}” — {again.Score:P0}";
 
         var old = v.Scenes.OrderBy(s => s.Order).ToList();
         db.StudioScenes.RemoveRange(v.Scenes);
