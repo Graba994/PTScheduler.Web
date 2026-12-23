@@ -38,8 +38,11 @@ public class TrialExpirationService(
         var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<PortalDbContext>>();
         var tenantSvc = scope.ServiceProvider.GetRequiredService<TenantService>();
         var emailSvc = scope.ServiceProvider.GetRequiredService<EmailService>();
+        var settingsSvc = scope.ServiceProvider.GetRequiredService<SiteSettingsService>();
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
+        // Demo i konta testowe: bez ostrzeżeń, końca okresu próbnego i blokady — i bez e-maili.
+        var quiet = await QuietTenants.IdsAsync(db, settingsSvc, ct);
 
         var now = DateTime.UtcNow;
 
@@ -53,6 +56,7 @@ public class TrialExpirationService(
                 && t.BillingStatus != "past_due"
                 && t.BillingStatus != "verified")
             .ToListAsync(ct);
+        warnings.RemoveAll(t => quiet.Contains(t.Id));
 
         var alreadyWarned = await db.TenantEvents
             .Where(e => e.EventType == TenantEventTypes.TrialWarning
@@ -92,6 +96,7 @@ public class TrialExpirationService(
         var planTrials = await db.Tenants
             .Where(t => t.Status == TenantStatus.Active && t.TrialPlanId != null && t.TrialPlanEndsAt > now && t.TrialPlanEndsAt <= warningThreshold)
             .ToListAsync(ct);
+        planTrials.RemoveAll(t => quiet.Contains(t.Id));
         var warnedPlanTrial = await db.TenantEvents
             .Where(e => e.EventType == TenantEventTypes.TrialWarning && e.Detail != null && e.Detail.StartsWith("plan:") && e.OccurredAt > now.AddDays(-4))
             .Select(e => e.TenantId).ToHashSetAsync(ct);
@@ -110,6 +115,7 @@ public class TrialExpirationService(
             .Where(t => t.TrialPlanId != null && t.TrialPlanEndsAt != null && t.TrialPlanEndsAt < now && t.Status != TenantStatus.Destroyed
                 && !(t.TesterUntil > now)) // tester ma plan z okresu próbnego do końca programu
             .ToListAsync(ct);
+        trialsDone.RemoveAll(t => quiet.Contains(t.Id));
         foreach (var t in trialsDone)
         {
             var trialName = plans.GetValueOrDefault(t.TrialPlanId!)?.Name ?? t.TrialPlanId!;
@@ -138,6 +144,7 @@ public class TrialExpirationService(
                 && t.BillingStatus != "past_due"
                 && !(t.TesterUntil > now)) // program testerów: bez blokady do końca
             .ToListAsync(ct);
+        expired.RemoveAll(t => quiet.Contains(t.Id));
 
         foreach (var t in expired)
         {

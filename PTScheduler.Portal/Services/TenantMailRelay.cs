@@ -61,6 +61,14 @@ public class TenantMailRelay(
 
         if (!TryImages(r.Images, out var images, out var imageError)) return (400, imageError);
 
+        // Demo i konta testowe: instancja „wysyła”, ale nic nie wychodzi — bez podsumowań dnia, przypomnień i powiadomień
+        // na prawdziwe skrzynki (adres właściciela demo to zwykle administrator, a goście demo mogą wpisać obce adresy).
+        if (await IsQuietAsync(tenant))
+        {
+            logger.LogInformation("Poczta: konto testowe/demo {Slug} — pominięto „{Subject}”.", tenant.Slug, Clean(r.Subject, 80));
+            return (200, null);
+        }
+
         var limit = await GetDailyLimitAsync();
         var count = await ReserveAsync(tenant.Id);
         if (count > limit)
@@ -76,6 +84,8 @@ public class TenantMailRelay(
             toName: Clean(r.ToName, 120), images: images);
         return ok ? (200, null) : (502, error ?? "Serwer poczty odrzucił wiadomość.");
     }
+
+    private async Task<bool> IsQuietAsync(Tenant tenant) => QuietTenants.Is(tenant, await QuietTenants.DemoIdAsync(settings));
 
     public const int MaxImages = 3;
     public const int MaxImageBytes = 400 * 1024;

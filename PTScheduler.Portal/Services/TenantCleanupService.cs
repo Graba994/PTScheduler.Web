@@ -49,6 +49,9 @@ public class TenantCleanupService(
             .Include(t => t.Plan)
             .Where(t => t.Status == TenantStatus.Active && t.LastActivityAt != null)
             .ToListAsync(ct);
+        // Demo i konta testowe nie są zawieszane ani usuwane za brak aktywności (i nie dostają o tym e-maili).
+        var quiet = await QuietTenants.IdsAsync(db, scope.ServiceProvider.GetRequiredService<SiteSettingsService>(), ct);
+        activeTenants.RemoveAll(t => quiet.Contains(t.Id));
 
         var alreadyWarned = await db.TenantEvents
             .Where(e => e.EventType == TenantEventTypes.InactivityWarning
@@ -136,6 +139,8 @@ public class TenantCleanupService(
         var suspendedTenants = await db.Tenants
             .Where(t => t.Status == TenantStatus.Suspended)
             .ToListAsync(ct);
+        var quietIds = await QuietTenants.IdsAsync(db, scope.ServiceProvider.GetRequiredService<SiteSettingsService>(), ct);
+        suspendedTenants.RemoveAll(t => quietIds.Contains(t.Id));
 
         var suspendEvents = await db.TenantEvents
             .Where(e => e.EventType == TenantEventTypes.Suspended

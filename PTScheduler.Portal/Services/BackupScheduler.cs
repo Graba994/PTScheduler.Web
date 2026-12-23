@@ -97,6 +97,13 @@ public class BackupMaintenanceService(
         var started = DateTime.UtcNow;
         var problems = new List<string>();
         var offsiteProblems = new Dictionary<int, string>();
+        // Kopie demo i kont testowych robimy dalej, ale ich problemy nie trafiają do alarmu.
+        HashSet<string> quietSlugs;
+        await using (var qdb = await dbFactory.CreateDbContextAsync(ct))
+        {
+            var quietIds = await QuietTenants.IdsAsync(qdb, settings, ct);
+            quietSlugs = [.. await qdb.Tenants.AsNoTracking().Where(t => quietIds.Contains(t.Id)).Select(t => t.Slug).ToListAsync(ct)];
+        }
 
         logger.LogInformation("Starting backup cycle ({Kind})", kind);
         var (ok, fail) = await backups.BackupTenantsAsync(kind);
@@ -110,7 +117,7 @@ public class BackupMaintenanceService(
             var failed = await db.BackupEntries.AsNoTracking()
                 .Where(e => e.CreatedAt >= started && e.Status == BackupStatus.Failed)
                 .Select(e => new { e.Slug, e.Error }).ToListAsync(ct);
-            problems.AddRange(failed.Select(f => $"Kopia {f.Slug} nie powstała: {FirstLine(f.Error)}"));
+            problems.AddRange(failed.Where(f => !quietSlugs.Contains(f.Slug)).Select(f => $"Kopia {f.Slug} nie powstała: {FirstLine(f.Error)}"));
         }
         problems.AddRange(offsiteProblems.Values);
 
@@ -130,7 +137,7 @@ public class BackupMaintenanceService(
         if (verify && await settings.GetAsync(SiteSettingsService.Keys.BackupVerify) != "off")
         {
             foreach (var e in await backups.VerifyLatestAsync(ct))
-                if (e.VerifyOk == false) problems.Add($"Kopia {e.Slug} z {e.CreatedAt:dd.MM} nie daje się odtworzyć — {e.VerifyInfo}");
+                if (e.VerifyOk == false && !quietSlugs.Contains(e.Slug)) problems.Add($"Kopia {e.Slug} z {e.CreatedAt:dd.MM} nie daje się odtworzyć — {e.VerifyInfo}");
         }
 
         if (notify && problems.Count > 0) await NotifyAsync(problems);
@@ -139,7 +146,7 @@ public class BackupMaintenanceService(
         // Ta sama kopia może być ponawiana w drugiej rundzie wysyłki — liczy się ostatni wynik.
         void Track(BackupEntry e)
         {
-            if (e.OffsiteOk == false) offsiteProblems[e.Id] = $"Kopia {e.Slug} nie trafiła poza serwer — {e.OffsiteInfo}";
+            if (e.OffsiteOk == false && !quietSlugs.Contains(e.Slug)) offsiteProblems[e.Id] = $"Kopia {e.Slug} nie trafiła poza serwer — {e.OffsiteInfo}";
             else offsiteProblems.Remove(e.Id);
         }
     }

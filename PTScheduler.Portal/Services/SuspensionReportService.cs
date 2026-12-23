@@ -52,6 +52,8 @@ public class SuspensionReportService(
         var events = await db.TenantEvents.AsNoTracking()
             .Where(e => e.EventType == TenantEventTypes.Suspended && e.OccurredAt >= since)
             .OrderBy(e => e.OccurredAt).ToListAsync();
+        var quiet = await QuietTenants.IdsAsync(db, settings); // demo i konta testowe nie trafiają do raportu
+        events.RemoveAll(e => quiet.Contains(e.TenantId));
         var ids = events.Select(e => e.TenantId).Distinct().ToList();
         var names = await db.Tenants.AsNoTracking().Where(t => ids.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => (t.CompanyName, t.Slug));
         var suspended = events.Select(e => new Item(e.TenantId, names.GetValueOrDefault(e.TenantId).CompanyName ?? $"#{e.TenantId}",
@@ -61,7 +63,7 @@ public class SuspensionReportService(
         var active = await db.Tenants.AsNoTracking().Include(t => t.Plan).Where(t => t.Status == TenantStatus.Active).ToListAsync();
         foreach (var t in active)
         {
-            if (t.GraceUntil > now || t.TesterUntil > now) continue;
+            if (t.GraceUntil > now || t.TesterUntil > now || quiet.Contains(t.Id)) continue;
             // Brak aktywności — te same progi co TenantCleanupService.
             if (t.LastActivityAt is { } last)
             {

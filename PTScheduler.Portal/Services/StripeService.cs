@@ -155,6 +155,7 @@ public class StripeService(
         await using var db = dbFactory.CreateDbContext();
         var tenant = await db.Tenants.FirstOrDefaultAsync(t => t.StripeSubscriptionId == sub.Id);
         if (tenant is null) return;
+        var quiet = QuietTenants.Is(tenant, await QuietTenants.DemoIdAsync(settings));
 
         tenant.BillingStatus = "canceled";
         PromotionService.EndOnCancel(tenant);
@@ -168,6 +169,7 @@ public class StripeService(
         }
 
         await db.SaveChangesAsync();
+        if (quiet) { logger.LogInformation("Subskrypcja konta testowego/demo {Slug} anulowana — bez zawieszenia i e-maila.", tenant.Slug); return; }
 
         try { await tenants.SuspendAsync(tenant.Id, SuspensionReasons.StripeCancelled); } catch (Exception ex) { logger.LogError(ex, "Subskrypcja tenanta {TenantId} anulowana, ale automatyczne zawieszenie kontenerów się nie powiodło — wymaga ręcznej interwencji.", tenant.Id); }
 
@@ -205,6 +207,7 @@ public class StripeService(
         await db.SaveChangesAsync();
         logger.LogWarning("Payment failed for tenant {Slug} — customer {Customer}", tenant.Slug, invoice.CustomerId);
 
+        if (QuietTenants.Is(tenant, await QuietTenants.DemoIdAsync(settings))) return; // demo i konta testowe — bez e-maili
         var body = email.PaymentFailedEmailBody(tenant.OwnerName, invoice.AmountDue / 100m, invoice.Number ?? "—");
         _ = email.SendAsync(tenant.OwnerEmail, "Nieudana platnosc — Hantly", body);
     }
@@ -237,6 +240,7 @@ public class StripeService(
         await db.SaveChangesAsync();
         logger.LogInformation("Payment succeeded for tenant {Slug} — invoice {Number}", tenant.Slug, invoice.Number);
 
+        if (QuietTenants.Is(tenant, await QuietTenants.DemoIdAsync(settings))) return; // demo i konta testowe — bez e-maili
         var amount = (invoice.AmountPaid > 0 ? invoice.AmountPaid : invoice.AmountDue) / 100m;
         var body = email.PaymentReceivedEmailBody(tenant.OwnerName, amount, invoice.Number ?? "—");
         _ = email.SendAsync(tenant.OwnerEmail, "Potwierdzenie platnosci — Hantly", body);
@@ -375,6 +379,8 @@ public class StripeService(
         await using var db = dbFactory.CreateDbContext();
         var tenant = await db.Tenants.Include(t => t.Plan).FirstOrDefaultAsync(t => t.Id == tenantId);
         if (tenant?.Plan is null) return (false, null, "Brak zgłoszenia albo planu.");
+        if (QuietTenants.Is(tenant, await QuietTenants.DemoIdAsync(settings)))
+            return (false, null, "To konto testowe albo demo — bez płatności. Zdejmij oznaczenie „konto testowe”, jeśli ma płacić.");
         var plan = tenant.Plan;
         var meta = new Dictionary<string, string> { ["tenantId"] = tenant.Id.ToString(), ["slug"] = tenant.Slug };
 
