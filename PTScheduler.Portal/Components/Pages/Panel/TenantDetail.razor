@@ -1207,6 +1207,11 @@ else
                         Tylko konta testowe mogą dostać dane demo — „kilka miesięcy pracy trenera” z klientami, wizytami, płatnościami i treningami.
                         Trener nie widzi tej opcji i nie włączy jej sam. Klienci demo mają adresy w domenie <code>.invalid</code>, więc nie dostaną żadnych e-maili.
                     </p>
+                    <p class="small text-muted mb-3">
+                        Konto testowe (i to, na którym działa publiczne demo) jest „ciche”: instancja nie wysyła e-maili ani SMS-ów, Portal nie pisze do właściciela
+                        (koniec okresu próbnego, brak aktywności, pierwsze kroki, płatności) ani do Ciebie (awarie, kopie, zgłoszenia, nowy trener),
+                        nie ma rachunków, zakupów ani płatności, nie jest zawieszane za brak aktywności, a wpłaty nie trafiają do ewidencji.
+                    </p>
                     <div class="form-check form-switch mb-1">
                         <input class="form-check-input" type="checkbox" role="switch" id="testAcc" checked="@_tenant!.IsTestAccount" @onchange="ToggleTestAccountAsync" disabled="@_demoBusy" />
                         <label class="form-check-label fw-semibold" for="testAcc">To jest konto testowe</label>

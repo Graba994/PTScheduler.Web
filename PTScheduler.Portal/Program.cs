@@ -1757,11 +1757,13 @@ app.MapGet("/api/store/{slug}", async (
 // Dodatki miesięczne: dopisanie do abonamentu (Stripe) i rezygnacja.
 app.MapPost("/api/store/{slug}/addons", async (
     string slug, AddonRequest body, HttpContext ctx, IDbContextFactory<PortalDbContext> dbFactory,
-    IConfiguration config, AddonService addons) =>
+    IConfiguration config, AddonService addons, SiteSettingsService quietSettings) =>
 {
     await using var db = dbFactory.CreateDbContext();
     var tenant = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(t => t.Slug == slug);
     if (tenant is null || !InternalAuth.IsAuthorizedFor(ctx, tenant, config)) return Results.Unauthorized();
+    if (QuietTenants.Is(tenant, await QuietTenants.DemoIdAsync(quietSettings)))
+        return Results.Json(new { error = "To konto testowe albo demo — zakupy i płatności są wyłączone." }, statusCode: StatusCodes.Status409Conflict);
     // Kartą (Stripe) albo do miesięcznego rachunku — w obu przypadkach limit rośnie od razu.
     var (ok, error, mode) = await addons.AddAsync(tenant.Id, body.ServiceItemId);
     return ok ? Results.Ok(new { ok = true, mode }) : Results.Json(new { error }, statusCode: StatusCodes.Status409Conflict);
@@ -1788,11 +1790,14 @@ app.MapPost("/api/store/{slug}/order", async (
     CreditService creditService,
     TenantService tenantService,
     StoreTicketService tickets,
-    ILoggerFactory loggerFactory) =>
+    ILoggerFactory loggerFactory,
+    SiteSettingsService quietSettings) =>
 {
     await using var db = dbFactory.CreateDbContext();
     var tenant = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(t => t.Slug == slug);
     if (tenant is null || !InternalAuth.IsAuthorizedFor(ctx, tenant, config)) return Results.Unauthorized();
+    if (QuietTenants.Is(tenant, await QuietTenants.DemoIdAsync(quietSettings)))
+        return Results.Json(new { error = "To konto testowe albo demo — zakupy i płatności są wyłączone." }, statusCode: StatusCodes.Status409Conflict);
 
     using var reader = new StreamReader(ctx.Request.Body);
     var body = await reader.ReadToEndAsync();
@@ -1956,11 +1961,15 @@ app.MapPost("/api/credits/{slug}/sms/send", async (
     HttpContext ctx,
     IDbContextFactory<PortalDbContext> dbFactory,
     IConfiguration config,
-    CreditService creditService) =>
+    CreditService creditService,
+    SiteSettingsService quietSettings) =>
 {
     await using var db = dbFactory.CreateDbContext();
     var tenant = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(t => t.Slug == slug);
     if (tenant is null || !InternalAuth.IsAuthorizedFor(ctx, tenant, config)) return Results.Unauthorized();
+    // Demo i konta testowe: żadnych prawdziwych SMS-ów (koszt, a goście demo mogą wpisać obce numery).
+    if (QuietTenants.Is(tenant, await QuietTenants.DemoIdAsync(quietSettings)))
+        return Results.Json(new { success = false, error = "Konto testowe — SMS-y nie są wysyłane.", quotaExceeded = false, remaining = 0 });
 
     using var reader = new StreamReader(ctx.Request.Body);
     var body = await reader.ReadToEndAsync();

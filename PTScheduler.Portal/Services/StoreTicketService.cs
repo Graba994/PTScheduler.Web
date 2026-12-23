@@ -48,6 +48,8 @@ public class StoreTicketService(
         await using var db = dbFactory.CreateDbContext();
         var orders = await db.ServiceOrders.AsNoTracking().Include(o => o.Tenant).Include(o => o.ServiceItem)
             .Where(o => orderIds.Contains(o.Id)).ToListAsync();
+        var quiet = await QuietTenants.IdsAsync(db, settings);
+        orders.RemoveAll(o => quiet.Contains(o.TenantId)); // demo i konta testowe — bez e-maili i SMS-ów do administratora
         if (orders.Count == 0) return;
 
         var s = await settings.GetAllAsync(SiteSettingsService.Keys.AdminNotificationEmail, SiteSettingsService.Keys.NotifyTicketsEmail,

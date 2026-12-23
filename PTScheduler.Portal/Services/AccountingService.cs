@@ -274,6 +274,9 @@ public class AccountingService(
             var fresh = await db.PaymentRecords.AsNoTracking().Include(p => p.Tenant)
                 .Where(p => p.Status == PaymentRecordStatus.Paid && p.Amount > 0 && p.CreatedAt >= fromUtc && !known.Contains(p.Id))
                 .OrderBy(p => p.CreatedAt).Take(500).ToListAsync(ct);
+            // Wpłaty demo i kont testowych to nie przychód — nie trafiają do ewidencji (ani na rachunki z Fakturowni).
+            var quiet = await QuietTenants.IdsAsync(db, settings, ct);
+            fresh.RemoveAll(p => quiet.Contains(p.TenantId));
             foreach (var p in fresh)
             {
                 db.SalesLedger.Add(new SalesLedgerEntry

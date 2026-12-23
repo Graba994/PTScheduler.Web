@@ -140,6 +140,8 @@ public class GrowthService(IServiceScopeFactory scopes, IConfiguration config, I
         var window = now.AddDays(-14);
         var tenants = await db.Tenants.Where(t => t.Status == TenantStatus.Active && t.OnboardingStage < 3
             && t.ProvisionedAt != null && t.ProvisionedAt > window).ToListAsync();
+        var quiet = await QuietTenants.IdsAsync(db, settings);
+        tenants.RemoveAll(t => quiet.Contains(t.Id)); // demo i konta testowe — bez e-maili „pierwsze kroki”
         foreach (var t in tenants)
         {
             var age = now - t.ProvisionedAt!.Value;
