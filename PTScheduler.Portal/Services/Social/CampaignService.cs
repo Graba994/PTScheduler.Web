@@ -51,8 +51,12 @@ public class CampaignService(
     [
         new("lista", "Zapisy na listę przed startem", "Ludzie zostawiają e-mail i dostają wiadomość, gdy ruszą zapisy.", "/start"),
         new("demo", "Wejścia do demo", "Trener klika i od razu widzi aplikację — bez zakładania konta.", "/demo"),
-        new("rejestracje", "Rejestracje", "Założone konto to sukces.", "/register")
+        new("rejestracje", "Rejestracje", "Założone konto to sukces.", "/register"),
+        new("formularz", "Adresy z formularza (Meta)", "Formularz otwiera się w Facebooku i Instagramie, bez wchodzenia na stronę. Adres dostaje link do demo, a ze zgodą — 5 maili z poradami.", "/demo")
     ];
+
+    /// <summary>Zestawy testowe: najmniej tyle zł dziennie razem (po 5 zł na każdy z trzech zestawów).</summary>
+    public const decimal MinTestDaily = 15m;
 
     public static readonly string[] Cities = ["Warszawa", "Kraków", "Wrocław", "Poznań", "Gdańsk", "Łódź", "Katowice", "Lublin"];
 
@@ -127,6 +131,9 @@ public class CampaignService(
         catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException) { return []; }
     }
 
+    public static List<string> CitiesOf(AdCampaign c) =>
+        c.Cities.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToList();
+
     public static string InterestsJsonOf(IEnumerable<(string Id, string Name)> items) =>
         JsonSerializer.Serialize(items.Select(i => new { id = i.Id, name = i.Name }));
 
@@ -155,6 +162,11 @@ public class CampaignService(
         if (c.Visual == "grafika" && c.ImageId is null) return "Wybierz grafikę z Biblioteki albo Galerii marki.";
         if (c.Visual == "film" && c.FilmId is null) return "Wybierz film ze Studia.";
         if (c.Warm && !PlatformKeys(c).Contains("meta")) return "Ciepli odbiorcy działają tylko w reklamach Meta (Facebook i Instagram).";
+        if (c.Goal == "formularz" && PlatformKeys(c).Any(k => k != "meta")) return "Formularz kontaktowy działa tylko w reklamach Meta — odznacz pozostałe platformy.";
+        if (c.TestSets && !PlatformKeys(c).Contains("meta")) return "Zestawy testowe działają tylko w reklamach Meta.";
+        if (c.TestSets && c.Warm) return "Zestawy testowe mają już grupę ciepłych odbiorców — odznacz „Tylko ciepli odbiorcy”.";
+        if (c.TestSets && c.DailyBudget < MinTestDaily) return $"Zestawy testowe: budżet dzienny co najmniej {MinTestDaily:0} zł (po {AdsService.MinDaily:0} zł na zestaw).";
+        if (CitiesOf(c).Count > 20) return "Najwyżej 20 miast.";
         if (room is decimal r && Total(c) > r) return $"To przekroczy limit miesięczny — zostało {Math.Max(0, r):0} zł. Zmniejsz budżet albo podnieś limit.";
         return null;
     }
@@ -227,9 +239,10 @@ public class CampaignService(
         await db.AdCampaigns.Where(c => c.Id == id && c.Status == AdCampaignStatus.Draft).ExecuteDeleteAsync();
     }
 
-    public sealed record Stats(int Clicks, int Waitlist, int Accounts, int Paid, decimal Spend, int Impressions)
+    /// <summary>Wyniki kampanii. <see cref="Leads"/> — adresy z formularza Meta; liczą się do zapisów (kontakt to sukces kampanii z formularzem).</summary>
+    public sealed record Stats(int Clicks, int Waitlist, int Accounts, int Paid, decimal Spend, int Impressions, int Leads = 0)
     {
-        public int Signups => Waitlist + Accounts;
+        public int Signups => Waitlist + Accounts + Leads;
         public decimal? CostPerSignup => Signups > 0 && Spend > 0 ? Math.Round(Spend / Signups, 2) : null;
     }
 
@@ -257,7 +270,7 @@ public class CampaignService(
             var myCodes = rows.Select(r => r.Code).ToHashSet();
             var t = tenants.Where(x => myCodes.Contains(x.SignupSource!)).ToList();
             return new Row(c, promo, new Stats(rows.Sum(r => r.Clicks), myCodes.Sum(code => waitlist.GetValueOrDefault(code)), t.Count, t.Count(x => x.Paid),
-                promo?.Spend ?? 0, promo?.Impressions ?? 0));
+                promo?.Spend ?? 0, promo?.Impressions ?? 0, promo?.Leads ?? 0));
         }).ToList();
     }
 
@@ -331,9 +344,35 @@ public class CampaignService(
         return (true, string.Join("; ", parts) + ".");
     }
 
-    private static AdsService.Form MetaForm(AdCampaign c, int postId, string? videoUrl, string? audienceId) =>
+    private static AdsService.Form MetaForm(AdCampaign c, int postId, string? videoUrl, string? audienceId, List<AdsService.SetPlan>? sets) =>
         new(postId, "traffic", c.DailyBudget, c.Days, c.AgeMin, c.AgeMax, Interests(c), true, true,
-            Target: TargetOf(c), LinkLabel: $"Kampania: {c.Name} · Meta", VideoUrl: videoUrl, AudienceId: audienceId);
+            Target: TargetOf(c), LinkLabel: $"Kampania: {c.Name} · Meta", VideoUrl: videoUrl, AudienceId: audienceId,
+            Cities: CitiesOf(c), Sets: sets, LeadForm: c.Goal == "formularz");
+
+    /// <summary>
+    /// Zestawy testowe: A — zainteresowania (z kampanii albo domyślne „trenerskie”), B — ciepli odbiorcy i podobni do nich, C — szeroko (sam wiek i miejsce).
+    /// Pomijamy zestaw, którego nie da się zbudować (np. brak ciepłych odbiorców); test ma sens od dwóch zestawów.
+    /// </summary>
+    private async Task<(List<AdsService.SetPlan>? Sets, string? Error)> TestSetsAsync(AdCampaign c, CancellationToken ct)
+    {
+        if (!c.TestSets) return (null, null);
+        var sets = new List<AdsService.SetPlan>();
+        var interests = Interests(c);
+        if (interests.Count == 0) interests = await ads.DefaultInterestsAsync();
+        if (interests.Count > 0) sets.Add(new("zainteresowania", "Zainteresowania", interests, []));
+        var (warm, warmError) = await ads.WarmAudienceAsync(ct);
+        if (warm is not null)
+        {
+            var lookalike = await ads.LookalikeAsync(warm, ct);
+            sets.Add(new("ciepli", lookalike is null ? "Ciepli odbiorcy" : "Ciepli i podobni", [], lookalike is null ? [warm] : [warm, lookalike]));
+        }
+        else logger.LogInformation("Zestawy testowe bez ciepłych odbiorców: {Error}", warmError);
+        sets.Add(new("szeroko", "Szeroko", [], []));
+        if (sets.Count >= 2) return (sets, null);
+        return (null, warmError is not null
+            ? $"Zestawy testowe: nie udało się zbudować grup odbiorców — {warmError.TrimEnd('.')}."
+            : "Zestawy testowe potrzebują co najmniej dwóch grup — połącz Instagram albo stronę FB (ciepli odbiorcy) albo dodaj zainteresowania.");
+    }
 
     /// <summary>Ciepli odbiorcy (gdy kampania ich chce) — grupa z zaangażowania i filmów, bez piksela.</summary>
     private async Task<(bool Ok, string? AudienceId, string? Error)> AudienceAsync(AdCampaign c, CancellationToken ct)
@@ -355,7 +394,9 @@ public class CampaignService(
         if (!photoOk) return (false, photoMsg, null);
         var (audOk, audience, audError) = await AudienceAsync(c, ct);
         if (!audOk) return (false, audError!, null);
-        return await ads.CreateAsync(MetaForm(c, postId, null, audience), ct);
+        var (sets, setsError) = await TestSetsAsync(c, ct);
+        if (setsError is not null) return (false, setsError, null);
+        return await ads.CreateAsync(MetaForm(c, postId, null, audience, sets), ct);
     }
 
     /// <summary>
@@ -377,7 +418,9 @@ public class CampaignService(
         if (!videoOk) return (false, videoMsg, null);
         var (audOk, audience, audError) = await AudienceAsync(c, ct);
         if (!audOk) return (false, audError!, null);
-        return await ads.CreateAsync(MetaForm(c, postId, url, audience), ct);
+        var (sets, setsError) = await TestSetsAsync(c, ct);
+        if (setsError is not null) return (false, setsError, null);
+        return await ads.CreateAsync(MetaForm(c, postId, url, audience, sets), ct);
     }
 
     /// <summary>Kampania, która nie powstała, wraca do szkicu — można ją poprawić i utworzyć ponownie.</summary>
@@ -418,6 +461,14 @@ public class CampaignService(
         }
         await SetStatusAsync(id, AdCampaignStatus.Paused);
         return (true, "Kampania wstrzymana. Paczki wgrane ręcznie wstrzymaj w panelach platform.");
+    }
+
+    /// <summary>Wstrzymanie albo wznowienie jednego zestawu testowego kampanii (wznowienie tylko, gdy kampania działa).</summary>
+    public async Task<(bool Ok, string Message)> SetPausedAsync(int id, string key, bool paused, CancellationToken ct = default)
+    {
+        var c = await GetAsync(id);
+        if (c?.PromotionId is not int pid) return (false, "Ta kampania nie ma reklamy Meta.");
+        return await ads.SetPausedAsync(pid, key, paused, ct);
     }
 
     /// <summary>„Wstrzymaj wszystko”: każda działająca promocja Meta (także spoza kreatora).</summary>

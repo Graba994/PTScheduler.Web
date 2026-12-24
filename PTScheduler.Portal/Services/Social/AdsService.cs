@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using PTScheduler.Portal.Data;
 using PTScheduler.Portal.Entities;
+using PTScheduler.Portal.Services.Marketing;
 using K = PTScheduler.Portal.Services.SiteSettingsService.Keys;
 
 namespace PTScheduler.Portal.Services.Social;
@@ -19,6 +20,8 @@ public class AdsService(
     InstagramService ig,
     LinkService links,
     SiteSettingsService settings,
+    LeadService leads,
+    IConfiguration config,
     ILogger<AdsService> logger)
 {
     public const decimal MinDaily = 5m, MaxDaily = 500m, MaxTotal = 5000m;
@@ -26,7 +29,33 @@ public class AdsService(
 
     public sealed record Form(int PostId, string Mode, decimal DailyBudget, int Days, int AgeMin, int AgeMax,
         List<(string Id, string Name)> Interests, bool OnInstagram, bool OnFacebook, DateTime? StartUtc = null,
-        string Target = "/register", string? LinkLabel = null, string? VideoUrl = null, string? AudienceId = null);
+        string Target = "/register", string? LinkLabel = null, string? VideoUrl = null, string? AudienceId = null,
+        List<string>? Cities = null, List<SetPlan>? Sets = null, bool LeadForm = false);
+
+    /// <summary>Plan zestawu reklam: klucz, nazwa po ludzku, zainteresowania i własne grupy odbiorców (ciepli, podobni).</summary>
+    public sealed record SetPlan(string Key, string Label, List<(string Id, string Name)> Interests, List<string> Audiences);
+
+    /// <summary>Zestaw reklam w Meta z wynikami (zapisany w <see cref="AdPromotion.SetsJson"/>).</summary>
+    public sealed record SetRow(string Key, string Label, string? AdSetId, string? AdId, decimal Spend = 0, int Impressions = 0, int Clicks = 0,
+        int Leads = 0, bool Paused = false)
+    {
+        [System.Text.Json.Serialization.JsonIgnore]
+        public decimal? CostPerLead => Leads > 0 && Spend > 0 ? Math.Round(Spend / Leads, 2) : null;
+    }
+
+    /// <summary>Zestawy promocji — starsze promocje (sprzed zestawów) mają jeden, z pól AdSetId/AdId.</summary>
+    public static List<SetRow> SetsOf(AdPromotion p)
+    {
+        try
+        {
+            if (JsonSerializer.Deserialize<List<SetRow>>(string.IsNullOrWhiteSpace(p.SetsJson) ? "[]" : p.SetsJson) is { Count: > 0 } list) return list;
+        }
+        catch (JsonException) { }
+        return p.AdSetId is null ? [] : [new SetRow("glowny", "Główny", p.AdSetId, p.AdId, p.Spend, p.Impressions, p.Clicks, p.Leads)];
+    }
+
+    /// <summary>Budżet dzienny po równo na zestawy (w dół do grosza — suma nigdy nie przekroczy budżetu kampanii).</summary>
+    public static decimal SplitBudget(decimal daily, int sets) => sets <= 1 ? daily : Math.Floor(daily * 100m / sets) / 100m;
 
     /// <summary>Okno „ciepłych odbiorców”: zaangażowanie i obejrzenia z ostatnich 180 dni.</summary>
     public const int WarmDays = 180;
@@ -56,6 +85,10 @@ public class AdsService(
         if (f.AgeMin < 18 || f.AgeMax > 65 || f.AgeMin >= f.AgeMax) return "Wiek odbiorców: od 18 do 65 lat (od < do).";
         if (!f.OnInstagram && !f.OnFacebook) return "Wybierz, gdzie wyświetlać reklamę (Instagram, Facebook).";
         if (f.Interests.Count > 10) return "Najwyżej 10 zainteresowań.";
+        if (f.Sets is { Count: > 1 } sets && SplitBudget(f.DailyBudget, sets.Count) < MinDaily)
+            return $"Zestawy testowe: co najmniej {MinDaily:0} zł dziennie na zestaw — razem {MinDaily * sets.Count:0} zł dziennie.";
+        if (f.LeadForm && f.Mode != "traffic") return "Formularz kontaktowy działa tylko w reklamie z grafiką albo filmem.";
+        if ((f.Cities?.Count ?? 0) > 20) return "Najwyżej 20 miast.";
         return null;
     }
 
@@ -163,8 +196,29 @@ public class AdsService(
             }
         }
 
+        // Miasta: klucze Meta przed czymkolwiek innym — nieznane miasto zatrzymuje kampanię, zanim cokolwiek powstanie.
+        var cityKeys = new List<string>();
+        foreach (var city in (f.Cities ?? []).Select(c => c.Trim()).Where(c => c.Length > 0).Distinct())
+        {
+            string? key;
+            try { key = await client.CityKeyAsync(city, token!, ct); }
+            catch (InstagramApiException ex) { return (false, $"Meta nie odpowiedziała przy szukaniu miasta „{city}”: {ex.Message}", null); }
+            if (key is null) return (false, $"Meta nie zna miasta „{city}” — usuń je z kampanii (nic nie zostało utworzone).", null);
+            cityKeys.Add(key);
+        }
+
+        string? pageToken = null;
+        if (f.LeadForm)
+        {
+            (_, pageToken) = await social.FacebookPageTokenAsync();
+            if (pageToken is null)
+                return (false, "Formularz kontaktowy potrzebuje strony na Facebooku połączonej przez API (zakładka Kanały, uprawnienia leads_retrieval i pages_manage_ads).", null);
+        }
+
         var title = string.IsNullOrWhiteSpace(post.Title) ? $"Post #{post.Id}" : post.Title;
         var start = f.StartUtc is { } s && s > DateTime.UtcNow ? s : DateTime.UtcNow.AddMinutes(15);
+        var plans = f.Sets is { Count: > 0 } given ? given
+            : [new SetPlan("glowny", "Główny", f.AudienceId is null ? f.Interests : [], f.AudienceId is null ? [] : [f.AudienceId])];
         var promo = new AdPromotion
         {
             PostId = post.Id, Title = title.Length > 200 ? title[..200] : title, Mode = f.Mode, Account = account.Id, Currency = account.Currency,
@@ -180,34 +234,59 @@ public class AdsService(
         var traffic = f.Mode == "traffic";
         try
         {
-            promo.CampaignId = await client.CampaignAsync(account.Id, token!, name, traffic, ct);
-            promo.AdSetId = await client.AdSetAsync(account.Id, token!, promo.CampaignId, name, traffic, f.DailyBudget, promo.StartAt, promo.EndAt,
-                // Ciepli odbiorcy: bez zainteresowań — i tak to osoby, które już nas znają; zawężanie tylko zmniejsza grupę.
-                AdsClient.Targeting(f.AgeMin, f.AgeMax, f.AudienceId is null ? f.Interests : [], f.OnInstagram, f.OnFacebook, f.AudienceId), ct);
+            string? link = null;
             if (traffic)
             {
-                var (link, _) = await links.CreateAsync(f.LinkLabel ?? $"Reklama: {title}", "reklama", f.Target);
-                promo.LinkId = link?.Id;
-                var message = LinkService.ForInstagram(post.Caption).Replace(LinkService.InstagramText, "link poniżej");
+                var (tracked, _) = await links.CreateAsync(f.LinkLabel ?? $"Reklama: {title}", "reklama", f.Target);
+                promo.LinkId = tracked?.Id;
+                link = tracked is null ? PortalUrls.Public(config).TrimEnd('/') + f.Target : links.Url(tracked.Code);
+            }
+            if (f.LeadForm)
+                promo.LeadFormId = await client.LeadFormAsync(page.ExternalId!, pageToken!, name,
+                    PortalUrls.Public(config).TrimEnd('/') + "/polityka-prywatnosci", link!, ct);
+
+            promo.CampaignId = await client.CampaignAsync(account.Id, token!, name,
+                f.LeadForm ? "OUTCOME_LEADS" : traffic ? "OUTCOME_TRAFFIC" : "OUTCOME_ENGAGEMENT", ct);
+
+            if (traffic)
+            {
+                var message = LinkService.ForInstagram(post.Caption).Replace(LinkService.InstagramText, f.LeadForm ? "formularz poniżej" : "link poniżej");
                 message = message.Length > 1500 ? message[..1500] : message;
                 var headline = title.Length > 40 ? title[..40] : title;
                 if (videoId is not null)
                     promo.CreativeId = await client.VideoCreativeAsync(account.Id, token!, name, page.ExternalId!, igUserId, message, headline,
-                        links.Url(link!.Code), videoId, videoPicture!, ct);
+                        link!, videoId, videoPicture!, ct, promo.LeadFormId);
                 else
                 {
                     var image = await ig.AssetBytesAsync(post.Assets.First(a => a.Kind == "image").Token)
                                 ?? throw new InstagramApiException("Nie znaleziono grafiki posta.");
                     var hash = await client.ImageHashAsync(account.Id, token!, image, ct);
                     promo.CreativeId = await client.LinkCreativeAsync(account.Id, token!, name, page.ExternalId!, igUserId, message, headline,
-                        links.Url(link!.Code), hash, ct);
+                        link!, hash, ct, promo.LeadFormId);
                 }
             }
             else promo.CreativeId = await client.PostCreativeAsync(account.Id, token!, name, f.OnFacebook ? fbPostId : null, igMediaId, igUserId, ct);
-            promo.AdId = await client.AdAsync(account.Id, token!, promo.AdSetId, promo.CreativeId, name, ct);
+
+            // Jeden zestaw — albo kilka testowych z tą samą kreacją i równym podziałem budżetu.
+            var daily = SplitBudget(f.DailyBudget, plans.Count);
+            var rows = new List<SetRow>();
+            foreach (var plan in plans)
+            {
+                var setName = plans.Count > 1 ? $"{name} · {plan.Label}" : name;
+                var setId = await client.AdSetAsync(account.Id, token!, promo.CampaignId, setName, traffic, daily, promo.StartAt, promo.EndAt,
+                    // Własne grupy (ciepli, podobni): bez zainteresowań — zawężanie tylko zmniejsza grupę.
+                    AdsClient.Targeting(f.AgeMin, f.AgeMax, plan.Audiences.Count > 0 ? [] : plan.Interests, f.OnInstagram, f.OnFacebook,
+                        null, cityKeys, plan.Audiences), ct, f.LeadForm ? page.ExternalId : null);
+                var adId = await client.AdAsync(account.Id, token!, setId, promo.CreativeId, setName, ct);
+                rows.Add(new SetRow(plan.Key, plan.Label, setId, adId));
+            }
+            promo.AdSetId = rows[0].AdSetId;
+            promo.AdId = rows[0].AdId;
+            promo.SetsJson = JsonSerializer.Serialize(rows);
             await db.SaveChangesAsync(ct);
             var total = f.DailyBudget * f.Days;
-            return (true, $"Promocja gotowa i WSTRZYMANA — sprawdź i kliknij „Uruchom” (najwyżej {total:0.##} {account.Currency}).", promo.Id);
+            var setsNote = plans.Count > 1 ? $" {plans.Count} zestawy testowe po {daily:0.##} {account.Currency} dziennie." : "";
+            return (true, $"Promocja gotowa i WSTRZYMANA — sprawdź i kliknij „Uruchom” (najwyżej {total:0.##} {account.Currency}).{setsNote}", promo.Id);
         }
         catch (InstagramApiException ex)
         {
@@ -276,8 +355,11 @@ public class AdsService(
         var (token, _) = await social.MetaUserTokenAsync();
         try
         {
-            await client.SetStatusAsync(p.AdId, token!, true, ct);
-            await client.SetStatusAsync(p.AdSetId, token!, true, ct);
+            foreach (var set in SetsOf(p).Where(x => !x.Paused && x.AdSetId is not null && x.AdId is not null))
+            {
+                await client.SetStatusAsync(set.AdId!, token!, true, ct);
+                await client.SetStatusAsync(set.AdSetId!, token!, true, ct);
+            }
             await client.SetStatusAsync(p.CampaignId, token!, true, ct);
             p.Status = AdPromotionStatus.Active;
             p.ActivatedAt ??= DateTime.UtcNow;
@@ -305,6 +387,33 @@ public class AdsService(
         catch (InstagramApiException ex) { return (false, ex.Message); }
     }
 
+    /// <summary>
+    /// Wstrzymanie jednego zestawu (np. przegranego w teście) — oszczędza budżet, nic nie uruchamia.
+    /// Wznowienie (<paramref name="paused"/> = false) tylko dla zestawu w działającej kampanii, w ramach już potwierdzonej kwoty.
+    /// </summary>
+    public async Task<(bool Ok, string Message)> SetPausedAsync(int promotionId, string key, bool paused, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var p = await db.AdPromotions.FirstOrDefaultAsync(x => x.Id == promotionId, ct);
+        if (p is null) return (false, "Nie ma takiej promocji.");
+        var sets = SetsOf(p);
+        var set = sets.FirstOrDefault(x => x.Key == key);
+        if (set?.AdSetId is null) return (false, "Nie ma takiego zestawu.");
+        if (!paused && p.Status != AdPromotionStatus.Active) return (false, "Wznowić zestaw można tylko w działającej kampanii.");
+        if (paused && sets.Count(x => !x.Paused) <= 1 && !set.Paused) return (false, "To ostatni działający zestaw — wstrzymaj całą kampanię.");
+        var (token, _) = await social.MetaUserTokenAsync();
+        if (token is null) return (false, "Brak ważnego tokenu Meta — zmień zestaw w Menedżerze reklam albo połącz Facebooka ponownie.");
+        try
+        {
+            await client.SetStatusAsync(set.AdSetId, token, !paused, ct);
+            if (!paused && set.AdId is not null) await client.SetStatusAsync(set.AdId, token, true, ct);
+        }
+        catch (InstagramApiException ex) { return (false, ex.Message); }
+        p.SetsJson = JsonSerializer.Serialize(sets.Select(x => x.Key == key ? x with { Paused = paused } : x));
+        await db.SaveChangesAsync(ct);
+        return (true, paused ? $"Zestaw „{set.Label}” wstrzymany — reszta działa dalej." : $"Zestaw „{set.Label}” znów działa.");
+    }
+
     /// <summary>Wyniki z Meta (wydatki, zasięg, kliknięcia) — dla aktywnych i niedawno zakończonych; koniec terminu → „zakończona”.</summary>
     public async Task<int> RefreshAsync(int? onlyId = null, CancellationToken ct = default)
     {
@@ -321,6 +430,18 @@ public class AdsService(
             {
                 var i = await client.InsightsAsync(p.CampaignId!, token, ct);
                 (p.Spend, p.Impressions, p.Reach, p.Clicks, p.Engagements) = (i.Spend, i.Impressions, i.Reach, p.Mode == "traffic" ? i.LinkClicks : i.Clicks, i.Engagements);
+                var sets = SetsOf(p);
+                if (sets.Count > 1)
+                {
+                    var updated = new List<SetRow>();
+                    foreach (var set in sets)
+                    {
+                        if (set.AdSetId is null) { updated.Add(set); continue; }
+                        var si = await client.InsightsAsync(set.AdSetId, token, ct);
+                        updated.Add(set with { Spend = si.Spend, Impressions = si.Impressions, Clicks = p.Mode == "traffic" ? si.LinkClicks : si.Clicks, Leads = si.Leads });
+                    }
+                    p.SetsJson = JsonSerializer.Serialize(updated);
+                }
                 p.InsightsAt = DateTime.UtcNow;
                 if (p.Status == AdPromotionStatus.Active && p.EndAt <= DateTime.UtcNow) p.Status = AdPromotionStatus.Ended;
             }
@@ -328,5 +449,85 @@ public class AdsService(
         }
         await db.SaveChangesAsync(ct);
         return list.Count;
+    }
+
+    // ── Zestawy testowe: podobni i domyślne zainteresowania ─────────
+
+    public sealed record Lookalike(string Id, string Origin);
+
+    /// <summary>„Podobni” do ciepłych odbiorców (2% Polski) — jedna grupa na grupę źródłową. Null, gdy Meta nie zgodzi się (za mało osób w źródle).</summary>
+    public async Task<string?> LookalikeAsync(string warmId, CancellationToken ct = default)
+    {
+        try
+        {
+            if (JsonSerializer.Deserialize<Lookalike>(await settings.GetAsync(K.MetaLookalike) is { Length: > 0 } raw ? raw : "null") is { } saved && saved.Origin == warmId)
+                return saved.Id;
+        }
+        catch (JsonException) { }
+        var (token, _) = await social.MetaUserTokenAsync();
+        var act = await AccountIdAsync();
+        if (token is null || act.Length == 0) return null;
+        try
+        {
+            var id = await client.LookalikeAsync(act, token, $"Hantly · podobni do ciepłych · {DateTime.UtcNow:yyyy-MM-dd}", warmId, ct);
+            await settings.SetAsync(K.MetaLookalike, JsonSerializer.Serialize(new Lookalike(id, warmId)));
+            return id;
+        }
+        catch (InstagramApiException ex)
+        {
+            logger.LogInformation("Meta: grupa podobnych nie powstała ({Message}) — zestaw użyje samych ciepłych odbiorców.", ex.Message);
+            return null;
+        }
+    }
+
+    /// <summary>Zainteresowania dla zestawu „Zainteresowania”, gdy kampania nie ma własnych: pierwsze trafienia dla kilku haseł o trenerach.</summary>
+    public static readonly string[] TrainerInterestQueries = ["Trener personalny", "Personal trainer", "Trening personalny", "Fitness"];
+
+    public async Task<List<(string Id, string Name)>> DefaultInterestsAsync()
+    {
+        var list = new List<(string Id, string Name)>();
+        foreach (var q in TrainerInterestQueries)
+        {
+            var (items, _) = await InterestsAsync(q);
+            if (items.FirstOrDefault(i => list.All(x => x.Id != i.Id)) is { } first) list.Add((first.Id, first.Name));
+        }
+        return list;
+    }
+
+    // ── Formularz kontaktowy → seria maili ──────────────────────────
+
+    /// <summary>
+    /// Pobiera nowe adresy z formularzy kontaktowych (działające kampanie i do 7 dni po końcu) i przekazuje je do serii maili:
+    /// każdy dostaje link do demo, a do serii trafia tylko z zaznaczoną zgodą. Gdy wysyłka nie wyjdzie, następny przebieg spróbuje znowu.
+    /// </summary>
+    public async Task<int> ImportLeadsAsync(CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var cutoff = DateTime.UtcNow.AddDays(-7);
+        var promos = await db.AdPromotions.Where(p => p.LeadFormId != null && p.Status != AdPromotionStatus.Failed
+            && (p.Status == AdPromotionStatus.Active || p.EndAt > cutoff)).ToListAsync(ct);
+        if (promos.Count == 0) return 0;
+        var (_, pageToken) = await social.FacebookPageTokenAsync();
+        if (pageToken is null) return 0;
+        var imported = 0;
+        foreach (var p in promos)
+        {
+            List<AdsClient.Lead> list;
+            try { list = await client.LeadsAsync(p.LeadFormId!, pageToken, p.LeadsAt ?? p.CreatedAt.AddMinutes(-5), ct); }
+            catch (InstagramApiException ex) { logger.LogInformation("Meta: adresy z formularza {Id}: {Message}", p.Id, ex.Message); continue; }
+            var code = p.LinkId is int lid ? (await db.TrackedLinks.AsNoTracking().FirstOrDefaultAsync(l => l.Id == lid, ct))?.Code : null;
+            foreach (var lead in list)
+            {
+                if (lead.Email is { Length: > 0 } mail)
+                {
+                    var r = await leads.CaptureAsync(mail, LeadService.MetaForm, lead.Consent, null, code);
+                    if (r == LeadService.CaptureResult.Failed) break; // spróbujemy w następnym przebiegu
+                    if (r != LeadService.CaptureResult.Invalid) { p.Leads++; imported++; }
+                }
+                p.LeadsAt = lead.CreatedUtc;
+            }
+        }
+        await db.SaveChangesAsync(ct);
+        return imported;
     }
 }

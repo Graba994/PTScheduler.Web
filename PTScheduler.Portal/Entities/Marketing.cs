@@ -34,6 +34,8 @@ public class AdCampaign
     public int AgeMax { get; set; } = 45;
     /// <summary>Tylko „ciepli odbiorcy” Meta: widzowie naszych filmów reklamowych i osoby zaangażowane na Instagramie/Facebooku (bez piksela).</summary>
     public bool Warm { get; set; }
+    /// <summary>Zestawy testowe Meta: trzy grupy odbiorców (zainteresowania, ciepli + podobni, szeroko) z równym podziałem budżetu.</summary>
+    public bool TestSets { get; set; }
     /// <summary>grafika | film.</summary>
     public string Visual { get; set; } = "grafika";
     /// <summary>Grafika z Biblioteki (LibraryItem, źródło „upload”).</summary>

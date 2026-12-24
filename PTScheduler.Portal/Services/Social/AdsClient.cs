@@ -16,7 +16,13 @@ public class AdsClient(IHttpClientFactory httpFactory, IConfiguration? config = 
 
     public sealed record Account(string Id, string Name, string Currency, int Status, string? DisableReason, decimal Spent, bool HasFunding);
     public sealed record Interest(string Id, string Name, long? Size);
-    public sealed record Insights(decimal Spend, int Impressions, int Reach, int Clicks, int LinkClicks, int Engagements);
+    public sealed record Insights(decimal Spend, int Impressions, int Reach, int Clicks, int LinkClicks, int Engagements, int Leads = 0);
+    /// <summary>Adres z formularza kontaktowego Meta: id, kiedy, e-mail i czy zaznaczono zgodę na serię maili.</summary>
+    public sealed record Lead(string Id, DateTime CreatedUtc, string? Email, bool Consent);
+    /// <summary>Promień wokół miasta w kierowaniu reklam (km).</summary>
+    public const int CityRadiusKm = 25;
+    /// <summary>Klucz pola zgody w formularzu kontaktowym.</summary>
+    public const string ConsentKey = "seria";
 
     /// <summary>Konto reklamowe w formacie act_123 (przyjmuje też samą liczbę).</summary>
     public static string ActId(string raw)
@@ -80,26 +86,37 @@ public class AdsClient(IHttpClientFactory httpFactory, IConfiguration? config = 
     }
 
     /// <summary>Kampania (wstrzymana). traffic → OUTCOME_TRAFFIC, boost → OUTCOME_ENGAGEMENT.</summary>
-    public async Task<string> CampaignAsync(string act, string token, string name, bool traffic, CancellationToken ct = default) =>
+    public Task<string> CampaignAsync(string act, string token, string name, bool traffic, CancellationToken ct = default) =>
+        CampaignAsync(act, token, name, traffic ? "OUTCOME_TRAFFIC" : "OUTCOME_ENGAGEMENT", ct);
+
+    /// <summary>Kampania (wstrzymana) z podanym celem Meta (OUTCOME_TRAFFIC, OUTCOME_ENGAGEMENT, OUTCOME_LEADS).</summary>
+    public async Task<string> CampaignAsync(string act, string token, string name, string objective, CancellationToken ct = default) =>
         Str(await Post($"{act}/campaigns", new()
         {
             ["name"] = name,
-            ["objective"] = traffic ? "OUTCOME_TRAFFIC" : "OUTCOME_ENGAGEMENT",
+            ["objective"] = objective,
             ["status"] = "PAUSED",
             ["special_ad_categories"] = "[]",
             ["buying_type"] = "AUCTION",
             ["is_adset_budget_sharing_enabled"] = "false"
         }, token, ct), "id") ?? throw new InstagramApiException("Meta nie zwróciła id kampanii.");
 
+    /// <summary>
+    /// Grupa odbiorców zestawu reklam: wiek, zainteresowania, platformy, własne grupy (ciepli, podobni) i miejsce —
+    /// cała Polska albo miasta z promieniem <see cref="CityRadiusKm"/> km (klucze miast z <see cref="CityKeyAsync"/>).
+    /// </summary>
     public static string Targeting(int ageMin, int ageMax, IEnumerable<(string Id, string Name)> interests, bool instagram, bool facebook,
-        string? customAudienceId = null)
+        string? customAudienceId = null, IEnumerable<string>? cityKeys = null, IEnumerable<string>? moreAudiences = null)
     {
         var platforms = new List<string>();
         if (facebook) platforms.Add("facebook");
         if (instagram) platforms.Add("instagram");
+        var cities = (cityKeys ?? []).Where(k => k.Length > 0).Distinct().ToList();
         var t = new Dictionary<string, object>
         {
-            ["geo_locations"] = new { countries = new[] { "PL" } },
+            ["geo_locations"] = cities.Count == 0
+                ? new { countries = new[] { "PL" } }
+                : new { cities = cities.Select(k => new { key = k, radius = CityRadiusKm, distance_unit = "kilometer" }).ToArray() },
             ["age_min"] = ageMin,
             ["age_max"] = ageMax,
             ["publisher_platforms"] = platforms,
@@ -107,13 +124,97 @@ public class AdsClient(IHttpClientFactory httpFactory, IConfiguration? config = 
         };
         var list = interests.Select(i => new { id = i.Id, name = i.Name }).ToList();
         if (list.Count > 0) t["flexible_spec"] = new[] { new { interests = list } };
-        if (customAudienceId is { Length: > 0 }) t["custom_audiences"] = new[] { new { id = customAudienceId } };
+        var audiences = new[] { customAudienceId }.Concat(moreAudiences ?? []).OfType<string>().Where(a => a.Length > 0).Distinct().ToList();
+        if (audiences.Count > 0) t["custom_audiences"] = audiences.Select(id => new { id }).ToArray();
         return JsonSerializer.Serialize(t);
+    }
+
+    /// <summary>Klucz miasta w Meta (wyszukiwarka lokalizacji, tylko Polska). Null — Meta nie zna takiego miasta.</summary>
+    public async Task<string?> CityKeyAsync(string city, string token, CancellationToken ct = default)
+    {
+        var j = await Get("search", $"type=adgeolocation&location_types=%5B%22city%22%5D&country_code=PL&limit=5&q={Uri.EscapeDataString(city)}", token, ct);
+        if (!j.TryGetProperty("data", out var d) || d.ValueKind != JsonValueKind.Array) return null;
+        var items = d.EnumerateArray().Where(x => Str(x, "type") is null or "city").ToList();
+        var exact = items.FirstOrDefault(x => string.Equals(Str(x, "name"), city, StringComparison.OrdinalIgnoreCase));
+        var pick = exact.ValueKind == JsonValueKind.Object ? exact : items.FirstOrDefault();
+        return pick.ValueKind == JsonValueKind.Object ? Str(pick, "key") : null;
+    }
+
+    /// <summary>
+    /// „Podobni” (lookalike) do grupy źródłowej — 2% najbardziej podobnych osób w Polsce. Meta wymaga co najmniej ~100 osób w źródle.
+    /// </summary>
+    public async Task<string> LookalikeAsync(string act, string token, string name, string originAudienceId, CancellationToken ct = default) =>
+        Str(await Post($"{act}/customaudiences", new()
+        {
+            ["name"] = name, ["subtype"] = "LOOKALIKE", ["origin_audience_id"] = originAudienceId,
+            ["lookalike_spec"] = JsonSerializer.Serialize(new { country = "PL", ratio = 0.02 })
+        }, token, ct), "id") ?? throw new InstagramApiException("Meta nie zwróciła id grupy podobnych.");
+
+    /// <summary>
+    /// Formularz kontaktowy (Lead Ads) na stronie FB: tylko e-mail, ekran powitalny, osobny nieobowiązkowy checkbox zgody na serię maili,
+    /// link do polityki prywatności i ekran „dziękujemy” z przyciskiem do demo. Wymaga tokenu strony (pages_manage_ads, leads_retrieval).
+    /// </summary>
+    public async Task<string> LeadFormAsync(string pageId, string pageToken, string name, string privacyUrl, string thanksUrl, CancellationToken ct = default) =>
+        Str(await Post($"{pageId}/leadgen_forms", new()
+        {
+            ["name"] = name,
+            ["locale"] = "PL_PL",
+            ["questions"] = JsonSerializer.Serialize(new[] { new { type = "EMAIL" } }),
+            ["privacy_policy"] = JsonSerializer.Serialize(new { url = privacyUrl, link_text = "Polityka prywatności Hantly" }),
+            ["follow_up_action_url"] = thanksUrl,
+            ["context_card"] = JsonSerializer.Serialize(new
+            {
+                title = "Demo Hantly na maila", style = "PARAGRAPH_STYLE",
+                content = new[] { "Wyślemy Ci link do konta demo: grafik, zapisy klientów, przypomnienia i płatności trenera — bez zakładania konta." }
+            }),
+            ["custom_disclaimer"] = JsonSerializer.Serialize(new
+            {
+                title = "Krótkie porady na maila",
+                body = new { text = "Możesz też dostać 5 krótkich maili z poradami dla trenera (przez 2 tygodnie). Wypiszesz się jednym kliknięciem." },
+                checkboxes = new[] { new { key = ConsentKey, text = "Chcę dostawać porady i informacje o Hantly e-mailem", is_required = false, is_checked_by_default = false } }
+            }),
+            ["thank_you_page"] = JsonSerializer.Serialize(new
+            {
+                title = "Gotowe — sprawdź skrzynkę", body = "Link do demo jest już w drodze. Możesz też otworzyć demo od razu.",
+                button_type = "VIEW_WEBSITE", button_text = "Otwórz demo", website_url = thanksUrl
+            }),
+        }, pageToken, ct), "id") ?? throw new InstagramApiException("Meta nie zwróciła id formularza.");
+
+    /// <summary>Odczyt e-maila i zgody z jednego wiersza leads (field_data + custom_disclaimer_responses).</summary>
+    public static Lead ParseLead(JsonElement l)
+    {
+        string? mail = null;
+        if (l.TryGetProperty("field_data", out var fd) && fd.ValueKind == JsonValueKind.Array)
+            foreach (var f in fd.EnumerateArray())
+                if (string.Equals(Str(f, "name"), "email", StringComparison.OrdinalIgnoreCase)
+                    && f.TryGetProperty("values", out var v) && v.ValueKind == JsonValueKind.Array && v.GetArrayLength() > 0)
+                    mail = v[0].GetString()?.Trim();
+        var consent = false;
+        if (l.TryGetProperty("custom_disclaimer_responses", out var cd) && cd.ValueKind == JsonValueKind.Array)
+            foreach (var r in cd.EnumerateArray())
+                if (Str(r, "checkbox_key") == ConsentKey)
+                    consent = r.TryGetProperty("is_checked", out var c) && (c.ValueKind == JsonValueKind.True || (c.ValueKind == JsonValueKind.String && c.GetString() is "1" or "true"));
+        // Meta: „2026-12-24T10:00:00+0000” — strefa bez dwukropka.
+        var raw = System.Text.RegularExpressions.Regex.Replace(Str(l, "created_time") ?? "", @"([+-]\d{2})(\d{2})$", "$1:$2");
+        var created = DateTimeOffset.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at.UtcDateTime : DateTime.UtcNow;
+        return new(Str(l, "id") ?? "", created, mail, consent);
+    }
+
+    /// <summary>Adresy z formularza zapisane po <paramref name="sinceUtc"/> (najstarsze pierwsze).</summary>
+    public async Task<List<Lead>> LeadsAsync(string formId, string pageToken, DateTime sinceUtc, CancellationToken ct = default)
+    {
+        var since = new DateTimeOffset(DateTime.SpecifyKind(sinceUtc, DateTimeKind.Utc)).ToUnixTimeSeconds();
+        var filter = Uri.EscapeDataString(JsonSerializer.Serialize(new[] { new { field = "time_created", @operator = "GREATER_THAN", value = since } }));
+        var j = await Get($"{formId}/leads", $"fields=id,created_time,field_data,custom_disclaimer_responses&limit=100&filtering={filter}", pageToken, ct);
+        var list = new List<Lead>();
+        if (j.TryGetProperty("data", out var d) && d.ValueKind == JsonValueKind.Array)
+            foreach (var l in d.EnumerateArray()) list.Add(ParseLead(l));
+        return [.. list.OrderBy(l => l.CreatedUtc)];
     }
 
     /// <summary>Zestaw reklam (wstrzymany): dzienny budżet, termin, grupa odbiorców.</summary>
     public async Task<string> AdSetAsync(string act, string token, string campaignId, string name, bool traffic, decimal dailyBudget,
-        DateTime startUtc, DateTime endUtc, string targetingJson, CancellationToken ct = default)
+        DateTime startUtc, DateTime endUtc, string targetingJson, CancellationToken ct = default, string? leadPageId = null)
     {
         var form = new Dictionary<string, string>
         {
@@ -128,7 +229,14 @@ public class AdsClient(IHttpClientFactory httpFactory, IConfiguration? config = 
             ["targeting"] = targetingJson,
             ["status"] = "PAUSED"
         };
-        if (traffic) form["destination_type"] = "WEBSITE";
+        if (leadPageId is { Length: > 0 })
+        {
+            // Formularz kontaktowy: Meta szuka osób, które go wypełnią, a formularz otwiera się w aplikacji (bez wejścia na stronę).
+            form["optimization_goal"] = "LEAD_GENERATION";
+            form["destination_type"] = "ON_AD";
+            form["promoted_object"] = JsonSerializer.Serialize(new { page_id = leadPageId });
+        }
+        else if (traffic) form["destination_type"] = "WEBSITE";
         return Str(await Post($"{act}/adsets", form, token, ct), "id") ?? throw new InstagramApiException("Meta nie zwróciła id zestawu reklam.");
     }
 
@@ -171,7 +279,7 @@ public class AdsClient(IHttpClientFactory httpFactory, IConfiguration? config = 
 
     /// <summary>Kreacja „ruch na stronę”: grafika, tekst, link (śledzący) i przycisk „Zarejestruj się”.</summary>
     public async Task<string> LinkCreativeAsync(string act, string token, string name, string pageId, string? instagramUserId, string message,
-        string headline, string link, string imageHash, CancellationToken ct = default)
+        string headline, string link, string imageHash, CancellationToken ct = default, string? leadFormId = null)
     {
         var spec = new Dictionary<string, object>
         {
@@ -179,7 +287,7 @@ public class AdsClient(IHttpClientFactory httpFactory, IConfiguration? config = 
             ["link_data"] = new
             {
                 link, message, name = headline, image_hash = imageHash,
-                call_to_action = new { type = "SIGN_UP", value = new { link } }
+                call_to_action = Cta(link, leadFormId)
             }
         };
         if (instagramUserId is { Length: > 0 }) spec["instagram_user_id"] = instagramUserId;
@@ -202,7 +310,7 @@ public class AdsClient(IHttpClientFactory httpFactory, IConfiguration? config = 
 
     /// <summary>Kreacja „ruch na stronę” z filmem: film, okładka, tekst, link (śledzący) i przycisk „Zarejestruj się”.</summary>
     public async Task<string> VideoCreativeAsync(string act, string token, string name, string pageId, string? instagramUserId, string message,
-        string headline, string link, string videoId, string imageUrl, CancellationToken ct = default)
+        string headline, string link, string videoId, string imageUrl, CancellationToken ct = default, string? leadFormId = null)
     {
         var spec = new Dictionary<string, object>
         {
@@ -210,13 +318,18 @@ public class AdsClient(IHttpClientFactory httpFactory, IConfiguration? config = 
             ["video_data"] = new
             {
                 video_id = videoId, message, title = headline, image_url = imageUrl,
-                call_to_action = new { type = "SIGN_UP", value = new { link } }
+                call_to_action = Cta(link, leadFormId)
             }
         };
         if (instagramUserId is { Length: > 0 }) spec["instagram_user_id"] = instagramUserId;
         return Str(await Post($"{act}/adcreatives", new() { ["name"] = name, ["object_story_spec"] = JsonSerializer.Serialize(spec) }, token, ct), "id")
                ?? throw new InstagramApiException("Meta nie zwróciła id kreacji.");
     }
+
+    /// <summary>Przycisk „Zarejestruj się”: link (śledzący) albo formularz kontaktowy Meta.</summary>
+    private static object Cta(string link, string? leadFormId) => leadFormId is { Length: > 0 }
+        ? new { type = "SIGN_UP", value = (object)new { lead_gen_form_id = leadFormId } }
+        : new { type = "SIGN_UP", value = (object)new { link } };
 
     /// <summary>Kreacja „podbicie posta”: istniejący post z Facebooka (object_story_id) albo z Instagrama (source_instagram_media_id).</summary>
     public async Task<string> PostCreativeAsync(string act, string token, string name, string? facebookPostId, string? instagramMediaId,
@@ -242,12 +355,19 @@ public class AdsClient(IHttpClientFactory httpFactory, IConfiguration? config = 
     public Task SetStatusAsync(string objectId, string token, bool active, CancellationToken ct = default) =>
         Post(objectId, new() { ["status"] = active ? "ACTIVE" : "PAUSED" }, token, ct);
 
-    public async Task<Insights> InsightsAsync(string campaignId, string token, CancellationToken ct = default)
+    /// <summary>Wyniki kampanii albo zestawu reklam (ten sam adres dla obu) — z liczbą wypełnionych formularzy.</summary>
+    public async Task<Insights> InsightsAsync(string objectId, string token, CancellationToken ct = default)
     {
-        var j = await Get($"{campaignId}/insights", "fields=spend,impressions,reach,clicks,inline_link_clicks,inline_post_engagement&date_preset=maximum", token, ct);
+        var j = await Get($"{objectId}/insights", "fields=spend,impressions,reach,clicks,inline_link_clicks,inline_post_engagement,actions&date_preset=maximum", token, ct);
         if (!j.TryGetProperty("data", out var d) || d.ValueKind != JsonValueKind.Array || d.GetArrayLength() == 0) return new(0, 0, 0, 0, 0, 0);
         var r = d[0];
+        var leads = 0;
+        if (r.TryGetProperty("actions", out var actions) && actions.ValueKind == JsonValueKind.Array)
+            foreach (var a in actions.EnumerateArray())
+                if (Str(a, "action_type") is "lead" or "onsite_conversion.lead_grouped" or "leadgen_grouped"
+                    && int.TryParse(Str(a, "value"), NumberStyles.Any, CultureInfo.InvariantCulture, out var n))
+                    leads = Math.Max(leads, n);
         return new(decimal.TryParse(Str(r, "spend"), NumberStyles.Any, CultureInfo.InvariantCulture, out var s) ? s : 0m,
-            Int(r, "impressions"), Int(r, "reach"), Int(r, "clicks"), Int(r, "inline_link_clicks"), Int(r, "inline_post_engagement"));
+            Int(r, "impressions"), Int(r, "reach"), Int(r, "clicks"), Int(r, "inline_link_clicks"), Int(r, "inline_post_engagement"), leads);
     }
 }

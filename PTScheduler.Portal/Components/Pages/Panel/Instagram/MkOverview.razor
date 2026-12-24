@@ -75,7 +75,7 @@ else
                 <span><b>@ls.InSeries</b> w trakcie serii</span>
                 <span><b>@ls.Finished</b> po serii</span>
                 <span><b>@ls.Converted</b> założyło konto</span>
-                @foreach (var (tool, n) in ls.ByTool) { <span><b>@n</b> z: @tool</span> }
+                @foreach (var (tool, n) in ls.ByTool) { <span><b>@n</b> z: @PTScheduler.Portal.Services.Marketing.LeadService.ToolLabel(tool)</span> }
             </div>
         </section>
     }

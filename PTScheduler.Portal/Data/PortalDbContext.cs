@@ -687,6 +687,8 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options)
             e.Property(x => x.AdSetId).HasMaxLength(40);
             e.Property(x => x.CreativeId).HasMaxLength(40);
             e.Property(x => x.AdId).HasMaxLength(40);
+            e.Property(x => x.LeadFormId).HasMaxLength(40);
+            e.Property(x => x.SetsJson).HasMaxLength(4000);
             e.Property(x => x.DailyBudget).HasPrecision(10, 2);
             e.Property(x => x.Spend).HasPrecision(12, 2);
             e.Property(x => x.InterestsJson).HasMaxLength(2000);
