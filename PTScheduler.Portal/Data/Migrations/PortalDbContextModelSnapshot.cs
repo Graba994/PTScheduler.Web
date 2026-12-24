@@ -324,6 +324,9 @@ namespace PTScheduler.Portal.Data.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
+                    b.Property<bool>("TestSets")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -419,6 +422,16 @@ namespace PTScheduler.Portal.Data.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
+                    b.Property<string>("LeadFormId")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<int>("Leads")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("LeadsAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int?>("LinkId")
                         .HasColumnType("integer");
 
@@ -438,6 +451,11 @@ namespace PTScheduler.Portal.Data.Migrations
 
                     b.Property<int>("Reach")
                         .HasColumnType("integer");
+
+                    b.Property<string>("SetsJson")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
 
                     b.Property<decimal>("Spend")
                         .HasPrecision(12, 2)

@@ -117,7 +117,7 @@ public class MarketingBrain(
         "publish_film" => "publish",
         "create_film" or "create_tip" or "fill_plan" => "create",
         "delete_film" => "cleanup",
-        "pause_campaign" => "pause",
+        "pause_campaign" or "pause_set" => "pause",
         "propose" => null,
         _ => "?"
     };
@@ -137,6 +137,7 @@ public class MarketingBrain(
         "fill_plan" => "Przygotował posty",
         "delete_film" => "Usunął powtórkę",
         "pause_campaign" => "Wstrzymał kampanię",
+        "pause_set" => "Wstrzymał zestaw testowy",
         "propose" => "Zaproponował",
         _ => "Chciał: " + act
     };
@@ -156,6 +157,7 @@ public class MarketingBrain(
         "fill_plan" => "Posty na wolne terminy",
         "delete_film" => "Usunięcie powtórki",
         "pause_campaign" => "Wstrzymanie kampanii",
+        "pause_set" => "Wstrzymanie zestawu",
         "propose" => "Propozycja",
         "activate_campaign" or "start_campaign" or "create_campaign" => "Uruchomienie reklamy",
         "increase_budget" or "set_budget" => "Zmiana budżetu",
@@ -171,7 +173,7 @@ public class MarketingBrain(
         "reply_message" => "bi-envelope",
         "create_film" or "create_tip" or "fill_plan" => "bi-stars",
         "delete_film" => "bi-trash",
-        "pause_campaign" => "bi-pause-circle",
+        "pause_campaign" or "pause_set" => "bi-pause-circle",
         "propose" => "bi-lightbulb",
         _ => "bi-slash-circle"
     };
@@ -389,6 +391,15 @@ public class MarketingBrain(
                 if (c is not { Status: AdCampaignStatus.Active }) return (false, "Ta kampania nie działa.");
                 return await campaigns.PauseAsync(c.Id, ct);
             }
+            case "pause_set":
+            {
+                // id: „<id kampanii>:<klucz zestawu>”
+                var parts = (a.Id ?? "").Split(':', 2);
+                if (parts.Length != 2 || !int.TryParse(parts[0], out var cid)) return (false, "Zły identyfikator zestawu.");
+                var c = await campaigns.GetAsync(cid);
+                if (c is not { Status: AdCampaignStatus.Active }) return (false, "Ta kampania nie działa.");
+                return await campaigns.SetPausedAsync(cid, parts[1], paused: true, ct);
+            }
             case "propose":
                 await ProposeAsync(a.Text!, a.Link);
                 return (true, "Propozycja w „Dziś”.");
@@ -493,6 +504,12 @@ public class MarketingBrain(
         {
             lookup.Labels[$"pause_campaign:{r.Campaign.Id}"] = $"kampania „{Clip(r.Campaign.Name, 50)}”";
             sb.AppendLine($"{r.Campaign.Id} | {Clip(r.Campaign.Name, 50)} | {CampaignService.Display(r.Campaign, r.Promotion).Label} | {r.Campaign.DailyBudget:0} zł | {r.Stats.Spend:0} zł | {r.Stats.Clicks} | {r.Stats.Signups} | {(r.Stats.CostPerSignup is { } cps ? $"{cps:0} zł" : "-")}");
+            if (r.Promotion is { } adPromo && AdsService.SetsOf(adPromo) is { Count: > 1 } sets)
+                foreach (var set in sets)
+                {
+                    lookup.Labels[$"pause_set:{r.Campaign.Id}:{set.Key}"] = $"zestaw „{set.Label}” w kampanii „{Clip(r.Campaign.Name, 40)}”";
+                    sb.AppendLine($"   zestaw {r.Campaign.Id}:{set.Key} ({set.Label}){(set.Paused ? " WSTRZYMANY" : "")} | wydane {set.Spend:0} zł | kliknięcia {set.Clicks} | kontakty {set.Leads} | koszt kontaktu {(set.CostPerLead is { } cpl ? $"{cpl:0} zł" : "-")}");
+                }
         }
         sb.AppendLine($"Lejek: wejścia z linków {ov.Clicks}, zapisy na listę {ov.WaitlistFromAds}, konta {ov.Accounts}, płacący {ov.Paid}, na liście oczekujących {ov.Waitlist}.");
         var ls = await leads.StatsAsync();
@@ -536,6 +553,8 @@ public class MarketingBrain(
         - Wideo zatwierdzasz tylko z kontrolą „OK”. Scenariusz z wpisem w „podobny do” zostawiasz właścicielowi.
         - Nowe filmy zamawiasz, gdy w planie są luki albo w produkcji jest mniej niż 2. Tematy różne od ostatnich filmów, dopasowane do fazy startu.
         - Reklamę wstrzymujesz ("pause_campaign"), gdy po wydaniu co najmniej 60 zł nie ma zapisu albo koszt zapisu przekracza 60 zł.
+        - Zestawy testowe: gdy każdy działający zestaw wydał co najmniej 40 zł, a jeden ma koszt kontaktu ponad 2× wyższy od najlepszego
+          (albo zero kontaktów przy kontaktach w innych) — wstrzymaj go ("pause_set"). Zawsze zostaw działający co najmniej jeden zestaw.
           Dobrej reklamie możesz zaproponować większy budżet ("propose") — nigdy sam.
         - Lepiej zrobić mniej, ale dobrze. Najwyżej {{MaxActionsPerRun}} działań. Gdy nic nie trzeba — pusta lista.
 
@@ -547,6 +566,7 @@ public class MarketingBrain(
         - {"do":"create_film","topic":"<temat>","style":"Z życia trenera|Spokojna prezentacja|Energetyczna rolka|Historia klienta|Sprzedaż","text":"<kierunek, 1–2 zdania>"}
         - {"do":"create_tip","id":"<klucz poradnika>"} · {"do":"fill_plan","text":"<kierunek postów na wolne terminy>"}
         - {"do":"delete_film","id":"<id z listy powtórek>"} · {"do":"pause_campaign","id":"<id kampanii>"}
+        - {"do":"pause_set","id":"<id kampanii>:<klucz zestawu>"}
         - {"do":"propose","text":"<co i dlaczego, z liczbami>","link":"/panel/marketing?t=kampanie (opcjonalnie)"}
         Każde działanie ma też "why": jedno zdanie dlaczego.
 

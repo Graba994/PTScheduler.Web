@@ -552,6 +552,13 @@ public class SocialService(
         catch (InstagramApiException ex) { return (false, ex.Message); }
     }
 
+    /// <summary>Strona na Facebooku połączona przez API i jej token (formularze kontaktowe Meta).</summary>
+    public async Task<(string? PageId, string? Token)> FacebookPageTokenAsync()
+    {
+        var (ch, token) = await FacebookChannelAsync();
+        return (ch?.ExternalId, token);
+    }
+
     private async Task<(SocialChannel? Channel, string? Token)> FacebookChannelAsync()
     {
         await using var db = await dbFactory.CreateDbContextAsync();

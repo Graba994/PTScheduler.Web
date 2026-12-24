@@ -204,6 +204,14 @@ public class AdPromotion
     public string Currency { get; set; } = "PLN";
     /// <summary>Film reklamy w Meta (advideos) — jego widzowie trafiają do „ciepłych odbiorców”.</summary>
     public string? VideoId { get; set; }
+    /// <summary>Formularz kontaktowy Meta (Lead Ads) — adresy z niego trafiają do serii maili.</summary>
+    public string? LeadFormId { get; set; }
+    /// <summary>Ile adresów przyszło z formularza (pobrane przez nas).</summary>
+    public int Leads { get; set; }
+    /// <summary>Do kiedy pobraliśmy adresy z formularza (czas ostatniego pobranego).</summary>
+    public DateTime? LeadsAt { get; set; }
+    /// <summary>Zestawy reklam kampanii (JSON: klucz, nazwa, id zestawu i reklamy, wyniki, czy wstrzymany) — przy zestawach testowych jest ich kilka.</summary>
+    public string SetsJson { get; set; } = "[]";
     public string? CampaignId { get; set; }
     public string? AdSetId { get; set; }
     public string? CreativeId { get; set; }

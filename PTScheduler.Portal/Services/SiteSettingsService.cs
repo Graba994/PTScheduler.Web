@@ -309,6 +309,8 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
         public const string BrainProposals = "brain_proposals";
         /// <summary>Grupa „ciepłych odbiorców” Meta (JSON: id i podpis źródeł).</summary>
         public const string MetaWarmAudience = "meta_warm_audience";
+        /// <summary>Grupa „podobnych” (lookalike) do ciepłych odbiorców (JSON: id i id grupy źródłowej).</summary>
+        public const string MetaLookalike = "meta_lookalike";
         /// <summary>Muzyka w tle filmów: „losowo” | „brak” | klucz utworu z biblioteki.</summary>
         public const string StudioMusic = "studio_music";
         public const string StudioMusicVolume = "studio_music_volume";

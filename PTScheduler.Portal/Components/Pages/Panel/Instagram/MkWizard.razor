@@ -54,7 +54,7 @@
                     <div class="mkt-options">
                         @foreach (var g in CampaignService.Goals)
                         {
-                            <button type="button" class="mkt-option @(_c.Goal == g.Key ? "on" : "")" aria-pressed="@(_c.Goal == g.Key ? "true" : "false")" @onclick="() => _c.Goal = g.Key">
+                            <button type="button" class="mkt-option @(_c.Goal == g.Key ? "on" : "")" aria-pressed="@(_c.Goal == g.Key ? "true" : "false")" @onclick="() => PickGoal(g.Key)">
                                 <strong>@g.Label</strong><span>@g.Text</span>
                             </button>
                         }
@@ -85,6 +85,7 @@
                             <button type="button" class="mkt-pill @(on ? "on" : "")" aria-pressed="@(on ? "true" : "false")" @onclick="() => Toggle(_cities, city)">@city</button>
                         }
                     </div>
+                    @if (_cities.Count > 0) { <p class="mkt-note mt-n2 mb-3">Meta pokaże reklamę osobom mieszkającym albo przebywającym w promieniu @AdsClient.CityRadiusKm km od wybranych miast.</p> }
                     <div class="pp-label">Zainteresowania (Meta)</div>
                     <div class="mkt-pills mb-2">
                         @foreach (var i in _interests)
@@ -114,7 +115,13 @@
                         <span class="small text-muted">lat</span>
                     </div>
                     <label class="mkt-warm">
-                        <input type="checkbox" class="form-check-input" @bind="_c.Warm" />
+                        <input type="checkbox" class="form-check-input" checked="@_c.TestSets" @onchange="e => SetTestSets(e.Value is true)" />
+                        <span><b>Zestawy testowe (Meta) — polecane na start</b> — jedna kampania, trzy grupy odbiorców z równym budżetem:
+                            <i>zainteresowania</i> (wybrane wyżej albo „trener personalny”), <i>ciepli i podobni do nich</i> oraz <i>szeroko</i> (sam wiek i miejsce).
+                            Po kilku dniach widać, która grupa daje najtańsze zapisy — słabszy zestaw wstrzymasz jednym kliknięciem. Budżet od @CampaignService.MinTestDaily.ToString("0") zł dziennie.</span>
+                    </label>
+                    <label class="mkt-warm @(_c.TestSets ? "opacity-50" : "")">
+                        <input type="checkbox" class="form-check-input" @bind="_c.Warm" disabled="@_c.TestSets" />
                         <span><b>Tylko ciepli odbiorcy (Meta)</b> — osoby, które obejrzały co najmniej połowę naszego filmu reklamowego albo weszły w interakcję
                             z profilem na Instagramie lub stroną na Facebooku w ostatnich 180 dniach. Bez piksela i list klientów. Zainteresowania wtedy pomijamy.
                             Meta potrzebuje zwykle co najmniej kilkuset takich osób, żeby wyświetlać reklamę.</span>
@@ -201,6 +208,8 @@
                         </div>
                     </div>
                     <p class="mt-3 mb-0">@_c.Days dni × @Money(_c.DailyBudget) = <b>najwyżej @Money(CampaignService.Total(_c))</b>. W limicie miesięcznym zostało: <b>@Money(Math.Max(0, _room))</b>.</p>
+                    @if (_c.TestSets) { <p class="mkt-note mt-2 mb-0">Zestawy testowe: do trzech zestawów po około @Money(AdsService.SplitBudget(_c.DailyBudget, 3)) dziennie.</p> }
+                    @if (_c.Goal == "formularz") { <p class="mkt-note mt-2 mb-0">Formularz kontaktowy działa tylko na Facebooku i Instagramie — inne platformy wyłączyliśmy.</p> }
                 </section>
             }
             else
@@ -225,7 +234,15 @@
                     </div>
                     <ul class="mkt-checks mt-3">
                         <li><i class="bi bi-check2-circle"></i>Każda reklama powstanie <b>wstrzymana</b> — nic nie kosztuje, dopóki nie potwierdzisz kwoty.</li>
-                        <li><i class="bi bi-check2-circle"></i>Link prowadzi do: <b>@CampaignService.TargetOf(_c)</b>, osobny dla każdej platformy.</li>
+                        @if (_c.Goal == "formularz")
+                        {
+                            <li><i class="bi bi-check2-circle"></i>Przycisk otwiera <b>formularz Meta</b>: tylko e-mail, zgoda na maile osobno i nieobowiązkowa, link do polityki prywatności. Adres dostaje link do demo, a ze zgodą — serię 5 maili.</li>
+                        }
+                        else
+                        {
+                            <li><i class="bi bi-check2-circle"></i>Link prowadzi do: <b>@CampaignService.TargetOf(_c)</b>, osobny dla każdej platformy.</li>
+                        }
+                        @if (_c.TestSets) { <li><i class="bi bi-check2-circle"></i>Trzy zestawy testowe z tą samą reklamą i równym budżetem — wyniki zobaczysz osobno dla każdego.</li> }
                         @if (_platforms.Any(k => k != "meta")) { <li><i class="bi bi-check2-circle"></i>@string.Join(", ", _platforms.Where(k => k != "meta").Select(k => CampaignService.PlatformOf(k)!.Label)): paczka do wgrania (teksty, pliki, linki).</li> }
                     </ul>
                 </section>
@@ -258,6 +275,7 @@
                 <div><dt>Gdzie</dt><dd>@(_cities.Count == 0 ? "Cała Polska" : string.Join(", ", _cities))</dd></div>
                 <div><dt>Wiek</dt><dd>@_c.AgeMin–@_c.AgeMax</dd></div>
                 @if (_c.Warm) { <div><dt>Odbiorcy</dt><dd>Ciepli: widzowie filmów i zaangażowani</dd></div> }
+                @if (_c.TestSets) { <div><dt>Test</dt><dd>3 zestawy: zainteresowania, ciepli i podobni, szeroko</dd></div> }
                 <div><dt>Platformy</dt><dd>@(_platforms.Count == 0 ? "—" : string.Join(", ", _platforms.Select(k => CampaignService.PlatformOf(k)!.Label.Split(':')[0])))</dd></div>
                 <div><dt>Budżet</dt><dd>@Money(_c.DailyBudget) / dzień</dd></div>
                 <div><dt>Najwięcej</dt><dd>@Money(CampaignService.Total(_c))</dd></div>
@@ -292,6 +310,31 @@
 
     private bool Created => _c.Status != AdCampaignStatus.Draft;
     private string CtaLabel => _c.Goal switch { "demo" => "Zobacz demo", "rejestracje" => "Załóż konto", _ => "Zapisz się" };
+
+    private void PickGoal(string key)
+    {
+        _c.Goal = key;
+        if (key == "formularz") _platforms = ["meta"]; // formularz kontaktowy istnieje tylko w Meta
+    }
+
+    private void SetTestSets(bool on)
+    {
+        _c.TestSets = on;
+        if (on)
+        {
+            _c.Warm = false; // zestawy mają własną grupę ciepłych
+            if (_c.DailyBudget < CampaignService.MinTestDaily) _c.DailyBudget = CampaignService.MinTestDaily;
+        }
+    }
+
+    private async Task SetPausedAsync(string key, bool paused)
+    {
+        _busy = true;
+        var (ok, message) = await Campaigns.SetPausedAsync(_c.Id, key, paused);
+        _busy = false;
+        (_flash, _flashOk) = (message, ok);
+        await ReloadAsync();
+    }
 
     /// <summary>Promocje, które trwają (do wyboru w linku kampanii).</summary>
     private List<PromotionService.Info> _promos = [];
@@ -477,6 +520,40 @@
                     </label>
                     <button class="btn btn-primary" disabled="@(!_confirm || _busy)" @onclick="ActivateAsync"><i class="bi bi-play-fill me-1"></i>Uruchom kampanię</button>
                 </div>
+            }
+            @if (_promotion is { } promo && AdsService.SetsOf(promo) is { Count: > 1 } sets)
+            {
+                var best = sets.Where(x => x.CostPerLead is not null).OrderBy(x => x.CostPerLead).FirstOrDefault();
+                <div class="mkt-sets mt-3 mb-3">
+                    <div class="pp-label">Zestawy testowe</div>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-1">
+                            <thead><tr><th>Zestaw</th><th class="text-end">Wydane</th><th class="text-end">Kliknięcia</th><th class="text-end">Kontakty</th><th class="text-end">Koszt kontaktu</th><th></th></tr></thead>
+                            <tbody>
+                                @foreach (var set in sets)
+                                {
+                                    var row = set;
+                                    <tr class="@(row.Paused ? "text-muted" : "")" @key="row.Key">
+                                        <td>@row.Label @if (best is not null && best.Key == row.Key && sets.Count(x => x.Leads > 0) > 1) { <span class="pp-chip pp-tone-ok ms-1">najtańszy</span> } @if (row.Paused) { <span class="pp-chip pp-tone-muted ms-1">wstrzymany</span> }</td>
+                                        <td class="text-end">@Money(row.Spend)</td>
+                                        <td class="text-end">@row.Clicks</td>
+                                        <td class="text-end">@row.Leads</td>
+                                        <td class="text-end">@(row.CostPerLead is { } cpl ? Money(cpl) : "—")</td>
+                                        <td class="text-end">
+                                            @if (!row.Paused) { <button class="btn btn-link btn-sm p-0" disabled="@_busy" @onclick='() => SetPausedAsync(row.Key, true)'>Wstrzymaj</button> }
+                                            else if (_c.Status == AdCampaignStatus.Active) { <button class="btn btn-link btn-sm p-0" disabled="@_busy" @onclick='() => SetPausedAsync(row.Key, false)'>Wznów</button> }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="form-text">Kontakty według Meta (formularze, rejestracje z kampanii liczymy łącznie poniżej). Daj zestawom 3–4 dni i ok. 40 zł każdy, zanim wyłączysz słabszy.</div>
+                </div>
+            }
+            @if (_promotion is { LeadFormId: not null } lp)
+            {
+                <p class="mb-3"><i class="bi bi-envelope-check me-1"></i>Adresy z formularza: <b>@lp.Leads</b>@(lp.LeadsAt is { } at ? $" · ostatni {InstagramRules.ToWarsaw(at):d.MM HH:mm}" : "") — każdy dostaje link do demo, ze zgodą trafia do serii maili.</p>
             }
             @if (_c.Status == AdCampaignStatus.Active)
             {

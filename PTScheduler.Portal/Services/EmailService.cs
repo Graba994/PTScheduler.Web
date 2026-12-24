@@ -760,6 +760,14 @@ public class EmailService(SiteSettingsService settings, ILogger<EmailService> lo
                     {Btn(startUrl, "Zobacz Hantly od środka")}
                     {Unsub(unsubUrl)}
                     """));
+            case Marketing.LeadService.MetaForm:
+                return ("Twój dostęp do demo Hantly", Shell($"""
+                    <h1 style="color: #7c3aed; font-size: 1.35rem;">Demo Hantly — bez zakładania konta</h1>
+                    <p>Dziękujemy za zgłoszenie z formularza. Konto demo otwiera się od razu: zobaczysz grafik, zapisy klientów, przypomnienia i płatności trenera.</p>
+                    {Btn(startUrl, "Otwórz demo")}
+                    <p>Gdy zechcesz przenieść swoich klientów, konto założysz w kilka minut — klienci zapiszą się sami w Twojej aplikacji.</p>
+                    {Unsub(unsubUrl)}
+                    """));
             case Marketing.LeadService.Rules:
                 return ("Twój wzór regulaminu treningów", Shell($"""
                     <h1 style="color: #7c3aed; font-size: 1.35rem;">Wzór regulaminu treningów</h1>

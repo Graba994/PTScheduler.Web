@@ -24,14 +24,26 @@ public class LeadService(
 {
     public const string Calculator = "kalkulator", Rules = "regulamin", Survey = "ankieta";
     public static readonly string[] Tools = [Calculator, Rules, Survey];
+    /// <summary>Formularz kontaktowy w reklamie Meta (adresy pobiera <see cref="Social.AdsService.ImportLeadsAsync"/>, nie formularz na stronie).</summary>
+    public const string MetaForm = "meta";
     /// <summary>Dni od zapisu, w których wychodzą maile serii 1–5.</summary>
     public static readonly int[] SeriesDays = [1, 3, 6, 9, 13];
     public const int MaxPerRun = 50;
+
+    public static string ToolLabel(string tool) => tool switch
+    {
+        Calculator => "kalkulatora stawki",
+        Rules => "wzoru regulaminu",
+        Survey => "ankiety zdrowotnej",
+        MetaForm => "formularza w reklamie Meta",
+        _ => tool
+    };
 
     public static string PagePath(string tool) => tool switch
     {
         Calculator => "/kalkulator-stawki-trenera",
         Rules => "/wzor-regulaminu-treningow",
+        MetaForm => "/demo",
         _ => "/ankieta-zdrowotna-wzor",
     };
 
@@ -69,7 +81,7 @@ public class LeadService(
     public async Task<CaptureResult> CaptureAsync(string? address, string tool, bool consent, RateInput? rate, string? source)
     {
         var mail = (address ?? "").Trim().ToLowerInvariant();
-        if (!HomeLinks.IsEmail(mail) || mail.Length > 160 || RegistrationGateService.IsDisposableEmail(mail) || !Tools.Contains(tool)) return CaptureResult.Invalid;
+        if (!HomeLinks.IsEmail(mail) || mail.Length > 160 || RegistrationGateService.IsDisposableEmail(mail) || !(Tools.Contains(tool) || tool == MetaForm)) return CaptureResult.Invalid;
         var result = tool == Calculator && rate is not null ? Rate(rate) : null;
         if (tool == Calculator && result is null) return CaptureResult.Invalid;
 
@@ -212,6 +224,8 @@ public class LeadWorker(IServiceScopeFactory scopes, ILogger<LeadWorker> logger)
             try
             {
                 using var scope = scopes.CreateScope();
+                // Najpierw nowe adresy z formularzy Meta (dostają link do demo od razu), potem zaległe maile serii.
+                await scope.ServiceProvider.GetRequiredService<Social.AdsService>().ImportLeadsAsync(ct);
                 await scope.ServiceProvider.GetRequiredService<LeadService>().SendDueAsync(ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "Seria maili z narzędzi nie przeszła."); }
