@@ -173,6 +173,7 @@ builder.Services.AddScoped<PTScheduler.Web.Services.ClientNav>();
 builder.Services.AddScoped<PTScheduler.Web.Services.TrainerNav>();
 builder.Services.AddSingleton<PTScheduler.Web.Services.EntitlementService>();
 builder.Services.AddSingleton<PTScheduler.Web.Services.PlatformInfoService>();
+builder.Services.AddSingleton<PTScheduler.Application.Interfaces.IEmailBadgeSource, PTScheduler.Web.Services.EmailBadgeSource>();
 builder.Services.AddSingleton<PTScheduler.Web.Services.PlanCatalogSyncService>();
 builder.Services.AddScoped<PTScheduler.Web.Services.PlanTrialService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<PTScheduler.Web.Services.PlanCatalogSyncService>());

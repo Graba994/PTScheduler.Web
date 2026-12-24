@@ -46,6 +46,14 @@
             else prompt('Skopiuj link:', url);
         });
         calc(root);
+        // „Wyślij na maila”: przed wysłaniem dokładamy bieżące liczby (wynik liczy serwer z tych samych wzorów).
+        var lead = document.querySelector('[data-lead-form]');
+        if (lead && !lead.dataset.ready) {
+            lead.dataset.ready = '1';
+            lead.addEventListener('submit', function () {
+                FIELDS.forEach(function (k) { if (lead.elements[k] && form.elements[k]) lead.elements[k].value = form.elements[k].value; });
+            });
+        }
     }
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();

@@ -91,7 +91,8 @@ public class AdsClient(IHttpClientFactory httpFactory, IConfiguration? config = 
             ["is_adset_budget_sharing_enabled"] = "false"
         }, token, ct), "id") ?? throw new InstagramApiException("Meta nie zwróciła id kampanii.");
 
-    public static string Targeting(int ageMin, int ageMax, IEnumerable<(string Id, string Name)> interests, bool instagram, bool facebook)
+    public static string Targeting(int ageMin, int ageMax, IEnumerable<(string Id, string Name)> interests, bool instagram, bool facebook,
+        string? customAudienceId = null)
     {
         var platforms = new List<string>();
         if (facebook) platforms.Add("facebook");
@@ -106,6 +107,7 @@ public class AdsClient(IHttpClientFactory httpFactory, IConfiguration? config = 
         };
         var list = interests.Select(i => new { id = i.Id, name = i.Name }).ToList();
         if (list.Count > 0) t["flexible_spec"] = new[] { new { interests = list } };
+        if (customAudienceId is { Length: > 0 }) t["custom_audiences"] = new[] { new { id = customAudienceId } };
         return JsonSerializer.Serialize(t);
     }
 
@@ -129,6 +131,33 @@ public class AdsClient(IHttpClientFactory httpFactory, IConfiguration? config = 
         if (traffic) form["destination_type"] = "WEBSITE";
         return Str(await Post($"{act}/adsets", form, token, ct), "id") ?? throw new InstagramApiException("Meta nie zwróciła id zestawu reklam.");
     }
+
+    /// <summary>
+    /// Reguła grupy „ciepłych odbiorców” bez piksela: osoby zaangażowane w profil na Instagramie i stronę na Facebooku
+    /// oraz widzowie co najmniej połowy naszych filmów reklamowych — z ostatnich <paramref name="days"/> dni.
+    /// </summary>
+    public static string EngagementRule(string? igUserId, string? pageId, IEnumerable<string> videoIds, int days)
+    {
+        var retention = Math.Clamp(days, 1, 365) * 86400;
+        object Rule(object[] sources, string evt) => new
+        {
+            event_sources = sources, retention_seconds = retention,
+            filter = new { @operator = "and", filters = new[] { new { field = "event", @operator = "eq", value = evt } } }
+        };
+        var rules = new List<object>();
+        if (igUserId is { Length: > 0 }) rules.Add(Rule([new { id = igUserId, type = "ig_business" }], "ig_business_profile_all"));
+        if (pageId is { Length: > 0 }) rules.Add(Rule([new { id = pageId, type = "page" }], "page_engaged"));
+        var videos = videoIds.Where(v => v.Length > 0).Distinct().Select(v => (object)new { id = v, type = "video" }).ToArray();
+        if (videos.Length > 0) rules.Add(Rule(videos, "video_view_50_percent"));
+        return JsonSerializer.Serialize(new { inclusions = new { @operator = "or", rules } });
+    }
+
+    /// <summary>Grupa odbiorców z zaangażowania (bez piksela i list klientów) → id.</summary>
+    public async Task<string> CustomAudienceAsync(string act, string token, string name, string ruleJson, CancellationToken ct = default) =>
+        Str(await Post($"{act}/customaudiences", new()
+        {
+            ["name"] = name, ["description"] = "Hantly: widzowie filmów i zaangażowani w profil (bez piksela)", ["rule"] = ruleJson, ["prefill"] = "1"
+        }, token, ct), "id") ?? throw new InstagramApiException("Meta nie zwróciła id grupy odbiorców.");
 
     /// <summary>Obraz do kreacji (bajty, base64) → image_hash.</summary>
     public async Task<string> ImageHashAsync(string act, string token, byte[] jpeg, CancellationToken ct = default)

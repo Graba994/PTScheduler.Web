@@ -60,6 +60,8 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
               """;
         // Nowy film: lista zrobionych, żeby nie powtarzać tematu, haka i układu (przy poprawce — niepotrzebna).
         if (previous is null && !intro && existing is { Count: > 0 }) user += "\n\n" + AdRules.ExistingForPrompt(existing);
+        var demoCta = await settings.GetAsync(K.MarketingDemoCta) != "false";
+        if (previous is null && demoCta) user += "\n\n" + Marketing.DemoCta.PromptRule;
         user += $"\n\nOdpowiedz JSON-em wg schematu:\n{Schema}";
 
         var text = await AskAsync(system, user, 7000, ct);
@@ -71,7 +73,9 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
         if (previous is null) draft = AdRules.Sanitize(await CritiqueAsync(system, draft, k, ct, intro), usable.Select(s => s.File).ToList(), cta, sounds);
 
         draft = await CheckAndEditAsync(draft, k, garmin, ct);
-        return AdRules.Sanitize(draft, usable.Select(s => s.File).ToList(), cta, sounds);
+        draft = AdRules.Sanitize(draft, usable.Select(s => s.File).ToList(), cta, sounds);
+        if (demoCta) draft.PinnedComment = Marketing.DemoCta.AddToPinned(draft.PinnedComment);
+        return draft;
     }
 
     // ── Reżyser i krytyk ─────────────────────────────────────────────

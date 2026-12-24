@@ -54,6 +54,7 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options)
     public DbSet<ContentSeries> ContentSeries => Set<ContentSeries>();
     public DbSet<LibraryItem> LibraryItems => Set<LibraryItem>();
     public DbSet<LaunchSignup> LaunchSignups => Set<LaunchSignup>();
+    public DbSet<MarketingLead> MarketingLeads => Set<MarketingLead>();
     public DbSet<PricePromotion> PricePromotions => Set<PricePromotion>();
     public DbSet<AdPromotion> AdPromotions => Set<AdPromotion>();
     public DbSet<AdCampaign> AdCampaigns => Set<AdCampaign>();
@@ -743,6 +744,17 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options)
             e.Property(x => x.Kind).HasMaxLength(16);
             e.Property(x => x.PlanIds).HasMaxLength(200);
             e.Property(x => x.BannerText).HasMaxLength(200);
+        });
+
+        b.Entity<MarketingLead>(e =>
+        {
+            e.HasIndex(x => x.Email).IsUnique();
+            e.HasIndex(x => x.Token).IsUnique();
+            e.HasIndex(x => x.NextAt);
+            e.Property(x => x.Email).HasMaxLength(160);
+            e.Property(x => x.Tool).HasMaxLength(20);
+            e.Property(x => x.Source).HasMaxLength(40);
+            e.Property(x => x.Token).HasMaxLength(40);
         });
 
         b.Entity<LaunchSignup>(e =>

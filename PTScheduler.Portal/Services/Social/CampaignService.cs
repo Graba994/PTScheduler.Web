@@ -70,6 +70,12 @@ public class CampaignService(
             new("Kliknij i sprawdź od razu", "Otwórz konto demo i zobacz, jak klienci umawiają się na treningi bez telefonów."),
             new("Tak wygląda dzień trenera w Hantly", "Wizyty, przypomnienia i płatności — sprawdź na koncie demo, nic nie musisz zakładać.")
         ]),
+        new("ciepli", "po pierwszych filmach", "Ciepli odbiorcy → zapis", "Reklama z zapisem tylko do osób, które oglądały nasze filmy albo weszły w interakcję z profilem.", "rejestracje", "meta", 15, 14,
+        [
+            new("Widzisz nas już kolejny raz?", "To znak. Zacznij za darmo — Twoja aplikacja z grafikiem, płatnościami i przypomnieniami w kilka minut."),
+            new("Pamiętasz Hantelka?", "Klienci zapisują się sami, pakiety odliczają się same. Plan Start jest za darmo."),
+            new("Twoja aplikacja czeka", "Zbuduj ją w kilka minut — nazwa, kolory i oferta. Cena założycielska tylko dla pierwszych trenerów.")
+        ]),
         new("styczen", "1–21 stycznia", "Styczniowy nawał klientów", "Nowi klienci po Nowym Roku — grafik, płatności i przypomnienia w jednym miejscu.", "rejestracje", "meta,google", 60, 21,
         [
             new("Nowi klienci po Nowym Roku?", "Grafik, płatności i przypomnienia w jednej aplikacji. Klienci sami wybierają wolne terminy."),
@@ -131,7 +137,7 @@ public class CampaignService(
         if (t is null) return new AdCampaign { Name = "Nowa kampania", Headline = Templates[0].Variants[0].Headline, Body = Templates[0].Variants[0].Body };
         return new AdCampaign
         {
-            Name = t.Name, Template = t.Key, Goal = t.Goal, Platforms = t.Platforms, DailyBudget = t.Daily, Days = t.Days,
+            Name = t.Name, Template = t.Key, Goal = t.Goal, Platforms = t.Platforms, DailyBudget = t.Daily, Days = t.Days, Warm = t.Key == "ciepli",
             Headline = t.Variants[0].Headline, Body = t.Variants[0].Body
         };
     }
@@ -148,6 +154,7 @@ public class CampaignService(
         if (string.IsNullOrWhiteSpace(c.Headline) || string.IsNullOrWhiteSpace(c.Body)) return "Uzupełnij nagłówek i tekst reklamy.";
         if (c.Visual == "grafika" && c.ImageId is null) return "Wybierz grafikę z Biblioteki albo Galerii marki.";
         if (c.Visual == "film" && c.FilmId is null) return "Wybierz film ze Studia.";
+        if (c.Warm && !PlatformKeys(c).Contains("meta")) return "Ciepli odbiorcy działają tylko w reklamach Meta (Facebook i Instagram).";
         if (room is decimal r && Total(c) > r) return $"To przekroczy limit miesięczny — zostało {Math.Max(0, r):0} zł. Zmniejsz budżet albo podnieś limit.";
         return null;
     }
@@ -324,9 +331,17 @@ public class CampaignService(
         return (true, string.Join("; ", parts) + ".");
     }
 
-    private AdsService.Form MetaForm(AdCampaign c, int postId, string? videoUrl = null) =>
+    private static AdsService.Form MetaForm(AdCampaign c, int postId, string? videoUrl, string? audienceId) =>
         new(postId, "traffic", c.DailyBudget, c.Days, c.AgeMin, c.AgeMax, Interests(c), true, true,
-            Target: TargetOf(c), LinkLabel: $"Kampania: {c.Name} · Meta", VideoUrl: videoUrl);
+            Target: TargetOf(c), LinkLabel: $"Kampania: {c.Name} · Meta", VideoUrl: videoUrl, AudienceId: audienceId);
+
+    /// <summary>Ciepli odbiorcy (gdy kampania ich chce) — grupa z zaangażowania i filmów, bez piksela.</summary>
+    private async Task<(bool Ok, string? AudienceId, string? Error)> AudienceAsync(AdCampaign c, CancellationToken ct)
+    {
+        if (!c.Warm) return (true, null, null);
+        var (id, error) = await ads.WarmAudienceAsync(ct);
+        return id is null ? (false, null, error) : (true, id, null);
+    }
 
     /// <summary>Meta z grafiką: post-nośnik (szkic, nie publikuje się sam) z grafiką i tekstem → reklama WSTRZYMANA.</summary>
     private async Task<(bool Ok, string Message, int? Id)> MetaImageAsync(AdCampaign c, CancellationToken ct)
@@ -338,7 +353,9 @@ public class CampaignService(
         await ig.SavePostAsync(postId, Clip(c.Headline, 40), c.Body, InstagramPostKind.Image, "reklama", true);
         var (photoOk, photoMsg) = await ig.AddPhotoAsync(postId, bytes);
         if (!photoOk) return (false, photoMsg, null);
-        return await ads.CreateAsync(MetaForm(c, postId), ct);
+        var (audOk, audience, audError) = await AudienceAsync(c, ct);
+        if (!audOk) return (false, audError!, null);
+        return await ads.CreateAsync(MetaForm(c, postId, null, audience), ct);
     }
 
     /// <summary>
@@ -358,7 +375,9 @@ public class CampaignService(
         await ig.SavePostAsync(postId, Clip(c.Headline, 40), c.Body, InstagramPostKind.Reel, "reklama", true);
         var (videoOk, videoMsg) = await ig.AddVideoAsync(postId, url);
         if (!videoOk) return (false, videoMsg, null);
-        return await ads.CreateAsync(MetaForm(c, postId, url), ct);
+        var (audOk, audience, audError) = await AudienceAsync(c, ct);
+        if (!audOk) return (false, audError!, null);
+        return await ads.CreateAsync(MetaForm(c, postId, url, audience), ct);
     }
 
     /// <summary>Kampania, która nie powstała, wraca do szkicu — można ją poprawić i utworzyć ponownie.</summary>

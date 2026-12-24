@@ -97,6 +97,10 @@ public class LaunchAgentTests
         services.AddScoped(_ => (PublicDemoService)null!);
         services.AddScoped(_ => (FilmPublisher)null!);
         services.AddStudioReklam(backgroundServices: false);
+        services.AddScoped<InstagramAi>();
+        services.AddScoped<LinkService>();
+        services.AddScoped<MessagesClient>();
+        services.AddScoped<DmService>();
         services.AddScoped<LaunchAgent>();
         return services.BuildServiceProvider();
     }

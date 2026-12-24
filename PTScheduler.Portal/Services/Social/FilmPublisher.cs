@@ -113,6 +113,7 @@ public class FilmPublisher(
         if (await PostAsync(videoId) is { } existing) return (true, "Ten film jest już w planie.", existing.Id);
 
         var caption = Caption(v);
+        if (await settings.GetAsync(SiteSettingsService.Keys.MarketingDemoCta) != "false") caption = Marketing.DemoCta.AddTo(caption);
         var postId = await ig.CreatePostAsync(InstagramPostKind.Reel, v.Title, "funkcja", SourceOf(videoId));
         await ig.SavePostAsync(postId, v.Title, caption, InstagramPostKind.Reel, "funkcja", true);
         var added = await ig.AddVideoAsync(postId, await PublicUrlAsync(v));

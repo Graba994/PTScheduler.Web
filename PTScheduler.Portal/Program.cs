@@ -81,6 +81,8 @@ builder.Services.AddHostedService<RegistrationOpenNotifier>();
 builder.Services.AddHostedService<InboxTriageWorker>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Marketing.LaunchAgent>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Marketing.MarketingHub>();
+builder.Services.AddScoped<PTScheduler.Portal.Services.Marketing.LeadService>();
+builder.Services.AddHostedService<PTScheduler.Portal.Services.Marketing.LeadWorker>();
 builder.Services.AddHostedService<PTScheduler.Portal.Services.Marketing.LaunchAgentWorker>();
 builder.Services.AddHostedService<OfferSyncService>();
 builder.Services.AddScoped<SiteSettingsService>();
@@ -209,7 +211,8 @@ builder.Services.AddRateLimiter(o =>
             {
                 PermitLimit = 60, Window = TimeSpan.FromMinutes(1)
             });
-        if (ctx.Request.Path.StartsWithSegments("/link-na-pozniej") || ctx.Request.Path.StartsWithSegments("/powiadom-o-starcie"))
+        if (ctx.Request.Path.StartsWithSegments("/link-na-pozniej") || ctx.Request.Path.StartsWithSegments("/powiadom-o-starcie")
+            || ctx.Request.Path.StartsWithSegments("/wyslij-na-maila"))
             return System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter("later:" + (ctx.Connection.RemoteIpAddress?.ToString() ?? "?"), _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
             {
                 PermitLimit = 5,
@@ -551,6 +554,49 @@ app.MapPost("/powiadom-o-starcie", async (HttpContext ctx, Microsoft.AspNetCore.
         RegistrationLockService.JoinResult.Already => "juz",
         _ => "blad",
     }));
+});
+// Darmowe narzędzia (kalkulator, wzory): wynik na e-mail; ze zgodą — seria 5 maili. Wynik kalkulatora liczymy tu z liczb
+// (formularz nie przenosi cudzego tekstu do maila), ukryte pole na boty, limit jak wyżej, ten sam adres najwyżej raz na 10 minut.
+app.MapPost("/wyslij-na-maila", async (HttpContext ctx, Microsoft.AspNetCore.Antiforgery.IAntiforgery antiforgery,
+    PTScheduler.Portal.Services.Marketing.LeadService leads, Microsoft.Extensions.Caching.Memory.IMemoryCache cache) =>
+{
+    var form = await ctx.Request.ReadFormAsync();
+    var tool = PTScheduler.Portal.Services.Marketing.LeadService.Tools.Contains(form["narzedzie"].ToString()) ? form["narzedzie"].ToString() : PTScheduler.Portal.Services.Marketing.LeadService.Calculator;
+    static decimal D(string? v) => decimal.TryParse((v ?? "").Replace(',', '.'), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var d) ? Math.Clamp(d, 0, 10_000_000) : 0;
+    var rate = tool == PTScheduler.Portal.Services.Marketing.LeadService.Calculator
+        ? new PTScheduler.Portal.Services.Marketing.LeadService.RateInput(D(form["cel"]), D(form["koszty"]), D(form["podatek"]), D(form["treningi"]), D(form["tygodnie"]), D(form["odwolania"]), D(form["poza"]))
+        : null;
+    string Back(string code) => PTScheduler.Portal.Services.Marketing.LeadService.PagePath(tool)
+        + (rate is null ? "?" : PTScheduler.Portal.Services.Marketing.LeadService.Query(rate) + "&") + "mail=" + code + "#na-maila";
+    try { await antiforgery.ValidateRequestAsync(ctx); }
+    catch (Microsoft.AspNetCore.Antiforgery.AntiforgeryValidationException) { return Results.Redirect(Back("blad")); }
+    if (!string.IsNullOrEmpty(form["strona"])) return Results.Redirect(Back("ok")); // ukryte pole wypełnił bot
+    var to = form["email"].ToString().Trim().ToLowerInvariant();
+    var key = "lead:" + to;
+    if (cache.TryGetValue(key, out _)) return Results.Redirect(Back("ok"));
+    var srcValue = form["src"].ToString().ToLowerInvariant();
+    var result = await leads.CaptureAsync(to, tool, form["zgoda"] == "tak", rate, srcValue);
+    if (result is PTScheduler.Portal.Services.Marketing.LeadService.CaptureResult.Sent or PTScheduler.Portal.Services.Marketing.LeadService.CaptureResult.Joined)
+        Microsoft.Extensions.Caching.Memory.CacheExtensions.Set(cache, key, true, TimeSpan.FromMinutes(10));
+    return Results.Redirect(Back(result switch
+    {
+        PTScheduler.Portal.Services.Marketing.LeadService.CaptureResult.Joined => "seria",
+        PTScheduler.Portal.Services.Marketing.LeadService.CaptureResult.Sent => "ok",
+        PTScheduler.Portal.Services.Marketing.LeadService.CaptureResult.Invalid => "adres",
+        _ => "blad",
+    }));
+});
+// Wypisanie z serii maili jednym kliknięciem (link w każdym mailu): usuwa adres.
+app.MapGet("/wypisz/{token}", async (string token, PTScheduler.Portal.Services.Marketing.LeadService leads) =>
+{
+    var removed = await leads.UnsubscribeAsync(token);
+    var text = removed ? "Wypisane — adres usunęliśmy i więcej nie napiszemy." : "Ten adres jest już wypisany.";
+    return Results.Content($"""
+        <!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hantly — wypisanie</title></head>
+        <body style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:520px;margin:64px auto;padding:0 20px;color:#1f2937;line-height:1.55">
+        <div style="font-weight:800;font-size:22px;color:#7c3aed">Hantly</div><h1 style="font-size:1.3rem">{text}</h1>
+        <p><a href="/" style="color:#7c3aed">Wróć na hantly.pl</a></p></body></html>
+        """, "text/html; charset=utf-8");
 });
 app.MapGet("/api/panel/start/lista.csv", async (RegistrationLockService registrationLock) =>
     Results.File(System.Text.Encoding.UTF8.GetBytes(await registrationLock.CsvAsync()), "text/csv; charset=utf-8", "hantly-lista-startowa.csv"))
