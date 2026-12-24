@@ -83,6 +83,8 @@ builder.Services.AddScoped<PTScheduler.Portal.Services.Marketing.LaunchAgent>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Marketing.MarketingHub>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Marketing.LeadService>();
 builder.Services.AddHostedService<PTScheduler.Portal.Services.Marketing.LeadWorker>();
+builder.Services.AddScoped<PTScheduler.Portal.Services.Marketing.MarketingBrain>();
+builder.Services.AddHostedService<PTScheduler.Portal.Services.Marketing.MarketingBrainWorker>();
 builder.Services.AddHostedService<PTScheduler.Portal.Services.Marketing.LaunchAgentWorker>();
 builder.Services.AddHostedService<OfferSyncService>();
 builder.Services.AddScoped<SiteSettingsService>();

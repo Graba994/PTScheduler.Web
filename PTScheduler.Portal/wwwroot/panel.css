@@ -1803,6 +1803,29 @@ legend.mk-q { margin-top: 0; }
 .mk-details > summary { cursor: pointer; font-weight: 700; color: var(--ink); padding: .7rem 0; }
 .mk-details[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: .75rem; }
 
+/* Kierownik marketingu (AI) */
+.mk-brain-icon { width: 2.6rem; height: 2.6rem; border-radius: .8rem; display: grid; place-items: center; background: var(--accent-bg); color: var(--accent); font-size: 1.3rem; flex: none; }
+.mk-brain-perms { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: .4rem .9rem; margin: 0; padding: 0; border: 0; min-width: 0; }
+.mk-brain-legend { margin: 1rem 0 .35rem; font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.mk-brain-perm { display: flex; gap: .55rem; align-items: flex-start; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: .7rem; cursor: pointer; }
+.mk-brain-perm .form-check-input { margin-top: .2rem; flex: none; }
+.mk-brain-perm span { display: flex; flex-direction: column; min-width: 0; }
+.mk-brain-perm b { font-size: .88rem; color: var(--ink); }
+.mk-brain-perm small { font-size: .78rem; color: var(--muted); }
+.mk-brain-run { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; margin-top: 1rem; }
+.mk-brain-report { margin: .75rem 0 0; padding: .7rem .9rem; border-left: 3px solid var(--accent); background: var(--accent-bg); border-radius: 0 .7rem .7rem 0; color: var(--ink-2); font-size: .9rem; white-space: pre-line; }
+.mk-brain-log { margin-top: .75rem; }
+.mk-brain-log > summary { cursor: pointer; font-weight: 600; font-size: .9rem; color: var(--ink); }
+.mk-brain-log ul { list-style: none; margin: .5rem 0 0; padding: 0; display: flex; flex-direction: column; gap: .45rem; max-height: 420px; overflow-y: auto; }
+.mk-brain-log li { display: grid; grid-template-columns: 1.3rem minmax(0, 1fr); gap: .5rem; font-size: .86rem; }
+.mk-brain-log li > i { color: var(--ok); margin-top: .1rem; }
+.mk-brain-log li.is-skip > i { color: var(--muted); }
+.mk-brain-log li div { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.mk-brain-log li small { font-size: .78rem; }
+.mk-brain-today { display: flex; gap: .8rem; align-items: flex-start; margin-top: .9rem; padding: .8rem 1rem; border: 1px solid var(--card-bd); border-radius: 1rem; background: #fff; }
+.mk-brain-today p { margin: .15rem 0 0; font-size: .88rem; color: var(--ink-2); }
+.mk-brain-today .mk-brain-icon { width: 2.2rem; height: 2.2rem; font-size: 1.1rem; }
+
 .mk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .9rem; }
 .mk-films { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: .9rem; }
 .mk-film { display: flex; flex-direction: column; gap: .3rem; color: var(--ink); text-decoration: none; font-size: .85rem; }

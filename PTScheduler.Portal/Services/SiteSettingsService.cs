@@ -295,6 +295,18 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
         public const string LeadLinks = "lead_links";
         /// <summary>Seria maili z narzędzi włączona („false” — wysyłamy tylko wynik, bez serii i bez zgody w formularzu).</summary>
         public const string LeadSeries = "lead_series";
+        /// <summary>Kierownik marketingu (AI): „on” | „off”.</summary>
+        public const string BrainMode = "brain_mode";
+        /// <summary>Uprawnienia kierownika (lista kluczy po przecinku; puste — wszystkie, „-” — żadne).</summary>
+        public const string BrainPermissions = "brain_permissions";
+        /// <summary>Model kierownika (puste — model domyślny AI).</summary>
+        public const string BrainModel = "brain_model";
+        /// <summary>Dziennik działań kierownika (JSON, najnowsze pierwsze).</summary>
+        public const string BrainLog = "brain_log";
+        /// <summary>Ostatni raport kierownika (JSON).</summary>
+        public const string BrainReport = "brain_report";
+        /// <summary>Propozycje kierownika czekające na właściciela (JSON).</summary>
+        public const string BrainProposals = "brain_proposals";
         /// <summary>Grupa „ciepłych odbiorców” Meta (JSON: id i podpis źródeł).</summary>
         public const string MetaWarmAudience = "meta_warm_audience";
         /// <summary>Muzyka w tle filmów: „losowo” | „brak” | klucz utworu z biblioteki.</summary>
