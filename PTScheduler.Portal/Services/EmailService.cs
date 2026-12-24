@@ -732,6 +732,95 @@ public class EmailService(SiteSettingsService settings, ILogger<EmailService> lo
         <p style="color: #6b7280; font-size: 0.9rem;">Ta wiadomość nie jest dla Ciebie? Wystarczy ją zignorować — więcej nie napiszemy.</p>
         """);
 
+    // ── Darmowe narzędzia: wynik na e-mail i seria 5 maili (tylko ze zgodą) ──
+
+    private static string Unsub(string? url) => url is null ? ""
+        : $"""<p style="color: #9ca3af; font-size: 0.8rem; margin-top: 22px;">Dostajesz tę wiadomość, bo przy narzędziu na hantly.pl zaznaczono zgodę na maile od Hantly. <a href="{url}" style="color: #9ca3af;">Wypisz się jednym kliknięciem</a> — adres usuniemy.</p>""";
+
+    /// <summary>Wynik z narzędzia (kalkulator stawki, wzór regulaminu, ankieta). <paramref name="unsubUrl"/> — gdy ktoś zapisał się na serię.</summary>
+    public (string Subject, string Body) LeadToolEmail(string tool, Marketing.LeadService.RateResult? rate, string pageUrl, string startUrl, string? unsubUrl)
+    {
+        static string Zl(decimal v) => v.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("pl-PL")) + " zł";
+        string Row(string label, string value) => $"""<tr><td style="padding: 6px 0; color: #4b5563;">{label}</td><td style="padding: 6px 0; text-align: right; font-weight: 700;">{value}</td></tr>""";
+        switch (tool)
+        {
+            case Marketing.LeadService.Calculator when rate is { } r:
+                return ($"Twoja minimalna stawka: {Zl(r.Price)} za trening", Shell($"""
+                    <h1 style="color: #7c3aed; font-size: 1.35rem;">Twój wynik z kalkulatora stawki</h1>
+                    <table style="width: 100%; border-collapse: collapse; margin: 8px 0 4px;">
+                    {Row("Minimalna cena treningu", Zl(r.Price))}
+                    {Row("Pakiet 8 treningów (−5%)", Zl(r.Pack8))}
+                    {Row("Pakiet 12 treningów (−10%)", Zl(r.Pack12))}
+                    {Row("Trening w parze, za osobę", Zl(r.Pair))}
+                    {Row("Realnie za godzinę pracy, na rękę", Zl(r.Hourly))}
+                    </table>
+                    <p style="color: #6b7280; font-size: 0.9rem;">Przy {r.Sessions:N0} treningach w miesiącu i {Zl(r.Revenue)} przychodu. Ceny zaokrąglone w górę do 5 zł — to minimum.</p>
+                    <p><a href="{pageUrl}" style="color: #7c3aed;">Wróć do kalkulatora z tymi liczbami</a></p>
+                    <p>Każde odwołanie w ostatniej chwili obniża tę stawkę. W Hantly klienci zapisują się sami, dostają przypomnienia przed treningiem, a pakiety opłacone z góry odliczają się same.</p>
+                    {Btn(startUrl, "Zobacz Hantly od środka")}
+                    {Unsub(unsubUrl)}
+                    """));
+            case Marketing.LeadService.Rules:
+                return ("Twój wzór regulaminu treningów", Shell($"""
+                    <h1 style="color: #7c3aed; font-size: 1.35rem;">Wzór regulaminu treningów</h1>
+                    <p>Oto link do generatora — ustawienia zostają w przeglądarce, możesz wrócić i dopasować regulamin do swoich zasad.</p>
+                    {Btn(pageUrl, "Otwórz wzór regulaminu")}
+                    <p>Regulamin działa najlepiej, gdy klient zna zasady odwołań, zanim się zapisze. W Hantly zasady odwołań widać przy zapisie, a pakiety i płatności liczą się same.</p>
+                    <p><a href="{startUrl}" style="color: #7c3aed;">Zobacz Hantly od środka</a></p>
+                    {Unsub(unsubUrl)}
+                    """));
+            default:
+                return ("Wzór ankiety zdrowotnej dla klienta", Shell($"""
+                    <h1 style="color: #7c3aed; font-size: 1.35rem;">Wzór ankiety zdrowotnej</h1>
+                    <p>Oto link do wzoru — wydrukujesz go albo wyślesz klientowi przed pierwszym treningiem.</p>
+                    {Btn(pageUrl, "Otwórz wzór ankiety")}
+                    <p>Informacje o kliencie, jego pakiety, treningi i plany w Hantly są w jednym miejscu, przy jego profilu.</p>
+                    <p><a href="{startUrl}" style="color: #7c3aed;">Zobacz Hantly od środka</a></p>
+                    {Unsub(unsubUrl)}
+                    """));
+        }
+    }
+
+    /// <summary>Seria 5 maili po narzędziu (krok 1–5). Bez wymyślonych opinii — tylko to, co aplikacja naprawdę robi.</summary>
+    public (string Subject, string Body) LeadSeriesEmail(int step, string link, string? promo, string unsubUrl) => step switch
+    {
+        1 => ("Ile naprawdę kosztuje jedno odwołanie?", Shell($"""
+            <h1 style="color: #7c3aed; font-size: 1.3rem;">Ile kosztuje jedno odwołanie?</h1>
+            <p>Klient pisze o 6:55, że nie da rady. Sprzedana godzina przepada — a przy czterech takich wiadomościach w miesiącu to cztery stawki mniej.</p>
+            <p>W Hantly klient odwołuje w aplikacji, zgodnie z Twoimi zasadami. Wolny termin od razu widzą inni, a przed treningiem każdy dostaje przypomnienie, więc odwołań w ostatniej chwili jest mniej.</p>
+            {Btn(link, "Zobacz, jak to działa")}
+            {Unsub(unsubUrl)}
+            """)),
+        2 => ("Pakiety, które same się odliczają", Shell($"""
+            <h1 style="color: #7c3aed; font-size: 1.3rem;">Pakiety, które same się odliczają</h1>
+            <p>Zeszyt, notatki w telefonie, przelewy do sprawdzania. A potem pytanie „ile mi zostało?” w środku treningu.</p>
+            <p>W Hantly klient kupuje pakiet i płaci online z góry. Każdy trening odlicza się sam, klient widzi, ile mu zostało, a Ty — kto płaci w terminie.</p>
+            {Btn(link, "Zobacz pakiety w Hantly")}
+            {Unsub(unsubUrl)}
+            """)),
+        3 => ("Twoja aplikacja z Twoim logo — w kilka minut", Shell($"""
+            <h1 style="color: #7c3aed; font-size: 1.3rem;">Twoja aplikacja, Twoja marka</h1>
+            <p>Nazwa, kolory, logo i oferta — kreator prowadzi przez wszystko w kilka minut. Klienci dostają link, instalują aplikację na telefonie i zapisują się na treningi o każdej porze.</p>
+            <p>Nie musisz nic programować ani kupować domeny.</p>
+            {Btn(link, "Zbuduj swoją aplikację")}
+            {Unsub(unsubUrl)}
+            """)),
+        4 => ("Asystent, który pisze — a decydujesz Ty", Shell($"""
+            <h1 style="color: #7c3aed; font-size: 1.3rem;">Asystent, który pisze za Ciebie</h1>
+            <p>Szkic planu treningowego, wiadomość do klienta, który dawno nie był, propozycja wolnego terminu — asystent Hantly przygotowuje tekst, a Ty go poprawiasz i wysyłasz. Nic nie wychodzi bez Twojej decyzji.</p>
+            {Btn(link, "Wypróbuj asystenta")}
+            {Unsub(unsubUrl)}
+            """)),
+        _ => ("Ostatni mail z tej serii", Shell($"""
+            <h1 style="color: #7c3aed; font-size: 1.3rem;">To już ostatni mail z tej serii</h1>
+            <p>Hantly możesz zacząć za darmo — plan Start obsługuje 3 klientów, a na początek dostajesz 14 dni pełnego planu Pro.</p>
+            {(promo is null ? "" : $"<p style=\"background: #f5f3ff; border-radius: 10px; padding: 12px 14px;\">🎁 <b>{WebUtility.HtmlEncode(promo)}</b></p>")}
+            {Btn(link, "Załóż konto za darmo")}
+            <p style="color: #6b7280; font-size: 0.9rem;">Więcej nie napiszemy z tej serii, a adres usuniemy.</p>
+            {Unsub(unsubUrl)}
+            """)),
+    };
+
     /// <summary>Do osób z listy „powiadom mnie o starcie”: zapisy trenerów są otwarte.</summary>
     /// <param name="promotion">Zarezerwowana promocja (nazwa i warunki, np. „Cena założycielska: −40% na zawsze”) albo null.</param>
     public string LaunchEmailBody(string link, string? promotion = null, int keepDays = 30) => Shell($"""

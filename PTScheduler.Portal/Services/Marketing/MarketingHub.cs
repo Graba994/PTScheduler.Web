@@ -21,7 +21,8 @@ public class MarketingHub(
     StudioService studio,
     StudioVideos videos,
     TipVideos tips,
-    StudioSimilar similar)
+    StudioSimilar similar,
+    SiteSettingsService settings)
 {
     // ── Kolejka ──────────────────────────────────────────────────────
 
@@ -213,6 +214,28 @@ public class MarketingHub(
         if (mode is not (LaunchAgent.Off or LaunchAgent.Drafts or LaunchAgent.Auto)) return;
         await agent.SaveOptionsAsync(await agent.OptionsAsync() with { Mode = mode });
         await ig.SaveAutopilotAsync(await ig.AutopilotAsync() with { Mode = mode });
+        if (mode != LaunchAgent.Off) await dm.EnsureDemoRuleAsync(await agent.PromoLineAsync());
+    }
+
+    // ── „Napisz DEMO w komentarzu” ───────────────────────────────────
+
+    public sealed record DemoState(bool On, CommentRule? Rule);
+
+    /// <summary>Stan wezwania DEMO; przy włączonym — reguła powstaje od razu, jeśli jej jeszcze nie ma.</summary>
+    public async Task<DemoState> DemoAsync()
+    {
+        var on = await settings.GetAsync(SiteSettingsService.Keys.MarketingDemoCta) != "false";
+        if (on) await dm.EnsureDemoRuleAsync(await agent.PromoLineAsync());
+        return new(on, await dm.DemoRuleAsync());
+    }
+
+    /// <summary>Wezwanie DEMO w filmach i opisach; włączenie tworzy regułę (jeśli jej nie ma), wyłączenie wyłącza i regułę.</summary>
+    public async Task SetDemoAsync(bool on)
+    {
+        await settings.SetAsync(SiteSettingsService.Keys.MarketingDemoCta, on ? "true" : "false");
+        if (on) await dm.EnsureDemoRuleAsync(await agent.PromoLineAsync());
+        if (await dm.DemoRuleAsync() is { } r && r.Enabled != on)
+            await dm.SaveRuleAsync(r.Id, r.Keyword, r.Message, r.PublicReply, r.Target, on);
     }
 
     // ── Utwórz ───────────────────────────────────────────────────────

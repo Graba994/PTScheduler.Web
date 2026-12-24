@@ -1,6 +1,7 @@
 @using PTScheduler.Portal.Services.Social
 @inject CampaignService Campaigns
 @inject PromotionService Promos
+@inject PTScheduler.Portal.Services.Marketing.LeadService Leads
 
 @* Wyniki → Lejek: pieniądze wobec limitu, promocje i lejek od wyświetlenia do płacącego trenera.
    Liczby z linków śledzących kampanii (bez ciasteczek) i wyników Meta. Sprawy do załatwienia są w „Dziś” (MkToday). *@
@@ -65,6 +66,19 @@ else
         </section>
     }
 
+    @if (_leads is { } ls)
+    {
+        <section class="pp-card mb-3">
+            <h2 class="pp-card-title mb-1">Adresy z darmowych narzędzi</h2>
+            <p class="pp-card-sub mb-2">Kalkulator stawki, wzór regulaminu i ankieta wysyłają wynik na e-mail; ze zgodą — 5 maili przez 2 tygodnie. Kliknięcia i zapisy z maili widać w Wyniki → Linki („Narzędzia: …”).</p>
+            <div class="pr-stats">
+                <span><b>@ls.InSeries</b> w trakcie serii</span>
+                <span><b>@ls.Finished</b> po serii</span>
+                <span><b>@ls.Converted</b> założyło konto</span>
+                @foreach (var (tool, n) in ls.ByTool) { <span><b>@n</b> z: @tool</span> }
+            </div>
+        </section>
+    }
     <div>
         <section class="pp-card">
             <h2 class="pp-card-title mb-3">Lejek: od reklamy do płacącego trenera</h2>
@@ -89,10 +103,12 @@ else
     /// <summary>Promocje włączone albo z kontami (statystyki z linków /promo i kont trenerów).</summary>
     private List<(PromotionService.Info Info, PromotionService.Stats Stats)> _promos = [];
     private static readonly System.Globalization.CultureInfo Pl_ = new("pl-PL");
+    private PTScheduler.Portal.Services.Marketing.LeadService.Stats? _leads;
 
     protected override async Task OnInitializedAsync()
     {
         _o = await Campaigns.OverviewAsync();
+        _leads = await Leads.StatsAsync();
         foreach (var i in (await Promos.ListAsync()).Where(i => i.Promotion.IsActive || i.Used > 0).Take(4))
             _promos.Add((i, await Promos.StatsAsync(i.Promotion.Id)));
     }

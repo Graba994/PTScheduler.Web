@@ -31,6 +31,7 @@ public class LaunchAgent(
     FilmPublisher films,
     InstagramService ig,
     StudioNotifier notifier,
+    DmService dm,
     ILogger<LaunchAgent> logger)
 {
     public const string Off = "off", Drafts = "drafts", Auto = "auto";
@@ -120,6 +121,7 @@ public class LaunchAgent(
         var site = await writer.WebsiteAsync();
         var promo = await PromoLineAsync();
         var log = new List<string>();
+        if (await dm.EnsureDemoRuleAsync(promo)) log.Add("Włączona reguła „DEMO”: komentarz → link do demo w wiadomości.");
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var mine = await db.StudioVideos.AsNoTracking().Where(v => v.Origin != null && v.Origin.StartsWith("agent")).ToListAsync(ct);

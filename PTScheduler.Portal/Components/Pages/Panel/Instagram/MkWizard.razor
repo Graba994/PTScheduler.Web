@@ -113,7 +113,13 @@
                         <input id="mkt-age-max" type="number" min="19" max="65" class="form-control form-control-sm" style="max-width:90px" @bind="_c.AgeMax" />
                         <span class="small text-muted">lat</span>
                     </div>
-                    <p class="mkt-note mb-0">Bez remarketingu: nie używamy ciasteczek śledzących, więc nie pokazujemy reklam osobom „po wizycie na stronie”. Wyniki liczymy linkiem śledzącym.</p>
+                    <label class="mkt-warm">
+                        <input type="checkbox" class="form-check-input" @bind="_c.Warm" />
+                        <span><b>Tylko ciepli odbiorcy (Meta)</b> — osoby, które obejrzały co najmniej połowę naszego filmu reklamowego albo weszły w interakcję
+                            z profilem na Instagramie lub stroną na Facebooku w ostatnich 180 dniach. Bez piksela i list klientów. Zainteresowania wtedy pomijamy.
+                            Meta potrzebuje zwykle co najmniej kilkuset takich osób, żeby wyświetlać reklamę.</span>
+                    </label>
+                    <p class="mkt-note mb-0">Bez ciasteczek śledzących: nie pokazujemy reklam osobom „po wizycie na stronie”. Wyniki liczymy linkiem śledzącym.</p>
                 </section>
             }
             else if (_step == 3)
@@ -251,6 +257,7 @@
                 }
                 <div><dt>Gdzie</dt><dd>@(_cities.Count == 0 ? "Cała Polska" : string.Join(", ", _cities))</dd></div>
                 <div><dt>Wiek</dt><dd>@_c.AgeMin–@_c.AgeMax</dd></div>
+                @if (_c.Warm) { <div><dt>Odbiorcy</dt><dd>Ciepli: widzowie filmów i zaangażowani</dd></div> }
                 <div><dt>Platformy</dt><dd>@(_platforms.Count == 0 ? "—" : string.Join(", ", _platforms.Select(k => CampaignService.PlatformOf(k)!.Label.Split(':')[0])))</dd></div>
                 <div><dt>Budżet</dt><dd>@Money(_c.DailyBudget) / dzień</dd></div>
                 <div><dt>Najwięcej</dt><dd>@Money(CampaignService.Total(_c))</dd></div>

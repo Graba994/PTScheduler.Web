@@ -202,6 +202,8 @@ public class AdPromotion
     public AdPromotionStatus Status { get; set; }
     public string Account { get; set; } = "";
     public string Currency { get; set; } = "PLN";
+    /// <summary>Film reklamy w Meta (advideos) — jego widzowie trafiają do „ciepłych odbiorców”.</summary>
+    public string? VideoId { get; set; }
     public string? CampaignId { get; set; }
     public string? AdSetId { get; set; }
     public string? CreativeId { get; set; }

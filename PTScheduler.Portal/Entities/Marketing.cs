@@ -32,6 +32,8 @@ public class AdCampaign
     public string InterestsJson { get; set; } = "[]";
     public int AgeMin { get; set; } = 22;
     public int AgeMax { get; set; } = 45;
+    /// <summary>Tylko „ciepli odbiorcy” Meta: widzowie naszych filmów reklamowych i osoby zaangażowane na Instagramie/Facebooku (bez piksela).</summary>
+    public bool Warm { get; set; }
     /// <summary>grafika | film.</summary>
     public string Visual { get; set; } = "grafika";
     /// <summary>Grafika z Biblioteki (LibraryItem, źródło „upload”).</summary>

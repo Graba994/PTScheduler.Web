@@ -263,6 +263,26 @@ public partial class DmService(
         return (true, "Zapisano regułę. Działa dla nowych komentarzy.");
     }
 
+    /// <summary>
+    /// Reguła „DEMO” (komentarz → link do demo w wiadomości), gdy wezwanie jest włączone i reguły jeszcze nie ma.
+    /// Raz utworzonej nie nadpisujemy — tekst i włączenie zmieniasz w Rozmowy → Wiadomości → Reguły.
+    /// </summary>
+    public async Task<bool> EnsureDemoRuleAsync(string? promo = null)
+    {
+        if (await settings.GetAsync(K.MarketingDemoCta) == "false") return false;
+        await using (var db = await dbFactory.CreateDbContextAsync())
+            if (await db.CommentRules.AnyAsync(r => r.Keyword == Marketing.DemoCta.Keyword)) return false;
+        var (ok, _) = await SaveRuleAsync(null, Marketing.DemoCta.Keyword, Marketing.DemoCta.Message(promo), Marketing.DemoCta.PublicReply, Marketing.DemoCta.Target, true);
+        return ok;
+    }
+
+    /// <summary>Reguła DEMO: czy jest, czy działa i ile razy odesłała link.</summary>
+    public async Task<CommentRule?> DemoRuleAsync()
+    {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        return await db.CommentRules.AsNoTracking().FirstOrDefaultAsync(r => r.Keyword == Marketing.DemoCta.Keyword);
+    }
+
     public async Task DeleteRuleAsync(int id)
     {
         await using var db = await dbFactory.CreateDbContextAsync();

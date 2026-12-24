@@ -26,7 +26,11 @@ public class AdsService(
 
     public sealed record Form(int PostId, string Mode, decimal DailyBudget, int Days, int AgeMin, int AgeMax,
         List<(string Id, string Name)> Interests, bool OnInstagram, bool OnFacebook, DateTime? StartUtc = null,
-        string Target = "/register", string? LinkLabel = null, string? VideoUrl = null);
+        string Target = "/register", string? LinkLabel = null, string? VideoUrl = null, string? AudienceId = null);
+
+    /// <summary>Okno „ciepłych odbiorców”: zaangażowanie i obejrzenia z ostatnich 180 dni.</summary>
+    public const int WarmDays = 180;
+    public sealed record Warm(string Id, string Signature);
 
     /// <summary>Ile czekamy, aż Meta przetworzy film reklamy (pobranie z naszego adresu i kodowanie).</summary>
     public static TimeSpan VideoWait = TimeSpan.FromMinutes(3);
@@ -166,6 +170,7 @@ public class AdsService(
             PostId = post.Id, Title = title.Length > 200 ? title[..200] : title, Mode = f.Mode, Account = account.Id, Currency = account.Currency,
             DailyBudget = f.DailyBudget, Days = f.Days, StartAt = start, EndAt = start.AddDays(f.Days), AgeMin = f.AgeMin, AgeMax = f.AgeMax,
             InterestsJson = JsonSerializer.Serialize(f.Interests.Select(i => new { id = i.Id, name = i.Name })), OnInstagram = f.OnInstagram, OnFacebook = f.OnFacebook,
+            VideoId = videoId,
             Status = AdPromotionStatus.Paused
         };
         db.AdPromotions.Add(promo);
@@ -177,7 +182,8 @@ public class AdsService(
         {
             promo.CampaignId = await client.CampaignAsync(account.Id, token!, name, traffic, ct);
             promo.AdSetId = await client.AdSetAsync(account.Id, token!, promo.CampaignId, name, traffic, f.DailyBudget, promo.StartAt, promo.EndAt,
-                AdsClient.Targeting(f.AgeMin, f.AgeMax, f.Interests, f.OnInstagram, f.OnFacebook), ct);
+                // Ciepli odbiorcy: bez zainteresowań — i tak to osoby, które już nas znają; zawężanie tylko zmniejsza grupę.
+                AdsClient.Targeting(f.AgeMin, f.AgeMax, f.AudienceId is null ? f.Interests : [], f.OnInstagram, f.OnFacebook, f.AudienceId), ct);
             if (traffic)
             {
                 var (link, _) = await links.CreateAsync(f.LinkLabel ?? $"Reklama: {title}", "reklama", f.Target);
@@ -211,6 +217,48 @@ public class AdsService(
             logger.LogInformation("Meta Ads: nie udało się utworzyć promocji: {Message}", ex.Message);
             return (false, $"Meta odrzuciła promocję: {ex.Message} (nic nie zostało uruchomione).", promo.Id);
         }
+    }
+
+    /// <summary>Podpis źródeł grupy (Instagram, strona, filmy) — gdy się zmieni (nowy film reklamowy), tworzymy nową grupę.</summary>
+    public static string WarmSignature(string? ig, string? page, IEnumerable<string> videos) =>
+        $"{ig}|{page}|{string.Join(',', videos.Order())}";
+
+    /// <summary>
+    /// „Ciepli odbiorcy” Meta: osoby zaangażowane w profil na Instagramie i stronę na Facebooku oraz widzowie połowy naszych filmów
+    /// reklamowych (180 dni). Bez piksela, bez list klientów. Jedna grupa na dany zestaw źródeł — nowy film reklamowy = nowa grupa.
+    /// Gdy Meta nie przyjmie reguły z filmami, tworzymy grupę z samego zaangażowania.
+    /// </summary>
+    public async Task<(string? Id, string? Error)> WarmAudienceAsync(CancellationToken ct = default)
+    {
+        var (account, accountError) = await CheckAsync(ct);
+        if (account is null) return (null, accountError ?? "Brak konta reklamowego.");
+        var (token, _) = await social.MetaUserTokenAsync();
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var page = await db.SocialChannels.AsNoTracking().FirstOrDefaultAsync(c => c.Platform == SocialPlatform.Facebook && c.Enabled && c.ExternalId != null, ct);
+        var ig = (await db.InstagramAccounts.AsNoTracking().FirstOrDefaultAsync(ct))?.IgUserId;
+        if (page?.ExternalId is null && ig is null) return (null, "Ciepli odbiorcy potrzebują połączonego Instagrama albo strony na Facebooku.");
+        var videos = await db.AdPromotions.AsNoTracking().Where(p => p.VideoId != null).OrderByDescending(p => p.Id).Select(p => p.VideoId!).Take(20).ToListAsync(ct);
+        videos = [.. videos.Distinct()];
+        var sig = WarmSignature(ig, page?.ExternalId, videos);
+        try
+        {
+            if (JsonSerializer.Deserialize<Warm>(await settings.GetAsync(K.MetaWarmAudience) is { Length: > 0 } raw ? raw : "null") is { } saved && saved.Signature == sig)
+                return (saved.Id, null);
+        }
+        catch (JsonException) { }
+
+        var name = $"Hantly · ciepli odbiorcy · {DateTime.UtcNow:yyyy-MM-dd}";
+        string id;
+        try { id = await client.CustomAudienceAsync(account.Id, token!, name, AdsClient.EngagementRule(ig, page?.ExternalId, videos, WarmDays), ct); }
+        catch (InstagramApiException ex) when (videos.Count > 0)
+        {
+            logger.LogInformation("Meta: grupa z filmami odrzucona ({Message}) — tworzę z samego zaangażowania.", ex.Message);
+            try { id = await client.CustomAudienceAsync(account.Id, token!, name, AdsClient.EngagementRule(ig, page?.ExternalId, [], WarmDays), ct); }
+            catch (InstagramApiException ex2) { return (null, $"Meta nie utworzyła grupy odbiorców: {ex2.Message}"); }
+        }
+        catch (InstagramApiException ex) { return (null, $"Meta nie utworzyła grupy odbiorców: {ex.Message}"); }
+        await settings.SetAsync(K.MetaWarmAudience, JsonSerializer.Serialize(new Warm(id, sig)));
+        return (id, null);
     }
 
     /// <summary>Uruchomienie (po potwierdzeniu w panelu): reklama, zestaw i kampania → ACTIVE. Najpierw sprawdzamy konto.</summary>

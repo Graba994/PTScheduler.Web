@@ -9,7 +9,8 @@ namespace PTScheduler.Infrastructure.Services;
 public class EmailTemplateService(
     IDbContextFactory<ApplicationDbContext> dbFactory,
     IBrandingService brandingService,
-    IWebRootPathProvider webRoot) : IEmailTemplateService
+    IWebRootPathProvider webRoot,
+    IEmailBadgeSource? badgeSource = null) : IEmailTemplateService
 {
     public async Task<List<EmailTemplateDto>> GetAllAsync()
     {
@@ -92,7 +93,7 @@ public class EmailTemplateService(
         var headerTitle = ReplacePlaceholders(template.HeaderTitle, variables);
         var body = ReplacePlaceholders(template.HtmlBody, variables);
         var footer = ReplacePlaceholders(template.FooterText, variables);
-        var html = WrapInLayout(headerTitle, body, footer, accentColor, logoHtml);
+        var html = WrapInLayout(headerTitle, body, footer, accentColor, logoHtml, badgeSource?.Badge);
         return (subject, html);
     }
 
@@ -122,7 +123,12 @@ public class EmailTemplateService(
         return text;
     }
 
-    private static string WrapInLayout(string headerTitle, string body, string footer, string accent, string? logoHtml = null) => $"""
+    /// <summary>Znaczek platformy pod wiadomością (mały, szary) — adres i tekst z Portalu, kodowane do HTML.</summary>
+    public static string BadgeHtml((string Text, string Url)? badge) => badge is { } b && Uri.TryCreate(b.Url, UriKind.Absolute, out var u) && u.Scheme is "https" or "http"
+        ? $"""<p style="color:#9ca3af;font-size:11px;text-align:center;margin:12px 0 0"><a href="{System.Net.WebUtility.HtmlEncode(b.Url)}" style="color:#9ca3af;text-decoration:underline">{System.Net.WebUtility.HtmlEncode(b.Text)}</a></p>"""
+        : "";
+
+    private static string WrapInLayout(string headerTitle, string body, string footer, string accent, string? logoHtml = null, (string Text, string Url)? badge = null) => $"""
         <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:32px 24px">
           <div style="background:{accent};border-radius:8px 8px 0 0;padding:24px;text-align:center">
             {(logoHtml is not null ? logoHtml : "")}
@@ -134,6 +140,7 @@ public class EmailTemplateService(
               {footer}
             </p>
           </div>
+          {BadgeHtml(badge)}
         </div>
         """;
 

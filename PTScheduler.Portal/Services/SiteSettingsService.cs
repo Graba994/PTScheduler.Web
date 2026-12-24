@@ -289,6 +289,14 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
         public const string StudioPronunciation = "studio_pronunciation";
         /// <summary>Pary filmów oznaczone „Zostaw oba” w przeglądzie podobnych („12-34,5-9”).</summary>
         public const string StudioSimilarIgnored = "studio_similar_ignored";
+        /// <summary>„Napisz DEMO w komentarzu” w filmach i opisach + reguła DEMO → link (domyślnie włączone; „false” — wyłączone).</summary>
+        public const string MarketingDemoCta = "marketing_demo_cta";
+        /// <summary>Linki śledzące maili serii z narzędzi (JSON: krok → id linku).</summary>
+        public const string LeadLinks = "lead_links";
+        /// <summary>Seria maili z narzędzi włączona („false” — wysyłamy tylko wynik, bez serii i bez zgody w formularzu).</summary>
+        public const string LeadSeries = "lead_series";
+        /// <summary>Grupa „ciepłych odbiorców” Meta (JSON: id i podpis źródeł).</summary>
+        public const string MetaWarmAudience = "meta_warm_audience";
         /// <summary>Muzyka w tle filmów: „losowo” | „brak” | klucz utworu z biblioteki.</summary>
         public const string StudioMusic = "studio_music";
         public const string StudioMusicVolume = "studio_music_volume";

@@ -616,6 +616,8 @@ public class InstagramService(
         var slides = idea.Slides.Take(InstagramRules.MaxCarousel).ToList();
         var kind = slides.Count > 1 ? InstagramPostKind.Carousel : InstagramPostKind.Image;
         var caption = InstagramRules.AddHashtags(idea.Caption, idea.Hashtags.Concat(InstagramRules.ParseTags(ap.Hashtags)));
+        // Posty automatu (autopilot, agent startu): „Napisz DEMO w komentarzu” — reguła odeśle link do demo.
+        if (source is "autopilot" or "agent" && await settings.GetAsync(K.MarketingDemoCta) != "false") caption = Marketing.DemoCta.AddTo(caption);
         var id = await CreatePostAsync(kind, InstagramGraphics.Clean(idea.Title, 200), idea.Pillar, source);
         await SavePostAsync(id, idea.Title, caption, kind, idea.Pillar, true);
         theme ??= ThemeFor(idea.Pillar);
