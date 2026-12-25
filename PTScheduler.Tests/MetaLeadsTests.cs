@@ -165,10 +165,60 @@ public class MetaLeadsTests
         var p = new AdPromotion { SetsJson = JsonSerializer.Serialize(rows) };
         var back = AdsService.SetsOf(p);
         back.Should().HaveCount(2);
-        back[0].CostPerLead.Should().Be(10m);
+        back[0].Leads.Should().Be(4);
         back[1].Paused.Should().BeTrue();
-        back[1].CostPerLead.Should().BeNull();
-        p.SetsJson.Should().NotContain("CostPerLead", "wartość liczona nie trafia do bazy");
+    }
+
+    [Fact]
+    public void SetsAreComparedByTheirOwnLinks()
+    {
+        List<AdsService.SetRow> rows =
+        [
+            new("zainteresowania", "Zainteresowania", "s1", "a1", 40m, 1000, 30, LinkId: 11),
+            new("ciepli", "Ciepli i podobni", "s2", "a2", 40m, 900, 25, LinkId: 12),
+            new("szeroko", "Szeroko", "s3", "a3", 40m, 1500, 60, LinkId: 13),
+        ];
+        var p = new AdPromotion { LinkId = 11, SetsJson = JsonSerializer.Serialize(rows) };
+        AdsService.LinksOf(p).Should().Equal([11, 12, 13], "link główny to link pierwszego zestawu — liczy się raz");
+
+        var stats = CampaignService.SetStatsOf(p, new Dictionary<int, int> { [11] = 2, [12] = 5 });
+        stats.Select(s => s.Results).Should().Equal(2, 5, 0);
+        stats[1].CostPerResult.Should().Be(8m);
+        stats[2].CostPerResult.Should().BeNull();
+        CampaignService.CheapestSet(stats).Should().Be("ciepli", "najwięcej kliknięć nie znaczy najtańsze zapisy");
+        CampaignService.CheapestSet(CampaignService.SetStatsOf(p, new Dictionary<int, int> { [11] = 2 })).Should().BeNull("jeden zestaw z wynikiem to za mało do porównania");
+    }
+
+    [Fact]
+    public void SharedLinkIsHonestlyUnknownAndFormsUseMetaCounts()
+    {
+        List<AdsService.SetRow> rows = [new("zainteresowania", "Zainteresowania", "s1", "a1", 40m, Leads: 4), new("szeroko", "Szeroko", "s2", "a2", 40m)];
+        var json = JsonSerializer.Serialize(rows);
+        CampaignService.SetStatsOf(new AdPromotion { LinkId = 7, SetsJson = json }, new Dictionary<int, int> { [7] = 9 })
+            .Should().OnlyContain(s => s.Results == null, "wspólny link nie mówi, z którego zestawu jest zapis");
+        CampaignService.SetStatsOf(new AdPromotion { LeadFormId = "f1", SetsJson = json }, new Dictionary<int, int>())
+            .Select(s => s.Results).Should().Equal(4, 0);
+        CampaignService.SetStatsOf(new AdPromotion { AdSetId = "s1" }, new Dictionary<int, int>()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void PersonFromTheFormWhoLaterSignsUpCountsOnce()
+    {
+        var s = new CampaignService.Stats(Clicks: 20, Waitlist: 0, Accounts: 3, Paid: 1, Spend: 100m, Impressions: 1000, Leads: 10);
+        s.Signups.Should().Be(10);
+        s.CostPerSignup.Should().Be(10m);
+        new CampaignService.Stats(20, 4, 3, 1, 70m, 1000).Signups.Should().Be(7);
+    }
+
+    [Fact]
+    public async Task LeadsAreReadPageByPage()
+    {
+        var fake = new Fake(req => req.RequestUri!.Query.Contains("after=NEXT")
+            ? """{"data":[{"id":"L1","created_time":"2026-12-24T09:00:00+0000","field_data":[]}],"paging":{"cursors":{"after":"END"}}}"""
+            : """{"data":[{"id":"L2","created_time":"2026-12-24T10:00:00+0000","field_data":[]}],"paging":{"cursors":{"after":"NEXT"},"next":"https://graph.facebook.com/x"}}""");
+        var leads = await new AdsClient(new Factory(fake)).LeadsAsync("form1", "PAGE", new DateTime(2026, 12, 24, 0, 0, 0, DateTimeKind.Utc));
+        leads.Select(l => l.Id).Should().Equal("L1", "L2");
+        fake.Calls.Should().HaveCount(2, "ostatnia strona nie ma pola next");
     }
 
     [Fact]

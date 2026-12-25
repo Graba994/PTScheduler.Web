@@ -29,6 +29,9 @@ public class LeadService(
     /// <summary>Dni od zapisu, w których wychodzą maile serii 1–5.</summary>
     public static readonly int[] SeriesDays = [1, 3, 6, 9, 13];
     public const int MaxPerRun = 50;
+    /// <summary>Mail serii nie wyszedł: następna próba za 6 godzin, a po 45 dniach od zapisu adres usuwamy.</summary>
+    public static readonly TimeSpan RetryAfter = TimeSpan.FromHours(6);
+    public const int GiveUpDays = 45;
 
     public static string ToolLabel(string tool) => tool switch
     {
@@ -73,7 +76,10 @@ public class LeadService(
 
     // ── Formularz ────────────────────────────────────────────────────
 
-    public enum CaptureResult { Sent, Joined, Invalid, Failed }
+    /// <summary>Rejected — serwer odbiorcy odrzucił adres (ponawianie nic nie da); Failed — nasza poczta nie zadziałała.</summary>
+    public enum CaptureResult { Sent, Joined, Invalid, Rejected, Failed }
+
+    private static bool Rejected(string? error) => error?.StartsWith(EmailService.RecipientRejected, StringComparison.Ordinal) == true;
 
     public async Task<bool> SeriesOnAsync() => await settings.GetAsync(K.LeadSeries) != "false";
 
@@ -113,10 +119,20 @@ public class LeadService(
         if (!ok)
         {
             logger.LogWarning("Wynik narzędzia {Tool} nie wyszedł: {Error}", tool, error);
-            return CaptureResult.Failed;
+            if (!Rejected(error)) return CaptureResult.Failed;
+            if (lead is not null)
+            {
+                // Skrzynka nie istnieje — nie trzymamy adresu w serii.
+                db.MarketingLeads.Remove(lead);
+                await db.SaveChangesAsync();
+            }
+            return CaptureResult.Rejected;
         }
         if (lead is not null)
-            await db.MarketingLeads.Where(l => l.Id == lead.Id).ExecuteUpdateAsync(u => u.SetProperty(l => l.LastSentAt, DateTime.UtcNow));
+        {
+            lead.LastSentAt = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+        }
         return lead is null ? CaptureResult.Sent : CaptureResult.Joined;
     }
 
@@ -145,6 +161,7 @@ public class LeadService(
     public async Task<int> SendDueAsync(CancellationToken ct = default)
     {
         var now = DateTime.UtcNow;
+        await CleanAsync(now, ct); // zawsze — także gdy nic nie czeka albo seria jest wyłączona
         if (!SendingHours(now) || !await SeriesOnAsync()) return 0;
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var due = await db.MarketingLeads.Where(l => l.NextAt != null && l.NextAt <= now && l.ConvertedAt == null)
@@ -153,25 +170,49 @@ public class LeadService(
         var emails = due.Select(l => l.Email).ToList();
         var owners = (await db.Tenants.AsNoTracking().Select(t => t.OwnerEmail.ToLower()).Where(e => emails.Contains(e)).ToListAsync(ct)).ToHashSet();
         var promo = await PromoAsync();
-        var sent = 0;
+        int sent = 0, failedInRow = 0;
         foreach (var l in due)
         {
             if (owners.Contains(l.Email)) { l.ConvertedAt = now; l.NextAt = null; continue; } // już trener — koniec serii
+            if (failedInRow >= Social.MetaLeadImport.OutageAfter) break; // poczta nie działa — reszta w następnym przebiegu
             var step = l.Step + 1;
             var link = await LinkUrlAsync(step, step >= 3 ? "/register" : "/demo");
             var (subject, body) = email.LeadSeriesEmail(step, link, promo, UnsubUrl(l.Token));
             var (ok, error) = await email.SendAsync(l.Email, subject, body);
-            if (!ok) { logger.LogWarning("Mail serii {Step} nie wyszedł: {Error}", step, error); continue; }
+            if (!ok)
+            {
+                logger.LogWarning("Mail serii {Step} nie wyszedł: {Error}", step, error);
+                if (Rejected(error) || l.CreatedAt < now.AddDays(-GiveUpDays)) db.MarketingLeads.Remove(l);
+                else
+                {
+                    l.NextAt = now + RetryAfter; // zły adres nie może stać na początku kolejki i blokować innych
+                    failedInRow++;
+                }
+                await db.SaveChangesAsync(CancellationToken.None);
+                continue;
+            }
+            failedInRow = 0;
             l.Step = step;
             l.LastSentAt = now;
             l.NextAt = NextAt(l.CreatedAt, step);
             if (l.NextAt is { } next && next <= now) l.NextAt = now.AddDays(1); // zaległe — najwyżej jeden mail dziennie
             sent++;
+            await db.SaveChangesAsync(CancellationToken.None); // od razu — restart w trakcie nie wyśle tego samego maila drugi raz
         }
         await db.SaveChangesAsync(ct);
-        // Skończone serie usuwamy po 30 dniach — adres nie jest już potrzebny.
-        await db.MarketingLeads.Where(l => l.NextAt == null && (l.LastSentAt ?? l.CreatedAt) < now.AddDays(-30)).ExecuteDeleteAsync(ct);
         return sent;
+    }
+
+    /// <summary>Skończone serie usuwamy po 30 dniach — adres nie jest już potrzebny (tak obiecuje polityka prywatności).</summary>
+    public async Task<int> CleanAsync(DateTime now, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var cutoff = now.AddDays(-30);
+        var old = await db.MarketingLeads.Where(l => l.NextAt == null && (l.LastSentAt ?? l.CreatedAt) < cutoff).ToListAsync(ct);
+        if (old.Count == 0) return 0;
+        db.MarketingLeads.RemoveRange(old);
+        await db.SaveChangesAsync(ct);
+        return old.Count;
     }
 
     private async Task<string?> PromoAsync()
@@ -221,15 +262,20 @@ public class LeadWorker(IServiceScopeFactory scopes, ILogger<LeadWorker> logger)
         await Task.Delay(TimeSpan.FromMinutes(3), ct);
         while (!ct.IsCancellationRequested)
         {
-            try
-            {
-                using var scope = scopes.CreateScope();
-                // Najpierw nowe adresy z formularzy Meta (dostają link do demo od razu), potem zaległe maile serii.
-                await scope.ServiceProvider.GetRequiredService<Social.AdsService>().ImportLeadsAsync(ct);
-                await scope.ServiceProvider.GetRequiredService<LeadService>().SendDueAsync(ct);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "Seria maili z narzędzi nie przeszła."); }
+            // Najpierw nowe adresy z formularzy Meta (dostają link do demo od razu), potem zaległe maile serii — błąd jednego nie zatrzymuje drugiego.
+            await StepAsync("Pobieranie adresów z formularzy Meta", sp => sp.GetRequiredService<Social.AdsService>().ImportLeadsAsync(ct));
+            await StepAsync("Seria maili z narzędzi", sp => sp.GetRequiredService<LeadService>().SendDueAsync(ct));
             await Task.Delay(TimeSpan.FromMinutes(20), ct);
         }
+    }
+
+    private async Task StepAsync(string name, Func<IServiceProvider, Task> run)
+    {
+        try
+        {
+            using var scope = scopes.CreateScope();
+            await run(scope.ServiceProvider);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "{Name}: przebieg nie przeszedł.", name); }
     }
 }

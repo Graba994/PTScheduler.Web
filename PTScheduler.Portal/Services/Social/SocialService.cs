@@ -523,6 +523,11 @@ public class SocialService(
     {
         var (ch, token) = await FacebookChannelAsync();
         if (ch is null || token is null) return (false, "Strona na Facebooku nie jest połączona.");
+        if (text.Contains(LinkService.Placeholder, StringComparison.OrdinalIgnoreCase))
+        {
+            var link = await links.FixedAsync("facebook", "Komentarze na Facebooku — odpowiedzi", "/demo");
+            text = text.Replace(LinkService.Placeholder, links.Url(link.Code), StringComparison.OrdinalIgnoreCase);
+        }
         try
         {
             var id = await facebook.ReplyAsync(c.ParentId ?? c.Id, token, text);

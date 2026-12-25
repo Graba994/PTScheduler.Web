@@ -239,14 +239,48 @@ public class CampaignService(
         await db.AdCampaigns.Where(c => c.Id == id && c.Status == AdCampaignStatus.Draft).ExecuteDeleteAsync();
     }
 
-    /// <summary>Wyniki kampanii. <see cref="Leads"/> — adresy z formularza Meta; liczą się do zapisów (kontakt to sukces kampanii z formularzem).</summary>
+    /// <summary>
+    /// Wyniki kampanii. <see cref="Leads"/> — adresy z formularza Meta: kontakt to sukces takiej kampanii. Osoba z formularza, która potem założy
+    /// konto z linku w mailu, to wciąż jedna osoba — dlatego bierzemy większą z liczb, a nie sumę (suma zaniżałaby koszt zapisu).
+    /// </summary>
     public sealed record Stats(int Clicks, int Waitlist, int Accounts, int Paid, decimal Spend, int Impressions, int Leads = 0)
     {
-        public int Signups => Waitlist + Accounts + Leads;
+        public int Signups => Math.Max(Leads, Waitlist + Accounts);
         public decimal? CostPerSignup => Signups > 0 && Spend > 0 ? Math.Round(Spend / Signups, 2) : null;
     }
 
-    public sealed record Row(AdCampaign Campaign, AdPromotion? Promotion, Stats Stats);
+    /// <summary>
+    /// Wynik zestawu testowego: formularze według Meta albo zapisy (lista + konta) z własnego linku zestawu.
+    /// Null — zestaw nie ma własnego linku (kampania sprzed tej zmiany), więc jego zapisów nie da się wydzielić.
+    /// </summary>
+    public sealed record SetStats(AdsService.SetRow Set, int? Results)
+    {
+        public decimal? CostPerResult => Results > 0 && Set.Spend > 0 ? Math.Round(Set.Spend / Results.Value, 2) : null;
+    }
+
+    /// <summary>Wyniki zestawów testowych (pusta lista, gdy kampania ma jeden zestaw). <paramref name="signups"/> — zapisy według id linku.</summary>
+    public static List<SetStats> SetStatsOf(AdPromotion? p, IReadOnlyDictionary<int, int> signups) =>
+        p is not null && AdsService.SetsOf(p) is { Count: > 1 } sets
+            ? [.. sets.Select(s => new SetStats(s, p.LeadFormId is not null ? s.Leads : s.LinkId is int l ? signups.GetValueOrDefault(l) : null))]
+            : [];
+
+    /// <summary>Zestaw z najtańszym wynikiem — dopiero gdy jest co porównać (wyniki w co najmniej dwóch zestawach).</summary>
+    public static string? CheapestSet(IReadOnlyCollection<SetStats> sets) =>
+        sets.Count(s => s.Results > 0) > 1 ? sets.Where(s => s.CostPerResult is not null).MinBy(s => s.CostPerResult)?.Set.Key : null;
+
+    public sealed record Row(AdCampaign Campaign, AdPromotion? Promotion, Stats Stats, List<SetStats> Sets);
+
+    /// <summary>Wyniki zestawów jednej promocji (strona kampanii).</summary>
+    public async Task<List<SetStats>> SetStatsAsync(AdPromotion p)
+    {
+        var ids = AdsService.LinksOf(p);
+        await using var db = await dbFactory.CreateDbContextAsync();
+        var codes = await db.TrackedLinks.AsNoTracking().Where(l => ids.Contains(l.Id)).ToDictionaryAsync(l => l.Id, l => l.Code);
+        var signups = new Dictionary<int, int>();
+        foreach (var (id, code) in codes)
+            signups[id] = await db.LaunchSignups.CountAsync(s => s.Source == code) + await db.Tenants.CountAsync(t => t.SignupSource == code);
+        return SetStatsOf(p, signups);
+    }
 
     public async Task<List<Row>> ListAsync()
     {
@@ -270,7 +304,8 @@ public class CampaignService(
             var myCodes = rows.Select(r => r.Code).ToHashSet();
             var t = tenants.Where(x => myCodes.Contains(x.SignupSource!)).ToList();
             return new Row(c, promo, new Stats(rows.Sum(r => r.Clicks), myCodes.Sum(code => waitlist.GetValueOrDefault(code)), t.Count, t.Count(x => x.Paid),
-                promo?.Spend ?? 0, promo?.Impressions ?? 0, promo?.Leads ?? 0));
+                promo?.Spend ?? 0, promo?.Impressions ?? 0, promo?.Leads ?? 0),
+                SetStatsOf(promo, rows.ToDictionary(r => r.Id, r => waitlist.GetValueOrDefault(r.Code) + t.Count(x => x.SignupSource == r.Code))));
         }).ToList();
     }
 
@@ -281,7 +316,7 @@ public class CampaignService(
     }
 
     private static IEnumerable<int> LinkIds(AdCampaign c, AdPromotion? promo) =>
-        LinkMap(c).Values.Concat(promo?.LinkId is int l ? [l] : []);
+        LinkMap(c).Values.Concat(promo is null ? [] : AdsService.LinksOf(promo));
 
     /// <summary>Stan do pokazania: „Paczka do wgrania”, gdy nic nie poszło przez API.</summary>
     public static (string Label, string Tone) Display(AdCampaign c, AdPromotion? promo) => c.Status switch

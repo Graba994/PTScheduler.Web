@@ -210,6 +210,8 @@ public class AdPromotion
     public int Leads { get; set; }
     /// <summary>Do kiedy pobraliśmy adresy z formularza (czas ostatniego pobranego).</summary>
     public DateTime? LeadsAt { get; set; }
+    /// <summary>Stan pobierania adresów: obsłużone zgłoszenia, ponowienia i niedoręczone (JSON, same identyfikatory — bez adresów).</summary>
+    public string LeadStateJson { get; set; } = "{}";
     /// <summary>Zestawy reklam kampanii (JSON: klucz, nazwa, id zestawu i reklamy, wyniki, czy wstrzymany) — przy zestawach testowych jest ich kilka.</summary>
     public string SetsJson { get; set; } = "[]";
     public string? CampaignId { get; set; }

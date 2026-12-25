@@ -40,6 +40,8 @@ public class EmailService(SiteSettingsService settings, ILogger<EmailService> lo
         string? fromAddressOverride = null, IReadOnlyDictionary<string, string>? headers = null,
         IReadOnlyList<FileAttachment>? attachments = null)
     {
+        // Zapis adresu, którego nie da się użyć — to wina adresu, nie awaria poczty (ponawianie nic nie da).
+        if (!MailAddress.TryCreate(toEmail, out _)) return (false, RecipientRejected + ": nieprawidłowy zapis adresu");
         try
         {
             (htmlBody, images) = WithLogo(htmlBody, images);
@@ -105,7 +107,7 @@ public class EmailService(SiteSettingsService settings, ILogger<EmailService> lo
             logger.LogInformation("Email sent to {To}: {Subject}", toEmail, subject);
             return (true, null);
         }
-        catch (System.Net.Mail.SmtpFailedRecipientException ex)
+        catch (System.Net.Mail.SmtpFailedRecipientException ex) when ((int)ex.StatusCode >= 500) // 4xx — odmowa chwilowa, można ponowić
         {
             // Serwer odbiorcy nie przyjął adresu (literówka, nieistniejąca skrzynka) — to nie awaria poczty.
             logger.LogWarning(ex, "Adres {To} odrzucony przez serwer poczty.", toEmail);

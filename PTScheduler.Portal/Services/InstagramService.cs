@@ -961,6 +961,7 @@ public class InstagramService(
         var c = await db.InstagramComments.FirstOrDefaultAsync(x => x.Id == commentId);
         if (c is null) return (false, "Nie ma takiego komentarza.");
         if (c.Platform != "instagram") return await social.ReplyAsync(c, text);
+        text = PTScheduler.Portal.Services.Social.LinkService.ForInstagram(text); // w komentarzach na Instagramie linki nie działają — „link w bio”
         var (a, token, error) = await ConnectedAsync();
         if (error is not null) return (false, error);
         try
@@ -1005,7 +1006,7 @@ public class InstagramService(
         var c = await db.InstagramComments.FirstOrDefaultAsync(x => x.Id == commentId);
         if (c is null) return (null, "Nie ma takiego komentarza.");
         var caption = await db.InstagramMedia.Where(m => m.Id == c.MediaId).Select(m => m.Caption).FirstOrDefaultAsync();
-        var r = await ai.ReplyAsync(c.Text, c.Username, caption);
+        var r = await ai.ReplyAsync(c.Text, caption);
         if (r.Text is not null) { c.Suggestion = r.Text.Length > 1000 ? r.Text[..1000] : r.Text; await db.SaveChangesAsync(); }
         return r;
     }

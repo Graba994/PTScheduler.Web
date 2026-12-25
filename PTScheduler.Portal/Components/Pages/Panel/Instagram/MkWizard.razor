@@ -292,6 +292,8 @@
 
     private AdCampaign _c = new();
     private AdPromotion? _promotion;
+    /// <summary>Wyniki zestawów testowych (puste — kampania z jednym zestawem).</summary>
+    private List<CampaignService.SetStats> _sets = [];
     private int _step = 1;
     private bool _busy, _confirm;
     private string? _flash;
@@ -353,6 +355,7 @@
             .Where(v => v.Status == StudioVideoStatus.ReadyToPublish || v.Status == StudioVideoStatus.Published)
             .OrderByDescending(v => v.Id).Take(20).ToListAsync();
         if (_c.PromotionId is int pid) _promotion = await db.AdPromotions.AsNoTracking().FirstOrDefaultAsync(p => p.Id == pid);
+        _sets = _promotion is null ? [] : await Campaigns.SetStatsAsync(_promotion);
         _room = await Campaigns.RoomAsync(_c.Id == 0 ? null : _c.Id);
         if (Created) _step = Steps.Length;
     }
@@ -464,6 +467,7 @@
         _c = await Campaigns.GetAsync(_c.Id) ?? _c;
         await using var db = await DbFactory.CreateDbContextAsync();
         _promotion = _c.PromotionId is int pid ? await db.AdPromotions.AsNoTracking().FirstOrDefaultAsync(p => p.Id == pid) : null;
+        _sets = _promotion is null ? [] : await Campaigns.SetStatsAsync(_promotion);
         _room = await Campaigns.RoomAsync(_c.Id);
     }
 
@@ -521,24 +525,27 @@
                     <button class="btn btn-primary" disabled="@(!_confirm || _busy)" @onclick="ActivateAsync"><i class="bi bi-play-fill me-1"></i>Uruchom kampanię</button>
                 </div>
             }
-            @if (_promotion is { } promo && AdsService.SetsOf(promo) is { Count: > 1 } sets)
+            @if (_sets.Count > 1)
             {
-                var best = sets.Where(x => x.CostPerLead is not null).OrderBy(x => x.CostPerLead).FirstOrDefault();
+                var form = _promotion?.LeadFormId is not null;
+                var best = CampaignService.CheapestSet(_sets);
+                var split = _sets.All(x => x.Results is not null);
                 <div class="mkt-sets mt-3 mb-3">
                     <div class="pp-label">Zestawy testowe</div>
                     <div class="table-responsive">
                         <table class="table table-sm align-middle mb-1">
-                            <thead><tr><th>Zestaw</th><th class="text-end">Wydane</th><th class="text-end">Kliknięcia</th><th class="text-end">Kontakty</th><th class="text-end">Koszt kontaktu</th><th></th></tr></thead>
+                            <thead><tr><th>Zestaw</th><th class="text-end">Wydane</th><th class="text-end">Kliknięcia</th><th class="text-end">@(form ? "Kontakty" : "Zapisy")</th><th class="text-end">@(form ? "Koszt kontaktu" : "Koszt zapisu")</th><th></th></tr></thead>
                             <tbody>
-                                @foreach (var set in sets)
+                                @foreach (var set in _sets)
                                 {
-                                    var row = set;
+                                    var stats = set;
+                                    var row = stats.Set;
                                     <tr class="@(row.Paused ? "text-muted" : "")" @key="row.Key">
-                                        <td>@row.Label @if (best is not null && best.Key == row.Key && sets.Count(x => x.Leads > 0) > 1) { <span class="pp-chip pp-tone-ok ms-1">najtańszy</span> } @if (row.Paused) { <span class="pp-chip pp-tone-muted ms-1">wstrzymany</span> }</td>
+                                        <td>@row.Label @if (best == row.Key) { <span class="pp-chip pp-tone-ok ms-1">najtańszy</span> } @if (row.Paused) { <span class="pp-chip pp-tone-muted ms-1">wstrzymany</span> }</td>
                                         <td class="text-end">@Money(row.Spend)</td>
                                         <td class="text-end">@row.Clicks</td>
-                                        <td class="text-end">@row.Leads</td>
-                                        <td class="text-end">@(row.CostPerLead is { } cpl ? Money(cpl) : "—")</td>
+                                        <td class="text-end">@(stats.Results?.ToString() ?? "—")</td>
+                                        <td class="text-end">@(stats.CostPerResult is { } cost ? Money(cost) : "—")</td>
                                         <td class="text-end">
                                             @if (!row.Paused) { <button class="btn btn-link btn-sm p-0" disabled="@_busy" @onclick='() => SetPausedAsync(row.Key, true)'>Wstrzymaj</button> }
                                             else if (_c.Status == AdCampaignStatus.Active) { <button class="btn btn-link btn-sm p-0" disabled="@_busy" @onclick='() => SetPausedAsync(row.Key, false)'>Wznów</button> }
@@ -548,12 +555,25 @@
                             </tbody>
                         </table>
                     </div>
-                    <div class="form-text">Kontakty według Meta (formularze, rejestracje z kampanii liczymy łącznie poniżej). Daj zestawom 3–4 dni i ok. 40 zł każdy, zanim wyłączysz słabszy.</div>
+                    <div class="form-text">
+                        @if (form) { <text>Kontakty to wypełnione formularze według Meta.</text> }
+                        else if (split) { <text>Zapisy na listę i założone konta — liczone osobnym linkiem każdego zestawu.</text> }
+                        else { <text>Ta kampania powstała ze wspólnym linkiem, więc zapisów nie da się podzielić na zestawy — porównuj kliknięcia.</text> }
+                        Daj zestawom 3–4 dni i ok. 40 zł każdy, zanim wyłączysz słabszy.
+                    </div>
                 </div>
             }
             @if (_promotion is { LeadFormId: not null } lp)
             {
                 <p class="mb-3"><i class="bi bi-envelope-check me-1"></i>Adresy z formularza: <b>@lp.Leads</b>@(lp.LeadsAt is { } at ? $" · ostatni {InstagramRules.ToWarsaw(at):d.MM HH:mm}" : "") — każdy dostaje link do demo, ze zgodą trafia do serii maili.</p>
+                var queue = MetaLeadImport.State.Parse(lp.LeadStateJson);
+                @if (queue.Retries.Count + queue.Lost > 0)
+                {
+                    <p class="small text-muted mt-n2 mb-3">
+                        @if (queue.Retries.Count > 0) { <span>Mail nie doszedł, ponawiamy: <b>@queue.Retries.Count</b>. </span> }
+                        @if (queue.Lost > 0) { <span>Nieprawidłowe lub odrzucone adresy: <b>@queue.Lost</b> — te osoby znajdziesz w Meta (Centrum formularzy, do 90 dni).</span> }
+                    </p>
+                }
             }
             @if (_c.Status == AdCampaignStatus.Active)
             {

@@ -14,7 +14,8 @@ namespace PTScheduler.Portal.Services.Marketing;
 /// <summary>
 /// Kierownik marketingu (AI): co kilka godzin dostaje zwięzły obraz marketingu (bez danych klientów trenerów, bez e-maili
 /// i telefonów), decyduje i działa — zatwierdza, odpowiada, zamawia treści, sprząta powtórki, wstrzymuje drogie reklamy.
-/// Pieniędzy nie wydaje nigdy: uruchomienie reklamy, budżet i zakupy zostają propozycją w „Dziś”.
+/// Budżetów reklam nie rusza nigdy: uruchomienie reklamy, budżet i zakupy zostają propozycją w „Dziś”. Zamawiane treści kosztują
+/// (AI w ramach miesięcznego limitu, głos lektora u dostawcy) — dlatego mają limity dzienne liczone z dziennika.
 /// Każde działanie przechodzi przez <see cref="Check"/> — uprawnienia właściciela, limity na dzień i warunki (np. kontrola klatek).
 /// </summary>
 public class MarketingBrain(
@@ -36,6 +37,8 @@ public class MarketingBrain(
     public const string Feature = "kierownik-marketingu";
     public const int MaxActionsPerRun = 10;
     public const int MaxFilmsPerDay = 2;
+    public const int MaxPlansPerDay = 1;
+    public const int MaxRewritesPerDay = 3;
     public const int MaxRepliesPerRun = 8;
     public const int LogSize = 80;
     public const int MaxProposals = 8;
@@ -48,9 +51,9 @@ public class MarketingBrain(
     [
         new("comments", "Odpowiada na komentarze", "Krótko i życzliwie, tylko fakty z wiedzy o Hantly. Hejt i spam pomija."),
         new("messages", "Odpowiada na wiadomości", "Tylko w ciągu 24 h od wiadomości tej osoby (zasada Meta). Pytania o pieniądze i umowy zostawia Tobie."),
-        new("approve", "Zatwierdza posty, scenariusze i filmy", "Filmy tylko po kontroli klatek bez poważnych uwag; scenariusze podobne do innych — nigdy."),
+        new("approve", "Zatwierdza posty, scenariusze i filmy", "Filmy tylko po kontroli klatek bez poważnych uwag; scenariusze podobne do innych — nigdy. Akceptacja scenariusza uruchamia płatne nagranie lektora."),
         new("publish", "Wstawia gotowe filmy do planu", "Rolka trafia na najbliższy dobry termin."),
-        new("create", "Zamawia nowe treści", $"Filmy, poradniki i posty na wolne terminy — najwyżej {MaxFilmsPerDay} filmy dziennie."),
+        new("create", "Zamawia nowe treści", $"Najwyżej {MaxFilmsPerDay} filmy lub poradniki dziennie i raz dziennie posty na wolne terminy. To kosztuje: AI i głos lektora."),
         new("cleanup", "Usuwa powtórki", "Tylko filmy, które przegląd podobnych proponuje usunąć; nigdy opublikowanych."),
         new("pause", "Wstrzymuje drogie reklamy", "Może tylko wstrzymać działającą kampanię. Nigdy nie uruchamia i nie zwiększa budżetu."),
     ];
@@ -79,7 +82,43 @@ public class MarketingBrain(
     // ── Dziennik, raport, propozycje ─────────────────────────────────
 
     public sealed record LogEntry(DateTime At, string Action, string Target, string Why, bool Ok, string Result);
-    public sealed record Report(DateTime At, string Text, int Done, int Skipped, decimal CostUsd);
+    /// <param name="Text">Ocena sytuacji napisana przez model (albo komunikat, dlaczego nie pracował).</param>
+    /// <param name="Facts">Co naprawdę się wykonało — z dziennika, nie od modelu. Null — przebiegu nie było.</param>
+    public sealed record Report(DateTime At, string Text, int Done, int Skipped, decimal CostUsd, List<string>? Facts = null);
+
+    /// <summary>Wykonane działania po ludzku. Model pisze ocenę, zanim cokolwiek się wydarzy — dlatego fakty bierzemy z dziennika.</summary>
+    public static List<string> FactsOf(IEnumerable<LogEntry> log) =>
+        [.. log.Where(l => l.Ok).GroupBy(l => l.Action).Select(g =>
+        {
+            var targets = g.Select(l => l.Target.TrimEnd('.', ' ')).Where(t => t.Length > 0).Distinct().ToList();
+            var shown = string.Join(", ", targets.Take(3)) + (targets.Count > 3 ? $" i {targets.Count - 3} więcej" : "");
+            return ActionLabel(g.Key) + (g.Count() > 1 ? $" (×{g.Count()})" : "") + (shown.Length > 0 ? $": {shown}" : "");
+        })];
+
+    /// <summary>Dziennik do zapisu: najnowsze wpisy, ale nigdy nie ucinamy ostatnich dwóch dni — z nich liczą się limity dzienne.</summary>
+    public static List<LogEntry> TrimLog(IEnumerable<LogEntry> log, DateTime now) =>
+        [.. log.Where((l, i) => i < LogSize || l.At > now.AddDays(-2)).Take(600)];
+
+    /// <summary>Ile razy dziś (czas polski) wykonał dane działania.</summary>
+    public static int CountToday(IEnumerable<LogEntry> log, DateTime now, params string[] actions)
+    {
+        var today = InstagramRules.ToWarsaw(now).Date;
+        return log.Count(l => l.Ok && actions.Contains(l.Action) && InstagramRules.ToWarsaw(l.At).Date == today);
+    }
+
+    private async Task AppendLogAsync(LogEntry entry)
+    {
+        var all = await LogAsync();
+        all.Insert(0, entry);
+        await settings.SetAsync(K.BrainLog, JsonSerializer.Serialize(TrimLog(all, DateTime.UtcNow)));
+    }
+
+    /// <summary>„3,20 z 5 $” — wykorzystanie miesięcznego limitu AI; null, gdy limit nie jest ustawiony.</summary>
+    public async Task<string?> AiBudgetAsync()
+    {
+        if (!decimal.TryParse(await settings.GetAsync(K.AiMonthlyBudgetUsd), NumberStyles.Number, CultureInfo.InvariantCulture, out var budget) || budget <= 0) return null;
+        return $"{(await ai.SpentThisMonthUsdAsync()).ToString("0.00", new CultureInfo("pl-PL"))} z {budget.ToString("0.##", new CultureInfo("pl-PL"))} $";
+    }
     public sealed record Proposal(string Id, DateTime At, string Text, string? Link);
 
     private async Task<List<T>> ListAsync<T>(string key)
@@ -182,7 +221,8 @@ public class MarketingBrain(
     public static readonly string[] Forbidden = ["activate_campaign", "start_campaign", "increase_budget", "set_budget", "buy", "boost", "promote_post", "create_campaign", "post_in_group", "send_dm", "delete_post", "unpublish"];
 
     /// <summary>Czy wolno: uprawnienie, limit działań w przebiegu, filmów dziennie i odpowiedzi w przebiegu. Zwraca powód odmowy albo null.</summary>
-    public static string? Check(Act a, IReadOnlySet<string> allowed, int doneThisRun, int filmsToday, int repliesThisRun)
+    public static string? Check(Act a, IReadOnlySet<string> allowed, int doneThisRun, int filmsToday, int repliesThisRun,
+        int plansToday = 0, int rewritesToday = 0)
     {
         if (Forbidden.Contains(a.Do)) return "Wydatki i zakupy zostają Twoją decyzją — tylko propozycja.";
         var perm = PermissionFor(a.Do);
@@ -190,17 +230,26 @@ public class MarketingBrain(
         if (perm is not null && !allowed.Contains(perm)) return "Brak uprawnienia — włącz je w ustawieniach kierownika.";
         if (doneThisRun >= MaxActionsPerRun) return $"Limit {MaxActionsPerRun} działań na przebieg.";
         if (a.Do is "create_film" or "create_tip" && filmsToday >= MaxFilmsPerDay) return $"Limit {MaxFilmsPerDay} nowych filmów dziennie.";
+        if (a.Do == "fill_plan" && plansToday >= MaxPlansPerDay) return "Plan postów uzupełnia najwyżej raz dziennie.";
+        if (a.Do == "rewrite_script" && rewritesToday >= MaxRewritesPerDay) return $"Limit {MaxRewritesPerDay} poprawek scenariuszy dziennie.";
         if (a.Do is "reply_comment" or "reply_message")
         {
             if (repliesThisRun >= MaxRepliesPerRun) return $"Limit {MaxRepliesPerRun} odpowiedzi na przebieg.";
             if (string.IsNullOrWhiteSpace(a.Text) || a.Text.Length > 600) return "Odpowiedź pusta albo za długa.";
-            if (System.Text.RegularExpressions.Regex.IsMatch(a.Text, @"https?://|www\.", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
-                && !a.Text.Contains(LinkService.Placeholder, StringComparison.OrdinalIgnoreCase))
+            if (HasForeignAddress(a.Text))
                 return "Odpowiedź z własnym adresem — linki tylko przez {link}.";
         }
         if (a.Do == "propose" && string.IsNullOrWhiteSpace(a.Text)) return "Pusta propozycja.";
         return null;
     }
+
+    /// <summary>
+    /// Adres inny niż hantly.pl — także bez „https://”. Treść komentarza pisze obca osoba i może próbować nakłonić model do wklejenia swojego linku.
+    /// </summary>
+    public static bool HasForeignAddress(string text) =>
+        System.Text.RegularExpressions.Regex.Matches(text, @"(?:https?://|www\.)\S*|(?<![\w@.-])[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:pl|com|eu|net|org|io|info|biz|link|ly|me|app|shop|site|online|xyz|ru|co)\b",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+            .Any(m => !System.Text.RegularExpressions.Regex.IsMatch(m.Value, @"^(?:https?://)?(?:www\.)?hantly\.pl(?![\w.-])", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
 
     public sealed record Plan(string Report, List<Act> Actions);
 
@@ -228,11 +277,21 @@ public class MarketingBrain(
     /// <summary>Pora pracy: 7:00–21:00 czasu polskiego (komentarze i wiadomości nie wychodzą w nocy).</summary>
     public static bool WorkingHours(DateTime utc) => InstagramRules.ToWarsaw(utc).Hour is >= 7 and < 21;
 
+    /// <summary>Jeden przebieg naraz: „Uruchom teraz” w trakcie pracy w tle podwoiłoby odpowiedzi i ominęło limity.</summary>
+    private static readonly SemaphoreSlim Gate = new(1, 1);
+
     /// <summary>Jeden przebieg: obraz sytuacji → decyzje modelu → wykonanie dozwolonych działań → raport i dziennik.</summary>
     public async Task<Report?> RunAsync(bool force = false, CancellationToken ct = default)
     {
         var o = await OptionsAsync();
         if (!o.On && !force) return null;
+        if (!await Gate.WaitAsync(0, ct)) return new Report(DateTime.UtcNow, "Kierownik już pracuje — poczekaj, aż skończy.", 0, 0, 0);
+        try { return await RunOnceAsync(o, ct); }
+        finally { Gate.Release(); }
+    }
+
+    private async Task<Report> RunOnceAsync(Options o, CancellationToken ct)
+    {
         if (await ai.UnavailableReasonAsync() is { } off)
         {
             var r0 = new Report(DateTime.UtcNow, $"Kierownik nie pracuje: {off}", 0, 0, 0);
@@ -252,16 +311,26 @@ public class MarketingBrain(
         }
 
         var log = new List<LogEntry>();
-        var today = InstagramRules.ToWarsaw(DateTime.UtcNow).Date;
-        var filmsToday = (await LogAsync()).Count(l => l.Ok && l.Action is "create_film" or "create_tip" && InstagramRules.ToWarsaw(l.At).Date == today);
+        // Do dziennika od razu po każdym działaniu: restart w trakcie nie zgubi śladu ani liczników dziennych.
+        async Task RecordAsync(Act a, bool ok, string message)
+        {
+            var entry = new LogEntry(DateTime.UtcNow, a.Do, Target(a, lookup), a.Why, ok, Clip(message, 300));
+            log.Add(entry);
+            await AppendLogAsync(entry);
+        }
+
+        var before = await LogAsync();
+        var filmsToday = CountToday(before, DateTime.UtcNow, "create_film", "create_tip");
+        var plansToday = CountToday(before, DateTime.UtcNow, "fill_plan");
+        var rewritesToday = CountToday(before, DateTime.UtcNow, "rewrite_script");
         int done = 0, replies = 0, skipped = 0;
         foreach (var a in plan.Actions)
         {
-            if (Check(a, o.Allowed, done, filmsToday, replies) is { } why)
+            if (Check(a, o.Allowed, done, filmsToday, replies, plansToday, rewritesToday) is { } why)
             {
                 skipped++;
                 if (a.Do == "propose" || Forbidden.Contains(a.Do)) await ProposeAsync(a.Text ?? a.Why, a.Link);
-                log.Add(new(DateTime.UtcNow, a.Do, Target(a, lookup), a.Why, false, why));
+                await RecordAsync(a, false, why);
                 continue;
             }
             string message;
@@ -272,17 +341,16 @@ public class MarketingBrain(
                 logger.LogWarning(ex, "Kierownik marketingu: działanie {Do} nie wyszło.", a.Do);
                 (ok, message) = (false, "Błąd: " + ex.Message);
             }
-            log.Add(new(DateTime.UtcNow, a.Do, Target(a, lookup), a.Why, ok, Clip(message, 300)));
+            await RecordAsync(a, ok, message);
             if (!ok) { skipped++; continue; }
             done++;
             if (a.Do is "reply_comment" or "reply_message") replies++;
             if (a.Do is "create_film" or "create_tip") filmsToday++;
+            if (a.Do == "fill_plan") plansToday++;
+            if (a.Do == "rewrite_script") rewritesToday++;
         }
 
-        var all = await LogAsync();
-        all.InsertRange(0, Enumerable.Reverse(log));
-        await settings.SetAsync(K.BrainLog, JsonSerializer.Serialize(all.Take(LogSize).ToList()));
-        var report = new Report(DateTime.UtcNow, Clip(plan.Report, 900), done, skipped, result.CostUsd);
+        var report = new Report(DateTime.UtcNow, Clip(plan.Report, 900), done, skipped, result.CostUsd, FactsOf(log));
         await settings.SetAsync(K.BrainReport, JsonSerializer.Serialize(report));
         return report;
     }
@@ -504,11 +572,10 @@ public class MarketingBrain(
         {
             lookup.Labels[$"pause_campaign:{r.Campaign.Id}"] = $"kampania „{Clip(r.Campaign.Name, 50)}”";
             sb.AppendLine($"{r.Campaign.Id} | {Clip(r.Campaign.Name, 50)} | {CampaignService.Display(r.Campaign, r.Promotion).Label} | {r.Campaign.DailyBudget:0} zł | {r.Stats.Spend:0} zł | {r.Stats.Clicks} | {r.Stats.Signups} | {(r.Stats.CostPerSignup is { } cps ? $"{cps:0} zł" : "-")}");
-            if (r.Promotion is { } adPromo && AdsService.SetsOf(adPromo) is { Count: > 1 } sets)
-                foreach (var set in sets)
+            foreach (var (set, results) in r.Sets)
                 {
                     lookup.Labels[$"pause_set:{r.Campaign.Id}:{set.Key}"] = $"zestaw „{set.Label}” w kampanii „{Clip(r.Campaign.Name, 40)}”";
-                    sb.AppendLine($"   zestaw {r.Campaign.Id}:{set.Key} ({set.Label}){(set.Paused ? " WSTRZYMANY" : "")} | wydane {set.Spend:0} zł | kliknięcia {set.Clicks} | kontakty {set.Leads} | koszt kontaktu {(set.CostPerLead is { } cpl ? $"{cpl:0} zł" : "-")}");
+                    sb.AppendLine($"   zestaw {r.Campaign.Id}:{set.Key} ({set.Label}){(set.Paused ? " WSTRZYMANY" : "")} | wydane {set.Spend:0} zł | kliknięcia {set.Clicks} | zapisy {(results?.ToString() ?? "nieznane")} | koszt zapisu {(results > 0 && set.Spend > 0 ? $"{set.Spend / results.Value:0} zł" : "-")}");
                 }
         }
         sb.AppendLine($"Lejek: wejścia z linków {ov.Clicks}, zapisy na listę {ov.WaitlistFromAds}, konta {ov.Accounts}, płacący {ov.Paid}, na liście oczekujących {ov.Waitlist}.");
@@ -542,7 +609,8 @@ public class MarketingBrain(
         Cel: jak najwięcej trenerów zapisanych i płacących przy niskim koszcie, spójna i życzliwa marka, regularne treści.
 
         Zasady, których nie łamiesz:
-        - Nie wydajesz pieniędzy: nie uruchamiasz reklam, nie zwiększasz budżetów, nic nie kupujesz. Pomysł na wydatek → "propose".
+        - Nie wydajesz pieniędzy na reklamy ani zakupy: nie uruchamiasz reklam, nie zwiększasz budżetów, nic nie kupujesz. Pomysł na wydatek → "propose".
+        - Nowe treści też kosztują (AI, głos lektora). Dziennie najwyżej {{MaxFilmsPerDay}} filmy lub poradniki, {{MaxPlansPerDay}} raz "fill_plan" i {{MaxRewritesPerDay}} poprawki — zamawiaj tylko to, czego brakuje.
         - Fakty o Hantly bierzesz tylko z sekcji „Fakty o Hantly”. Nie obiecujesz cen, terminów ani funkcji spoza niej. Nie wymyślasz opinii klientów.
         - Odpowiedzi pod komentarzami i w wiadomościach: po polsku, krótko (1–3 zdania), ciepło, rzeczowo, bez nachalnej sprzedaży,
           w formie neutralnej płciowo (bez „zrobiłeś/aś”). Link wstawiasz tylko jako {link}. Pytania o płatności, faktury, umowy, dane osobowe,
@@ -553,8 +621,9 @@ public class MarketingBrain(
         - Wideo zatwierdzasz tylko z kontrolą „OK”. Scenariusz z wpisem w „podobny do” zostawiasz właścicielowi.
         - Nowe filmy zamawiasz, gdy w planie są luki albo w produkcji jest mniej niż 2. Tematy różne od ostatnich filmów, dopasowane do fazy startu.
         - Reklamę wstrzymujesz ("pause_campaign"), gdy po wydaniu co najmniej 60 zł nie ma zapisu albo koszt zapisu przekracza 60 zł.
-        - Zestawy testowe: gdy każdy działający zestaw wydał co najmniej 40 zł, a jeden ma koszt kontaktu ponad 2× wyższy od najlepszego
-          (albo zero kontaktów przy kontaktach w innych) — wstrzymaj go ("pause_set"). Zawsze zostaw działający co najmniej jeden zestaw.
+        - Zestawy testowe: gdy każdy działający zestaw wydał co najmniej 40 zł, a jeden ma koszt zapisu ponad 2× wyższy od najlepszego
+          (albo zero zapisów przy zapisach w innych) — wstrzymaj go ("pause_set"). Zawsze zostaw działający co najmniej jeden zestaw.
+          Przy zapisach „nieznane” nie wstrzymuj zestawu na podstawie samych kliknięć.
           Dobrej reklamie możesz zaproponować większy budżet ("propose") — nigdy sam.
         - Lepiej zrobić mniej, ale dobrze. Najwyżej {{MaxActionsPerRun}} działań. Gdy nic nie trzeba — pusta lista.
 
@@ -571,7 +640,9 @@ public class MarketingBrain(
         Każde działanie ma też "why": jedno zdanie dlaczego.
 
         Odpowiedz wyłącznie JSON-em:
-        {"report":"2–4 zdania po polsku: co widzisz w liczbach, co zrobiłeś i co dalej","actions":[...]}
+        {"report":"2–4 zdania po polsku: co widzisz w liczbach i co warto zrobić dalej","actions":[...]}
+        W "report" nie pisz, co zostało zrobione, zatwierdzone ani wysłane: działania dopiero się wykonają, a część może zostać odrzucona.
+        Listę wykonanych działań system dopisze sam.
         """;
 
     // ── Pomocnicze ───────────────────────────────────────────────────
