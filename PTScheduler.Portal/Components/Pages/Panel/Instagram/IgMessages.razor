@@ -2,7 +2,7 @@
 @inject DmService Dm
 @inject InstagramAi Ai
 
-@* Wiadomości prywatne z Instagrama i Messengera w jednym miejscu. Odpowiada człowiek — AI tylko podpowiada.
+@* Wiadomości prywatne z Instagrama i Messengera w jednym miejscu. Odpowiadasz Ty (AI podpowiada) albo — gdy na to pozwolisz w Automacie — asystent AI, zawsze podpisany.
    Meta pozwala odpowiedzieć 24 h od ostatniej wiadomości osoby; potem odpowiedź tylko w aplikacji. *@
 
 <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
@@ -44,6 +44,7 @@
                 <i class="bi @(thread.Platform == "facebook" ? "bi-messenger" : "bi-instagram") dm-plat"></i>
                 <span class="dm-item-main">
                     <span class="dm-item-head"><b>@thread.ParticipantName</b><small>@IgUi.When(thread.LastMessageAt)</small></span>
+                    @if (thread.HumanReason is { } why) { <span class="pp-chip pp-tone-warn align-self-start"><i class="bi bi-person-raised-hand me-1"></i>@why</span> }
                     <span class="dm-snippet">@thread.Snippet</span>
                 </span>
                 @if (thread.Unread) { <span class="dm-dot" aria-label="nieprzeczytana"></span> }
@@ -70,10 +71,14 @@
                 {
                     <div class="dm-msg @(m.Inbound ? "in" : "out")" @key="m.Id">
                         <div class="dm-bubble">@m.Text</div>
-                        <small>@IgUi.When(m.At)</small>
+                        <small>@IgUi.When(m.At)@(!m.Inbound && AiReply.IsSigned(m.Text) ? " · asystent AI" : "")</small>
                     </div>
                 }
             </div>
+            @if (_current.HumanReason is { } reason)
+            {
+                <div class="pp-callout pp-tone-warn small mt-2"><i class="bi bi-person-raised-hand"></i><div><b>Ta rozmowa czeka na Ciebie</b> — @reason. Asystent AI nie odpowie w niej, dopóki nie odpiszesz.</div></div>
+            }
             @if (!canReply)
             {
                 <div class="pp-callout pp-tone-muted small mt-2"><i class="bi bi-clock-history"></i><div>Minęło @DmService.ReplyWindowHours h od ostatniej wiadomości tej osoby — Meta pozwala odpowiedzieć już tylko w aplikacji @(_current.Platform == "facebook" ? "Messenger" : "Instagram").</div></div>
@@ -148,6 +153,7 @@
         {
             _reply = "";
             _current.Done = true;
+            _current.HumanReason = null;
             _messages = await Dm.MessagesAsync(_current.Id);
             await LoadAsync();
             await Changed.InvokeAsync();
@@ -170,6 +176,7 @@
         if (_current is null) return;
         await Dm.SetDoneAsync(_current.Id, done);
         _current.Done = done;
+        if (done) _current.HumanReason = null;
         await LoadAsync();
         await Changed.InvokeAsync();
     }

@@ -73,6 +73,14 @@ public class InstagramAi(AiService ai, SiteSettingsService settings, IDbContextF
         sb.AppendLine(Studio.StudioService.PolishRules);
         if (voice.Length > 0) sb.AppendLine($"Styl marki (od właściciela): {voice}");
         sb.AppendLine();
+        sb.Append(await FactsAsync());
+        return sb.ToString();
+    }
+
+    /// <summary>Fakty o Hantly: funkcje, cennik z Panelu, jak działa. Jedyne źródło dla tekstów i odpowiedzi AI.</summary>
+    public async Task<string> FactsAsync()
+    {
+        var sb = new StringBuilder();
         sb.AppendLine("FAKTY O HANTLY:");
         foreach (var f in PlanFeatureCatalog.All.Where(f => f.Kind == PlanFeatureKind.Flag || f.Kind == PlanFeatureKind.Choice))
             sb.AppendLine($"- {f.Name}: {f.Benefit}");

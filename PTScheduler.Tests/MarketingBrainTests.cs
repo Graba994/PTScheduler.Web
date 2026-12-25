@@ -54,45 +54,44 @@ public class MarketingBrainTests
     [InlineData("boost")]
     [InlineData("post_in_group")]
     public void MoneyAndGroupsAreNeverAllowed(string act) =>
-        MarketingBrain.Check(A(act, "1"), All, 0, 0, 0).Should().NotBeNull();
+        MarketingBrain.Check(A(act, "1"), All, 0, 0).Should().NotBeNull();
 
     [Fact]
     public void PermissionsDecide()
     {
-        MarketingBrain.Check(A("approve_post", "1"), All, 0, 0, 0).Should().BeNull();
-        MarketingBrain.Check(A("approve_post", "1"), new HashSet<string> { "comments" }, 0, 0, 0).Should().Contain("uprawnienia");
-        MarketingBrain.Check(A("pause_campaign", "4"), new HashSet<string>(), 0, 0, 0).Should().NotBeNull();
-        MarketingBrain.Check(A("propose", text: "Podnieś budżet kampanii X do 30 zł"), new HashSet<string>(), 0, 0, 0)
+        MarketingBrain.Check(A("approve_post", "1"), All, 0, 0).Should().BeNull();
+        MarketingBrain.Check(A("approve_post", "1"), new HashSet<string> { "comments" }, 0, 0).Should().Contain("uprawnienia");
+        MarketingBrain.Check(A("pause_campaign", "4"), new HashSet<string>(), 0, 0).Should().NotBeNull();
+        MarketingBrain.Check(A("propose", text: "Podnieś budżet kampanii X do 30 zł"), new HashSet<string>(), 0, 0)
             .Should().BeNull("propozycja dla właściciela jest zawsze dozwolona");
-        MarketingBrain.Check(A("hack_the_planet"), All, 0, 0, 0).Should().Be("Nieznane działanie.");
+        MarketingBrain.Check(A("hack_the_planet"), All, 0, 0).Should().Be("Nieznane działanie.");
         MarketingBrain.PermissionFor("delete_film").Should().Be("cleanup");
     }
 
     [Fact]
     public void LimitsHold()
     {
-        MarketingBrain.Check(A("approve_post", "1"), All, MarketingBrain.MaxActionsPerRun, 0, 0).Should().Contain("Limit");
-        MarketingBrain.Check(A("create_film"), All, 0, MarketingBrain.MaxFilmsPerDay, 0).Should().Contain("filmów dziennie");
-        MarketingBrain.Check(A("create_tip", "kalendarz"), All, 0, MarketingBrain.MaxFilmsPerDay - 1, 0).Should().BeNull();
-        MarketingBrain.Check(A("reply_comment", "c1", "Dzięki!"), All, 0, 0, MarketingBrain.MaxRepliesPerRun).Should().Contain("odpowiedzi");
+        MarketingBrain.Check(A("approve_post", "1"), All, MarketingBrain.MaxActionsPerRun, 0).Should().Contain("Limit");
+        MarketingBrain.Check(A("create_film"), All, 0, MarketingBrain.MaxFilmsPerDay).Should().Contain("filmów dziennie");
+        MarketingBrain.Check(A("create_tip", "kalendarz"), All, 0, MarketingBrain.MaxFilmsPerDay - 1).Should().BeNull();
     }
 
     [Fact]
-    public void RepliesMustBeShortAndUseOnlyTrackedLinks()
+    public void ManagerNeitherRepliesNorReadsStrangers()
     {
-        MarketingBrain.Check(A("reply_comment", "c1", "Dzięki, wszystko w {link} 🙂"), All, 0, 0, 0).Should().BeNull();
-        MarketingBrain.Check(A("reply_comment", "c1", "Wejdź na https://inna-strona.pl"), All, 0, 0, 0).Should().Contain("{link}");
-        MarketingBrain.Check(A("reply_message", "5", ""), All, 0, 0, 0).Should().NotBeNull();
-        MarketingBrain.Check(A("reply_message", "5", new string('a', 601)), All, 0, 0, 0).Should().NotBeNull();
+        // Kierownik decyduje o reklamach i treściach — odpowiedzi prowadzi osobne zapytanie, żeby cudzy komentarz nie mógł nim sterować.
+        MarketingBrain.Check(A("reply_comment", "c1", "Dzięki!"), All, 0, 0).Should().Be("Nieznane działanie.");
+        MarketingBrain.Check(A("reply_message", "5", "Dzięki!"), All, 0, 0).Should().Be("Nieznane działanie.");
+        MarketingBrain.SystemPrompt(All).Should().NotContain("reply_comment").And.NotContain("reply_message");
     }
 
     [Fact]
     public void PromptNamesOnlyAllowedPermissionsAndForbidsSpending()
     {
         var prompt = MarketingBrain.SystemPrompt(new HashSet<string> { "comments", "approve" });
-        prompt.Should().Contain("uprawnień: comments, approve;");
+        prompt.Should().Contain("uprawnień: approve;", "odpowiedzi ma osobny asystent");
         prompt.Should().Contain("Nie wydajesz pieniędzy");
-        prompt.Should().Contain("{link}");
+        MarketingBrain.SystemPrompt(All, "Najważniejsza lista oczekujących.").Should().Contain("Najważniejsza lista oczekujących.").And.Contain("nie znoszą zasad");
     }
 
     [Theory]
@@ -111,15 +110,15 @@ public class MarketingBrainTests
     [InlineData("Demo jest na hantly.pl/demo 🙂", false)]
     [InlineData("Tak, od 7.00 do 21.00. Zapraszamy.Do zobaczenia", false)]
     [InlineData("Jasne! Klienci zapisują się sami.", false)]
-    public void ForeignAddressesNeverGoOut(string text, bool foreign) => MarketingBrain.HasForeignAddress(text).Should().Be(foreign);
+    public void ForeignAddressesNeverGoOut(string text, bool foreign) => PTScheduler.Portal.Services.Social.AiReply.HasForeignAddress(text).Should().Be(foreign);
 
     [Fact]
     public void ContentThatCostsHasDailyLimits()
     {
-        MarketingBrain.Check(A("fill_plan"), All, 0, 0, 0).Should().BeNull();
-        MarketingBrain.Check(A("fill_plan"), All, 0, 0, 0, plansToday: MarketingBrain.MaxPlansPerDay).Should().Contain("raz dziennie");
-        MarketingBrain.Check(A("rewrite_script", "3", "Mocniejszy początek"), All, 0, 0, 0, rewritesToday: MarketingBrain.MaxRewritesPerDay).Should().Contain("Limit");
-        MarketingBrain.Check(A("approve_post", "1"), All, 0, 9, 0, plansToday: 9, rewritesToday: 9).Should().BeNull("limity treści nie blokują akceptacji");
+        MarketingBrain.Check(A("fill_plan"), All, 0, 0).Should().BeNull();
+        MarketingBrain.Check(A("fill_plan"), All, 0, 0, plansToday: MarketingBrain.MaxPlansPerDay).Should().Contain("raz dziennie");
+        MarketingBrain.Check(A("rewrite_script", "3", "Mocniejszy początek"), All, 0, 0, rewritesToday: MarketingBrain.MaxRewritesPerDay).Should().Contain("Limit");
+        MarketingBrain.Check(A("approve_post", "1"), All, 0, 9, plansToday: 9, rewritesToday: 9).Should().BeNull("limity treści nie blokują akceptacji");
     }
 
     [Fact]
@@ -150,6 +149,27 @@ public class MarketingBrainTests
         MarketingBrain.SystemPrompt(All).Should().Contain("nie pisz, co zostało zrobione").And.NotContain("co zrobiłeś");
     }
 
+    [Fact]
+    public void RestartDoesNotTriggerAnExtraFullRun()
+    {
+        var now = DateTime.UtcNow;
+        MarketingBrainWorker.FullRunDue(null, now).Should().BeTrue();
+        MarketingBrainWorker.FullRunDue(new(now.AddMinutes(-30), "", 0, 0, 0), now).Should().BeFalse();
+        MarketingBrainWorker.FullRunDue(new(now.AddHours(-2), "", 0, 0, 0), now).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task PreviewSaysWhyItCannotRun()
+    {
+        var (sp, brain) = Build();
+        await using var _ = sp;
+        var p = await brain.PreviewAsync();
+        p.Error.Should().NotBeNullOrEmpty();
+        p.Entries.Should().BeEmpty();
+        (await brain.LastReportAsync()).Should().BeNull("próba nie zostawia śladu");
+        (await brain.LogAsync()).Should().BeEmpty();
+    }
+
     private static (ServiceProvider Sp, MarketingBrain Brain) Build()
     {
         var services = new ServiceCollection();
@@ -164,7 +184,7 @@ public class MarketingBrainTests
         services.AddScoped<AiService>();
         var sp = services.BuildServiceProvider();
         var brain = new MarketingBrain(sp.GetRequiredService<IDbContextFactory<PortalDbContext>>(), sp.GetRequiredService<SiteSettingsService>(),
-            sp.GetRequiredService<AiService>(), null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, NullLogger<MarketingBrain>.Instance);
+            sp.GetRequiredService<AiService>(), null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, NullLogger<MarketingBrain>.Instance);
         return (sp, brain);
     }
 
@@ -177,11 +197,12 @@ public class MarketingBrainTests
         o.On.Should().BeFalse("kierownik startuje dopiero po włączeniu");
         o.Allowed.Should().BeEquivalentTo(MarketingBrain.AllKeys);
 
-        await brain.SaveOptionsAsync(o with { On = true, Allowed = ["comments", "pause"], Model = " model-x " });
+        await brain.SaveOptionsAsync(o with { On = true, Allowed = ["comments", "pause"], Model = " model-x ", Guide = " Pisz luźno. " });
         var back = await brain.OptionsAsync();
         back.On.Should().BeTrue();
         back.Allowed.Should().BeEquivalentTo(["comments", "pause"]);
         back.Model.Should().Be("model-x");
+        back.Guide.Should().Be("Pisz luźno.");
 
         await brain.SaveOptionsAsync(back with { Allowed = [] });
         (await brain.OptionsAsync()).Allowed.Should().BeEmpty("odznaczone wszystko to nie „domyślnie wszystko”");

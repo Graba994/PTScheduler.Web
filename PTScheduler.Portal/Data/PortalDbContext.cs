@@ -636,6 +636,7 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options)
         b.Entity<SocialThread>(e =>
         {
             e.HasIndex(x => new { x.Platform, x.ExternalId }).IsUnique();
+            e.Property(x => x.HumanReason).HasMaxLength(120);
             e.HasIndex(x => x.LastMessageAt);
             e.Property(x => x.Platform).HasMaxLength(16);
             e.Property(x => x.ExternalId).HasMaxLength(128);

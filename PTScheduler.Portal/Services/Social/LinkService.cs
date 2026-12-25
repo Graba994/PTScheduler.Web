@@ -122,12 +122,12 @@ public partial class LinkService(IDbContextFactory<PortalDbContext> dbFactory, I
         return (link, null);
     }
 
-    /// <summary>Stały link danego rodzaju bez posta (np. „bio”) — tworzony raz.</summary>
-    public async Task<TrackedLink> FixedAsync(string channel, string label, string target)
+    /// <summary>Stały link danego rodzaju bez posta (np. „bio”) — tworzony raz. <paramref name="own"/> — osobny link o tej nazwie, nawet gdy inny prowadzi w to samo miejsce.</summary>
+    public async Task<TrackedLink> FixedAsync(string channel, string label, string target, bool own = false)
     {
         await using var db = await dbFactory.CreateDbContextAsync();
         var safe = SafeTarget(target);
-        var link = await db.TrackedLinks.FirstOrDefaultAsync(l => l.PostId == null && l.Channel == channel && l.Target == safe && !l.Archived);
+        var link = await db.TrackedLinks.FirstOrDefaultAsync(l => l.PostId == null && l.Channel == channel && l.Target == safe && !l.Archived && (!own || l.Label == label));
         if (link is not null) return link;
         link = new TrackedLink { Code = await FreeCodeAsync(db), Channel = channel, Label = label, Target = safe };
         db.TrackedLinks.Add(link);

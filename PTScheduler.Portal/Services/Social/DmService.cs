@@ -11,7 +11,8 @@ namespace PTScheduler.Portal.Services.Social;
 
 /// <summary>
 /// Wspólna skrzynka wiadomości prywatnych (Instagram + Messenger strony) i reguły „komentarz → wiadomość”.
-/// Odpowiedzi pisze człowiek (AI tylko podpowiada); reguły wysyłają gotowy tekst ustawiony przez administratora.
+/// Odpowiada człowiek (AI podpowiada) albo — gdy właściciel na to pozwoli — asystent AI, zawsze podpisany i w granicach <see cref="AiReply"/>.
+/// Reguły wysyłają gotowy tekst ustawiony przez administratora.
 /// Do AI idą same treści wiadomości bez nazw, e-maili i numerów telefonów. Wiadomości starsze niż 180 dni są usuwane.
 /// </summary>
 public partial class DmService(
@@ -91,6 +92,8 @@ public partial class DmService(
     public async Task<int> StoreAsync(MessagesClient.Box box, List<MessagesClient.Conversation> conversations, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var ruleTexts = await db.CommentRules.AsNoTracking().Select(r => r.Message).ToListAsync(ct);
+        var fresh = DateTime.UtcNow.AddHours(-ReplyWindowHours);
         var added = 0;
         foreach (var c in conversations)
         {
@@ -114,6 +117,10 @@ public partial class DmService(
                     Text = Clip(m.Text.Length > 0 ? m.Text : m.HasAttachment ? "[załącznik]" : "", 4000)
                 });
                 added++;
+                // Prośba o człowieka albo temat, na który AI nie odpowiada — rozmowa trafia do właściciela (e-mail wysyła HandoffNotifier).
+                if (inbound && m.At > fresh && thread.HumanReason is null && AiReply.HumanTopic(m.Text) is { } reason) MarkForHuman(thread, reason);
+                // Odpisał człowiek (np. z telefonu) — sprawa w jego rękach.
+                else if (!inbound && !AiReply.IsSigned(m.Text) && !AiReply.IsRuleText(m.Text, ruleTexts)) ClearHuman(thread);
                 if (inbound && m.At >= (thread.LastInboundAt ?? DateTime.MinValue))
                 {
                     thread.LastInboundAt = m.At;
@@ -165,15 +172,69 @@ public partial class DmService(
         return await db.SocialMessages.AsNoTracking().Where(m => m.ThreadId == threadId).OrderBy(m => m.At).ToListAsync();
     }
 
+    private static void MarkForHuman(SocialThread t, string reason) => (t.HumanReason, t.HumanNotifiedAt) = (Clip(reason, 120), null);
+    private static void ClearHuman(SocialThread t) => (t.HumanReason, t.HumanNotifiedAt) = (null, null);
+
+    /// <summary>Oddaje rozmowę człowiekowi: zostaje „do odpowiedzi”, asystent AI milczy, właściciel dostaje e-mail.</summary>
+    public async Task HandOffAsync(int threadId, string reason, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        if (await db.SocialThreads.FirstOrDefaultAsync(t => t.Id == threadId, ct) is not { HumanReason: null } t) return;
+        MarkForHuman(t, reason);
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Rozmowa z ostatnimi wiadomościami (najstarsze pierwsze) i tekstami reguł — do oceny, czy może odpisać AI.</summary>
+    public async Task<(SocialThread? Thread, List<SocialMessage> Messages, List<string> RuleTexts)> ContextAsync(int threadId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var t = await db.SocialThreads.AsNoTracking().FirstOrDefaultAsync(x => x.Id == threadId, ct);
+        var last = await db.SocialMessages.AsNoTracking().Where(m => m.ThreadId == threadId).OrderByDescending(m => m.At).Take(20).ToListAsync(ct);
+        last.Reverse();
+        return (t, last, await db.CommentRules.AsNoTracking().Select(r => r.Message).ToListAsync(ct));
+    }
+
+    /// <summary>
+    /// Odpowiedź asystenta AI: sprawdza rozmowę tuż przed wysłaniem (mógł już odpisać człowiek), podpisuje i wysyła.
+    /// Gdy temat jest dla człowieka — oddaje rozmowę.
+    /// </summary>
+    public async Task<(bool Ok, string Message)> AiReplyAsync(int threadId, string text, string facts, CancellationToken ct = default)
+    {
+        var (t, messages, rules) = await ContextAsync(threadId, ct);
+        if (t is null) return (false, "Nie ma takiej rozmowy.");
+        if (AiReply.ThreadBlock(t, messages, rules, DateTime.UtcNow) is { } block)
+        {
+            if (block.Handoff) await HandOffAsync(threadId, block.Reason.TrimEnd('.'), ct);
+            return (false, block.Reason);
+        }
+        if (AiReply.Problem(text, facts) is { } problem) return (false, problem);
+        return await SendAsync(threadId, AiReply.ForMessage(text, first: !messages.Any(m => !m.Inbound && AiReply.IsSigned(m.Text))), ct, byAi: true);
+    }
+
     public static bool CanReply(SocialThread t) => t.LastInboundAt is { } at && DateTime.UtcNow - at < TimeSpan.FromHours(ReplyWindowHours);
 
     public async Task SetDoneAsync(int threadId, bool done)
     {
         await using var db = await dbFactory.CreateDbContextAsync();
         await db.SocialThreads.Where(t => t.Id == threadId).ExecuteUpdateAsync(u => u.SetProperty(t => t.Done, done).SetProperty(t => t.Unread, false));
+        if (done) await db.SocialThreads.Where(t => t.Id == threadId).ExecuteUpdateAsync(u => u.SetProperty(t => t.HumanReason, (string?)null).SetProperty(t => t.HumanNotifiedAt, (DateTime?)null));
     }
 
+    /// <summary>Odpowiedź człowieka z panelu — kończy też sprawę „dla człowieka”.</summary>
     public async Task<(bool Ok, string Message)> ReplyAsync(int threadId, string text, CancellationToken ct = default)
+    {
+        var r = await SendAsync(threadId, text, ct);
+        if (!r.Ok) return r;
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        if (await db.SocialThreads.FirstOrDefaultAsync(x => x.Id == threadId && x.HumanReason != null, ct) is { } t)
+        {
+            ClearHuman(t);
+            await db.SaveChangesAsync(ct);
+        }
+        return r;
+    }
+
+    private async Task<(bool Ok, string Message)> SendAsync(int threadId, string text, CancellationToken ct, bool byAi = false)
     {
         text = (text ?? "").Trim();
         if (text.Length == 0) return (false, "Wpisz odpowiedź.");
@@ -186,7 +247,9 @@ public partial class DmService(
         if (box is null) return (false, "Skrzynka nie jest połączona — sprawdź zakładkę Kanały.");
         if (text.Contains(LinkService.Placeholder, StringComparison.OrdinalIgnoreCase))
         {
-            var link = await links.FixedAsync("dm", "Wiadomości prywatne — odpowiedzi", "/register");
+            // Asystent AI zaprasza do demo (działa też przed startem zapisów) i ma własny link — widać, ile z jego odpowiedzi jest wejść.
+            var link = byAi ? await links.FixedAsync("dm", "Wiadomości prywatne — asystent AI", "/demo", own: true)
+                : await links.FixedAsync("dm", "Wiadomości prywatne — odpowiedzi", "/register");
             text = Regex.Replace(text, Regex.Escape(LinkService.Placeholder), links.Url(link.Code), RegexOptions.IgnoreCase);
         }
         try
@@ -220,7 +283,8 @@ public partial class DmService(
         var last = await db.SocialMessages.AsNoTracking().Where(m => m.ThreadId == threadId).OrderByDescending(m => m.At).Take(8).ToListAsync(ct);
         if (!last.Any(m => m.Inbound)) return (null, "Brak wiadomości od tej osoby.");
         var sb = new StringBuilder();
-        foreach (var m in last.OrderBy(m => m.At)) sb.AppendLine($"{(m.Inbound ? "Osoba" : "Hantly")}: {Scrub(m.Text)}");
+        foreach (var m in last.OrderBy(m => m.At)) sb.AppendLine($"{(m.Inbound ? "Osoba" : "Hantly")}: {Scrub(AiReply.Unsigned(m.Text))}");
+        // Podpowiedź wysyła człowiek pod własnym nazwiskiem — bez podpisu AI.
         var (text, error) = await ai.DmReplyAsync(t.Platform == "facebook" ? "Messenger" : "Instagram", sb.ToString(), ct);
         if (text is not null)
         {

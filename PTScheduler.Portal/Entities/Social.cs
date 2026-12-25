@@ -120,6 +120,10 @@ public class SocialThread
     /// <summary>Obsłużona (odpowiedziana albo niewymagająca odpowiedzi).</summary>
     public bool Done { get; set; }
     public string? Suggestion { get; set; }
+    /// <summary>Dlaczego rozmowa jest dla człowieka (np. „prosi o rozmowę z człowiekiem”) — asystent AI wtedy milczy. Czyści ją odpowiedź człowieka.</summary>
+    public string? HumanReason { get; set; }
+    /// <summary>Kiedy wysłaliśmy właścicielowi e-mail, że rozmowa czeka na człowieka.</summary>
+    public DateTime? HumanNotifiedAt { get; set; }
 }
 
 public class SocialMessage
