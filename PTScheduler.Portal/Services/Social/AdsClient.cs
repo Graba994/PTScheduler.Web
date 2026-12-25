@@ -109,10 +109,16 @@ public class AdsClient(IHttpClientFactory httpFactory, IConfiguration? config = 
         return JsonSerializer.Serialize(t);
     }
 
-    /// <summary>Zestaw reklam (wstrzymany): dzienny budżet, termin, grupa odbiorców.</summary>
+    /// <summary>
+    /// Zestaw reklam (wstrzymany): dzienny budżet, termin, grupa odbiorców.
+    /// Reklamy w UE (DSA) muszą wskazać, kogo promują (dsa_beneficiary) i kto za nie płaci (dsa_payor) —
+    /// bez tego Meta odrzuca zestaw: „Określ osobę lub organizację promowaną w reklamie”.
+    /// </summary>
     public async Task<string> AdSetAsync(string act, string token, string campaignId, string name, bool traffic, decimal dailyBudget,
-        DateTime startUtc, DateTime endUtc, string targetingJson, CancellationToken ct = default)
+        DateTime startUtc, DateTime endUtc, string targetingJson, string beneficiary, string payor, CancellationToken ct = default)
     {
+        if (string.IsNullOrWhiteSpace(beneficiary) || string.IsNullOrWhiteSpace(payor))
+            throw new InstagramApiException("Uzupełnij reklamodawcę i płatnika (wymóg UE) — nazwa marki i firmy w Ustawieniach → Dokumenty prawne.");
         var form = new Dictionary<string, string>
         {
             ["name"] = name,
@@ -124,11 +130,16 @@ public class AdsClient(IHttpClientFactory httpFactory, IConfiguration? config = 
             ["start_time"] = startUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
             ["end_time"] = endUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
             ["targeting"] = targetingJson,
+            ["dsa_beneficiary"] = Dsa(beneficiary),
+            ["dsa_payor"] = Dsa(payor),
             ["status"] = "PAUSED"
         };
         if (traffic) form["destination_type"] = "WEBSITE";
         return Str(await Post($"{act}/adsets", form, token, ct), "id") ?? throw new InstagramApiException("Meta nie zwróciła id zestawu reklam.");
     }
+
+    /// <summary>Meta przyjmuje w polach DSA najwyżej 512 znaków.</summary>
+    private static string Dsa(string value) => value.Trim() is var v && v.Length > 512 ? v[..512] : value.Trim();
 
     /// <summary>Obraz do kreacji (bajty, base64) → image_hash.</summary>
     public async Task<string> ImageHashAsync(string act, string token, byte[] jpeg, CancellationToken ct = default)

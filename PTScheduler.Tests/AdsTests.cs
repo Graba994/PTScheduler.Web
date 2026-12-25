@@ -69,14 +69,14 @@ public class AdsTests
         });
         var ads = new AdsClient(new Factory(fake));
         (await ads.CampaignAsync("act_1", "T", "Hantly", traffic: true)).Should().Be("c1");
-        (await ads.AdSetAsync("act_1", "T", "c1", "Hantly", true, 20m, new DateTime(2026, 12, 1, 9, 0, 0, DateTimeKind.Utc), new DateTime(2026, 12, 8, 9, 0, 0, DateTimeKind.Utc), "{}")).Should().Be("s1");
+        (await ads.AdSetAsync("act_1", "T", "c1", "Hantly", true, 20m, new DateTime(2026, 12, 1, 9, 0, 0, DateTimeKind.Utc), new DateTime(2026, 12, 8, 9, 0, 0, DateTimeKind.Utc), "{}", "Hantly", "Jan Kowalski")).Should().Be("s1");
         (await ads.ImageHashAsync("act_1", "T", [1, 2, 3])).Should().Be("h1");
         (await ads.LinkCreativeAsync("act_1", "T", "Hantly", "555", "1784", "Opis", "Tytuł", "https://hantly.pl/go/abc", "h1")).Should().Be("cr1");
         (await ads.AdAsync("act_1", "T", "s1", "cr1", "Hantly")).Should().Be("a1");
 
         fake.Calls[0].Body.Should().Contain("objective=OUTCOME_TRAFFIC").And.Contain("status=PAUSED").And.Contain("special_ad_categories=[]");
         fake.Calls[1].Body.Should().Contain("daily_budget=2000").And.Contain("optimization_goal=LINK_CLICKS").And.Contain("status=PAUSED").And.Contain("destination_type=WEBSITE")
-            .And.Contain("end_time=2026-12-08T09:00:00Z");
+            .And.Contain("end_time=2026-12-08T09:00:00Z").And.Contain("dsa_beneficiary=Hantly").And.Contain("dsa_payor=Jan Kowalski");
         fake.Calls[3].Body.Should().Contain("\"type\":\"SIGN_UP\"").And.Contain("\"link\":\"https://hantly.pl/go/abc\"").And.Contain("\"instagram_user_id\":\"1784\"");
         fake.Calls[4].Body.Should().Contain("status=PAUSED").And.Contain("{\"creative_id\":\"cr1\"}");
         fake.Calls.Should().OnlyContain(c => !c.Body.Contains("status=ACTIVE"), "nic nie startuje bez decyzji człowieka");

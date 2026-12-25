@@ -19,6 +19,7 @@ public class AdsService(
     InstagramService ig,
     LinkService links,
     SiteSettingsService settings,
+    LegalService legal,
     ILogger<AdsService> logger)
 {
     public const decimal MinDaily = 5m, MaxDaily = 500m, MaxTotal = 5000m;
@@ -103,6 +104,17 @@ public class AdsService(
         }).ToList();
     }
 
+    /// <summary>
+    /// Reklamodawca (kogo promuje reklama — marka) i płatnik (kto płaci — firma / sprzedawca z Księgowości
+    /// albo Dokumentów prawnych; gdy pusto, marka). Wymóg DSA dla reklam w UE.
+    /// </summary>
+    public async Task<(string Beneficiary, string Payor)> AdvertiserAsync()
+    {
+        var c = await legal.CompanyAsync();
+        var brand = string.IsNullOrWhiteSpace(c.Brand) ? "Hantly" : c.Brand.Trim();
+        return (brand, string.IsNullOrWhiteSpace(c.Name) ? brand : c.Name.Trim());
+    }
+
     /// <summary>Tworzy kampanię, zestaw, kreację i reklamę — wszystko WSTRZYMANE.</summary>
     public async Task<(bool Ok, string Message, int? Id)> CreateAsync(Form f, CancellationToken ct = default)
     {
@@ -144,13 +156,14 @@ public class AdsService(
         db.AdPromotions.Add(promo);
         await db.SaveChangesAsync(ct);
 
+        var (beneficiary, payor) = await AdvertiserAsync();
         var name = $"Hantly · {title} · {DateTime.UtcNow:yyyy-MM-dd}";
         var traffic = f.Mode == "traffic";
         try
         {
             promo.CampaignId = await client.CampaignAsync(account.Id, token!, name, traffic, ct);
             promo.AdSetId = await client.AdSetAsync(account.Id, token!, promo.CampaignId, name, traffic, f.DailyBudget, promo.StartAt, promo.EndAt,
-                AdsClient.Targeting(f.AgeMin, f.AgeMax, f.Interests, f.OnInstagram, f.OnFacebook), ct);
+                AdsClient.Targeting(f.AgeMin, f.AgeMax, f.Interests, f.OnInstagram, f.OnFacebook), beneficiary, payor, ct);
             if (traffic)
             {
                 var (link, _) = await links.CreateAsync(f.LinkLabel ?? $"Reklama: {title}", "reklama", f.Target);
