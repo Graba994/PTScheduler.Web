@@ -3757,6 +3757,13 @@ namespace PTScheduler.Portal.Data.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
 
+                    b.Property<DateTime?>("HumanNotifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("HumanReason")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
                     b.Property<DateTime?>("LastInboundAt")
                         .HasColumnType("timestamp with time zone");
 

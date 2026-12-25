@@ -246,8 +246,8 @@ public class MetaLeadsTests
     {
         MarketingBrain.PermissionFor("pause_set").Should().Be("pause");
         var all = MarketingBrain.AllKeys.ToHashSet();
-        MarketingBrain.Check(new("pause_set", "3:szeroko", null, null, null, null, "drogi"), all, 0, 0, 0).Should().BeNull();
-        MarketingBrain.Check(new("resume_set", "3:szeroko", null, null, null, null, "tani"), all, 0, 0, 0).Should().NotBeNull();
+        MarketingBrain.Check(new("pause_set", "3:szeroko", null, null, null, null, "drogi"), all, 0, 0).Should().BeNull();
+        MarketingBrain.Check(new("resume_set", "3:szeroko", null, null, null, null, "tani"), all, 0, 0).Should().NotBeNull();
         MarketingBrain.SystemPrompt(all).Should().Contain("pause_set");
     }
 }

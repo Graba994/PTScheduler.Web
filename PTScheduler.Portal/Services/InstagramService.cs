@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using PTScheduler.Portal.Data;
 using PTScheduler.Portal.Entities;
+using PTScheduler.Portal.Services.Social;
 using K = PTScheduler.Portal.Services.SiteSettingsService.Keys;
 
 namespace PTScheduler.Portal.Services;
@@ -1019,7 +1020,8 @@ public class InstagramService(
         foreach (var c in open)
         {
             var (text, _) = await SuggestReplyAsync(c.Id);
-            if (!string.IsNullOrWhiteSpace(text)) await ReplyAsync(c.Id, text);
+            // Wysyła AI, nie człowiek — więc z podpisem i po tej samej kontroli treści co asystent.
+            if (AiReply.HumanTopic(c.Text) is null && AiReply.Problem(text, await ai.FactsAsync()) is null) await ReplyAsync(c.Id, AiReply.ForComment(text!));
             ct.ThrowIfCancellationRequested();
         }
     }
@@ -1311,7 +1313,12 @@ public class InstagramBackgroundService(IServiceScopeFactory scopes, ILogger<Ins
                     if (hasIg && now - _sync > TimeSpan.FromHours(3)) { _sync = now; await ig.SyncAsync(ct); }
                     var dm = scope.ServiceProvider.GetRequiredService<PTScheduler.Portal.Services.Social.DmService>();
                     if (now - _comments > TimeSpan.FromMinutes(15)) { _comments = now; await ig.SyncCommentsAsync(ct); await dm.ApplyRulesAsync(ct); }
-                    if (now - _dm > TimeSpan.FromMinutes(5)) { _dm = now; await dm.SyncAsync(ct); }
+                    if (now - _dm > TimeSpan.FromMinutes(5))
+                    {
+                        _dm = now;
+                        await dm.SyncAsync(ct);
+                        await scope.ServiceProvider.GetRequiredService<PTScheduler.Portal.Services.Social.HandoffNotifier>().RunAsync(ct);
+                    }
                     if (now - _ads > TimeSpan.FromHours(1)) { _ads = now; await scope.ServiceProvider.GetRequiredService<PTScheduler.Portal.Services.Social.AdsService>().RefreshAsync(ct: ct); }
                     await DailyAsync(scope.ServiceProvider, ig, ct);
                     await scope.ServiceProvider.GetRequiredService<PTScheduler.Portal.Services.Social.SocialReportService>().SendIfDueAsync(ct);

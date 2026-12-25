@@ -78,7 +78,9 @@ public class MarketingHub(
         todo.AddRange(comments.Select(c => new Todo(TodoKind.Comment, c.Id, $"@{c.Username}", c.Text, c.Suggestion)));
 
         var dms = await dm.OpenCountAsync();
-        if (dms > 0) todo.Add(new(TodoKind.Messages, "wiadomosci", $"{dms} {Pl(dms, "wiadomość czeka", "wiadomości czekają", "wiadomości czeka")} na odpowiedź", "Odpowiedzi podpowie AI"));
+        var human = await db.SocialThreads.CountAsync(t => !t.Done && t.HumanReason != null);
+        if (dms > 0) todo.Add(new(TodoKind.Messages, "wiadomosci", $"{dms} {Pl(dms, "wiadomość czeka", "wiadomości czekają", "wiadomości czeka")} na odpowiedź",
+            human > 0 ? $"W tym dla człowieka: {human} — asystent AI tam nie odpowie" : "Odpowiedzi podpowie AI"));
 
         // Kampanie: wstrzymane (gotowe do uruchomienia) i z błędem.
         foreach (var r in (await campaigns.ListAsync()).Where(r => r.Campaign.Status is AdCampaignStatus.Paused or AdCampaignStatus.Failed))

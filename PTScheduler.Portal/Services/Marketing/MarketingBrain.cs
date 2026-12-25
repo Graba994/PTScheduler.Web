@@ -16,6 +16,8 @@ namespace PTScheduler.Portal.Services.Marketing;
 /// i telefonów), decyduje i działa — zatwierdza, odpowiada, zamawia treści, sprząta powtórki, wstrzymuje drogie reklamy.
 /// Budżetów reklam nie rusza nigdy: uruchomienie reklamy, budżet i zakupy zostają propozycją w „Dziś”. Zamawiane treści kosztują
 /// (AI w ramach miesięcznego limitu, głos lektora u dostawcy) — dlatego mają limity dzienne liczone z dziennika.
+/// Na komentarze i wiadomości odpowiada <see cref="ReplyAgent"/> w osobnym zapytaniu: tekst od obcych osób nigdy nie trafia tam,
+/// gdzie zapadają decyzje o reklamach i treściach.
 /// Każde działanie przechodzi przez <see cref="Check"/> — uprawnienia właściciela, limity na dzień i warunki (np. kontrola klatek).
 /// </summary>
 public class MarketingBrain(
@@ -32,6 +34,7 @@ public class MarketingBrain(
     FilmPublisher films,
     StudioSimilar similar,
     LeadService leads,
+    ReplyAgent replies,
     ILogger<MarketingBrain> logger)
 {
     public const string Feature = "kierownik-marketingu";
@@ -39,7 +42,6 @@ public class MarketingBrain(
     public const int MaxFilmsPerDay = 2;
     public const int MaxPlansPerDay = 1;
     public const int MaxRewritesPerDay = 3;
-    public const int MaxRepliesPerRun = 8;
     public const int LogSize = 80;
     public const int MaxProposals = 8;
 
@@ -49,8 +51,8 @@ public class MarketingBrain(
 
     public static readonly Permission[] Permissions =
     [
-        new("comments", "Odpowiada na komentarze", "Krótko i życzliwie, tylko fakty z wiedzy o Hantly. Hejt i spam pomija."),
-        new("messages", "Odpowiada na wiadomości", "Tylko w ciągu 24 h od wiadomości tej osoby (zasada Meta). Pytania o pieniądze i umowy zostawia Tobie."),
+        new("comments", "Odpowiada na komentarze", $"Krótko, z cennikiem i faktami o Hantly, zawsze z podpisem „{AiReply.Signature.TrimStart('—', ' ')}”. Hejt i spam pomija."),
+        new("messages", "Odpowiada na wiadomości", "Przedstawia się jako asystent AI. Gdy ktoś woli człowieka albo pisze o pieniądzach, umowie, danych czy zdrowiu — oddaje rozmowę i dostajesz e-mail."),
         new("approve", "Zatwierdza posty, scenariusze i filmy", "Filmy tylko po kontroli klatek bez poważnych uwag; scenariusze podobne do innych — nigdy. Akceptacja scenariusza uruchamia płatne nagranie lektora."),
         new("publish", "Wstawia gotowe filmy do planu", "Rolka trafia na najbliższy dobry termin."),
         new("create", "Zamawia nowe treści", $"Najwyżej {MaxFilmsPerDay} filmy lub poradniki dziennie i raz dziennie posty na wolne terminy. To kosztuje: AI i głos lektora."),
@@ -60,15 +62,18 @@ public class MarketingBrain(
 
     public static readonly string[] AllKeys = [.. Permissions.Select(p => p.Key)];
 
-    public sealed record Options(bool On, HashSet<string> Allowed, string Model);
+    public const int MaxGuide = 1500;
+
+    /// <param name="Guide">Wskazówki właściciela (styl, priorytety) — dla kierownika i asystenta odpowiedzi.</param>
+    public sealed record Options(bool On, HashSet<string> Allowed, string Model, string Guide = "");
 
     public async Task<Options> OptionsAsync()
     {
-        var s = await settings.GetAllAsync(K.BrainMode, K.BrainPermissions, K.BrainModel);
+        var s = await settings.GetAllAsync(K.BrainMode, K.BrainPermissions, K.BrainModel, K.BrainGuide);
         var allowed = string.IsNullOrWhiteSpace(s[K.BrainPermissions])
             ? AllKeys.ToHashSet()
             : s[K.BrainPermissions].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(AllKeys.Contains).ToHashSet();
-        return new(s[K.BrainMode] == "on", allowed, s[K.BrainModel].Trim());
+        return new(s[K.BrainMode] == "on", allowed, s[K.BrainModel].Trim(), s[K.BrainGuide].Trim());
     }
 
     public Task SaveOptionsAsync(Options o) => settings.SetManyAsync(new Dictionary<string, string>
@@ -77,11 +82,13 @@ public class MarketingBrain(
         // „-” = świadomie nic (pusty zapis oznaczałby domyślnie wszystko).
         [K.BrainPermissions] = o.Allowed.Count == 0 ? "-" : string.Join(',', AllKeys.Where(o.Allowed.Contains)),
         [K.BrainModel] = o.Model.Trim(),
+        [K.BrainGuide] = Clip(o.Guide, MaxGuide),
     });
 
     // ── Dziennik, raport, propozycje ─────────────────────────────────
 
-    public sealed record LogEntry(DateTime At, string Action, string Target, string Why, bool Ok, string Result);
+    /// <param name="Text">Treść odpowiedzi, którą AI wysłało (albo chciało wysłać) — żeby dało się sprawdzić, co poszło w świat.</param>
+    public sealed record LogEntry(DateTime At, string Action, string Target, string Why, bool Ok, string Result, string? Text = null);
     /// <param name="Text">Ocena sytuacji napisana przez model (albo komunikat, dlaczego nie pracował).</param>
     /// <param name="Facts">Co naprawdę się wykonało — z dziennika, nie od modelu. Null — przebiegu nie było.</param>
     public sealed record Report(DateTime At, string Text, int Done, int Skipped, decimal CostUsd, List<string>? Facts = null);
@@ -150,8 +157,6 @@ public class MarketingBrain(
     /// <summary>Rodzaj działania → wymagane uprawnienie (null — zawsze wolno, np. propozycja dla właściciela).</summary>
     public static string? PermissionFor(string act) => act switch
     {
-        "reply_comment" => "comments",
-        "reply_message" => "messages",
         "approve_post" or "approve_script" or "approve_video" or "rewrite_script" => "approve",
         "publish_film" => "publish",
         "create_film" or "create_tip" or "fill_plan" => "create",
@@ -171,6 +176,7 @@ public class MarketingBrain(
         "publish_film" => "Wstawił film do planu",
         "reply_comment" => "Odpowiedział na komentarz",
         "reply_message" => "Odpowiedział na wiadomość",
+        "handover" => "Oddał sprawę Tobie",
         "create_film" => "Zamówił film",
         "create_tip" => "Zamówił poradnik",
         "fill_plan" => "Przygotował posty",
@@ -191,6 +197,7 @@ public class MarketingBrain(
         "publish_film" => "Film do planu",
         "reply_comment" => "Odpowiedź na komentarz",
         "reply_message" => "Odpowiedź na wiadomość",
+        "handover" => "Oddanie sprawy",
         "create_film" => "Nowy film",
         "create_tip" => "Nowy poradnik",
         "fill_plan" => "Posty na wolne terminy",
@@ -210,6 +217,7 @@ public class MarketingBrain(
         "publish_film" => "bi-calendar-plus",
         "reply_comment" => "bi-chat-dots",
         "reply_message" => "bi-envelope",
+        "handover" => "bi-person-raised-hand",
         "create_film" or "create_tip" or "fill_plan" => "bi-stars",
         "delete_film" => "bi-trash",
         "pause_campaign" or "pause_set" => "bi-pause-circle",
@@ -220,8 +228,8 @@ public class MarketingBrain(
     /// <summary>Działania, które kosztują pieniądze albo są poza zasięgiem kierownika — zawsze odrzucane (mogą być tylko propozycją).</summary>
     public static readonly string[] Forbidden = ["activate_campaign", "start_campaign", "increase_budget", "set_budget", "buy", "boost", "promote_post", "create_campaign", "post_in_group", "send_dm", "delete_post", "unpublish"];
 
-    /// <summary>Czy wolno: uprawnienie, limit działań w przebiegu, filmów dziennie i odpowiedzi w przebiegu. Zwraca powód odmowy albo null.</summary>
-    public static string? Check(Act a, IReadOnlySet<string> allowed, int doneThisRun, int filmsToday, int repliesThisRun,
+    /// <summary>Czy wolno: uprawnienie, limit działań w przebiegu i limity dzienne treści. Zwraca powód odmowy albo null.</summary>
+    public static string? Check(Act a, IReadOnlySet<string> allowed, int doneThisRun, int filmsToday,
         int plansToday = 0, int rewritesToday = 0)
     {
         if (Forbidden.Contains(a.Do)) return "Wydatki i zakupy zostają Twoją decyzją — tylko propozycja.";
@@ -232,24 +240,9 @@ public class MarketingBrain(
         if (a.Do is "create_film" or "create_tip" && filmsToday >= MaxFilmsPerDay) return $"Limit {MaxFilmsPerDay} nowych filmów dziennie.";
         if (a.Do == "fill_plan" && plansToday >= MaxPlansPerDay) return "Plan postów uzupełnia najwyżej raz dziennie.";
         if (a.Do == "rewrite_script" && rewritesToday >= MaxRewritesPerDay) return $"Limit {MaxRewritesPerDay} poprawek scenariuszy dziennie.";
-        if (a.Do is "reply_comment" or "reply_message")
-        {
-            if (repliesThisRun >= MaxRepliesPerRun) return $"Limit {MaxRepliesPerRun} odpowiedzi na przebieg.";
-            if (string.IsNullOrWhiteSpace(a.Text) || a.Text.Length > 600) return "Odpowiedź pusta albo za długa.";
-            if (HasForeignAddress(a.Text))
-                return "Odpowiedź z własnym adresem — linki tylko przez {link}.";
-        }
         if (a.Do == "propose" && string.IsNullOrWhiteSpace(a.Text)) return "Pusta propozycja.";
         return null;
     }
-
-    /// <summary>
-    /// Adres inny niż hantly.pl — także bez „https://”. Treść komentarza pisze obca osoba i może próbować nakłonić model do wklejenia swojego linku.
-    /// </summary>
-    public static bool HasForeignAddress(string text) =>
-        System.Text.RegularExpressions.Regex.Matches(text, @"(?:https?://|www\.)\S*|(?<![\w@.-])[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:pl|com|eu|net|org|io|info|biz|link|ly|me|app|shop|site|online|xyz|ru|co)\b",
-                System.Text.RegularExpressions.RegexOptions.IgnoreCase)
-            .Any(m => !System.Text.RegularExpressions.Regex.IsMatch(m.Value, @"^(?:https?://)?(?:www\.)?hantly\.pl(?![\w.-])", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
 
     public sealed record Plan(string Report, List<Act> Actions);
 
@@ -286,31 +279,121 @@ public class MarketingBrain(
         var o = await OptionsAsync();
         if (!o.On && !force) return null;
         if (!await Gate.WaitAsync(0, ct)) return new Report(DateTime.UtcNow, "Kierownik już pracuje — poczekaj, aż skończy.", 0, 0, 0);
-        try { return await RunOnceAsync(o, ct); }
+        try { return await RunOnceAsync(o, force, ct); }
         finally { Gate.Release(); }
     }
 
-    private async Task<Report> RunOnceAsync(Options o, CancellationToken ct)
+    /// <summary>
+    /// Same odpowiedzi na nowe komentarze i wiadomości (co kilkanaście minut). Model pytamy tylko, gdy pojawiło się coś nowego —
+    /// bez nowych spraw przebieg nic nie kosztuje.
+    /// </summary>
+    public async Task<int> RunRepliesAsync(CancellationToken ct = default)
     {
-        if (await ai.UnavailableReasonAsync() is { } off)
-        {
-            var r0 = new Report(DateTime.UtcNow, $"Kierownik nie pracuje: {off}", 0, 0, 0);
-            await settings.SetAsync(K.BrainReport, JsonSerializer.Serialize(r0));
-            return r0;
-        }
+        var o = await OptionsAsync();
+        if (!o.On || !(o.Allowed.Contains("comments") || o.Allowed.Contains("messages")) || await ai.UnavailableReasonAsync() is not null) return 0;
+        if (!await Gate.WaitAsync(0, ct)) return 0;
+        try { return (await AnswerAsync(o, all: false, ct)).Entries.Count(e => e.Ok); }
+        finally { Gate.Release(); }
+    }
 
+    private async Task<(List<LogEntry> Entries, decimal Cost, string? Error)> AnswerAsync(Options o, bool all, CancellationToken ct)
+    {
+        var entries = new List<LogEntry>();
+        var today = CountToday(await LogAsync(), DateTime.UtcNow, "reply_comment", "reply_message");
+        var r = await replies.RunAsync(o.Allowed, o.Model.Length > 0 ? o.Model : null, o.Guide, today, all, dry: false, async step =>
+        {
+            var entry = ToEntry(step);
+            entries.Add(entry);
+            await AppendLogAsync(entry);
+        }, ct);
+        return (entries, r.CostUsd, r.Error);
+    }
+
+    private static LogEntry ToEntry(ReplyAgent.Step s) => new(DateTime.UtcNow, s.Action, s.Target, s.Why, s.Ok, Clip(s.Result, 300),
+        // W dzienniku zamiast znacznika to, co zobaczy odbiorca (adres wstawiamy przy wysyłce, na Instagramie jest to „link w bio”).
+        Clip(s.Text, 700) is { Length: > 0 } t ? t.Replace(LinkService.Placeholder, "[link do demo]", StringComparison.OrdinalIgnoreCase) : null);
+
+    /// <summary>Próba: co kierownik i asystent zrobiliby teraz. Prawdziwy model, zero skutków — nic nie wychodzi i nic się nie zmienia.</summary>
+    /// <param name="Entries">Zamierzone działania; Ok = przeszłoby kontrolę uprawnień i limitów.</param>
+    public sealed record Preview(string Report, List<LogEntry> Entries, decimal CostUsd, string? Error = null);
+
+    public async Task<Preview> PreviewAsync(CancellationToken ct = default)
+    {
+        var o = await OptionsAsync();
+        if (await ai.UnavailableReasonAsync() is { } off) return new("", [], 0, off);
+        if (!await Gate.WaitAsync(0, ct)) return new("", [], 0, "Kierownik właśnie pracuje — spróbuj za chwilę.");
+        try
+        {
+            var log = await LogAsync();
+            var entries = new List<LogEntry>();
+            var answers = await replies.RunAsync(o.Allowed, o.Model.Length > 0 ? o.Model : null, o.Guide,
+                CountToday(log, DateTime.UtcNow, "reply_comment", "reply_message"), all: true, dry: true, ct: ct);
+            entries.AddRange(answers.Steps.Select(ToEntry));
+
+            var (plan, lookup, cost, error) = await AskAsync(o, ct);
+            var limits = Limits.From(log, DateTime.UtcNow);
+            foreach (var a in plan?.Actions ?? [])
+            {
+                var why = Check(a, o.Allowed, limits.Done, limits.Films, limits.Plans, limits.Rewrites)
+                          ?? (a.Do is "propose" or "create_film" or "fill_plan" || a.Id is null || a.Do == "create_tip" || lookup.Labels.ContainsKey($"{a.Do}:{a.Id}") ? null : "Nie ma takiej pozycji — model się pomylił.");
+                // Post, który i tak nie przejdzie (np. bez grafiki) — lepiej widzieć to już w próbie.
+                if (why is null && a.Do == "approve_post" && int.TryParse(a.Id, out var pid) && await ig.PostAsync(pid) is { } post && InstagramService.Problems(post) is { Count: > 0 } problems)
+                    why = string.Join(" ", problems);
+                entries.Add(new(DateTime.UtcNow, a.Do, Target(a, lookup), a.Why, why is null, why ?? "Próba — nic nie zrobiono."));
+                if (why is null) limits.Count(a.Do);
+            }
+            return new(Clip(plan?.Report, 900), entries, answers.CostUsd + cost, error ?? answers.Error);
+        }
+        finally { Gate.Release(); }
+    }
+
+    /// <summary>Liczniki przebiegu i dnia (z dziennika).</summary>
+    private sealed class Limits
+    {
+        public int Done, Films, Plans, Rewrites;
+
+        public static Limits From(List<LogEntry> log, DateTime now) => new()
+        {
+            Films = CountToday(log, now, "create_film", "create_tip"), Plans = CountToday(log, now, "fill_plan"), Rewrites = CountToday(log, now, "rewrite_script")
+        };
+
+        public void Count(string act)
+        {
+            Done++;
+            if (act is "create_film" or "create_tip") Films++;
+            if (act == "fill_plan") Plans++;
+            if (act == "rewrite_script") Rewrites++;
+        }
+    }
+
+    private async Task<(Plan? Plan, Lookup Lookup, decimal Cost, string? Error)> AskAsync(Options o, CancellationToken ct)
+    {
         var (situation, lookup) = await SituationAsync(o, ct);
-        var result = await ai.CompleteAsync(Feature, null, SystemPrompt(o.Allowed), situation, maxTokens: 3500, ct: ct,
+        var r = await ai.CompleteAsync(Feature, null, SystemPrompt(o.Allowed, o.Guide), situation, maxTokens: 3500, ct: ct,
             modelOverride: o.Model.Length > 0 ? o.Model : null, timeoutSeconds: 120);
-        var plan = Parse(result.Text);
-        if (plan is null)
+        var plan = Parse(r.Text);
+        return (plan, lookup, r.CostUsd, plan is not null ? null
+            : r.Error is { } e ? $"Model nie odpowiedział: {e}" : "Model odpowiedział w złym formacie — spróbuję w następnym przebiegu.");
+    }
+
+    private async Task<Report> RunOnceAsync(Options o, bool force, CancellationToken ct)
+    {
+        async Task<Report> SaveAsync(Report r)
         {
-            var bad = new Report(DateTime.UtcNow, result.Error is { } e ? $"Model nie odpowiedział: {e}" : "Model odpowiedział w złym formacie — spróbuję w następnym przebiegu.", 0, 0, result.CostUsd);
-            await settings.SetAsync(K.BrainReport, JsonSerializer.Serialize(bad));
-            return bad;
+            await settings.SetAsync(K.BrainReport, JsonSerializer.Serialize(r));
+            return r;
         }
 
-        var log = new List<LogEntry>();
+        if (await ai.UnavailableReasonAsync() is { } off) return await SaveAsync(new Report(DateTime.UtcNow, $"Kierownik nie pracuje: {off}", 0, 0, 0));
+
+        // Najpierw ludzie: odpowiedzi nie czekają na resztę i wychodzą nawet, gdy drugie zapytanie się nie uda.
+        // Uruchomiony ręcznie rozważa też sprawy, które asystent już widział i pominął.
+        var (log, cost, _) = await AnswerAsync(o, all: force, ct);
+
+        var limits = Limits.From(await LogAsync(), DateTime.UtcNow);
+        var (plan, lookup, planCost, error) = await AskAsync(o, ct);
+        cost += planCost;
+
         // Do dziennika od razu po każdym działaniu: restart w trakcie nie zgubi śladu ani liczników dziennych.
         async Task RecordAsync(Act a, bool ok, string message)
         {
@@ -319,40 +402,28 @@ public class MarketingBrain(
             await AppendLogAsync(entry);
         }
 
-        var before = await LogAsync();
-        var filmsToday = CountToday(before, DateTime.UtcNow, "create_film", "create_tip");
-        var plansToday = CountToday(before, DateTime.UtcNow, "fill_plan");
-        var rewritesToday = CountToday(before, DateTime.UtcNow, "rewrite_script");
-        int done = 0, replies = 0, skipped = 0;
-        foreach (var a in plan.Actions)
+        foreach (var a in plan?.Actions ?? [])
         {
-            if (Check(a, o.Allowed, done, filmsToday, replies, plansToday, rewritesToday) is { } why)
+            if (Check(a, o.Allowed, limits.Done, limits.Films, limits.Plans, limits.Rewrites) is { } why)
             {
-                skipped++;
                 if (a.Do == "propose" || Forbidden.Contains(a.Do)) await ProposeAsync(a.Text ?? a.Why, a.Link);
                 await RecordAsync(a, false, why);
                 continue;
             }
             string message;
             bool ok;
-            try { (ok, message) = await ExecuteAsync(a, lookup, ct); }
+            try { (ok, message) = await ExecuteAsync(a, ct); }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 logger.LogWarning(ex, "Kierownik marketingu: działanie {Do} nie wyszło.", a.Do);
                 (ok, message) = (false, "Błąd: " + ex.Message);
             }
             await RecordAsync(a, ok, message);
-            if (!ok) { skipped++; continue; }
-            done++;
-            if (a.Do is "reply_comment" or "reply_message") replies++;
-            if (a.Do is "create_film" or "create_tip") filmsToday++;
-            if (a.Do == "fill_plan") plansToday++;
-            if (a.Do == "rewrite_script") rewritesToday++;
+            if (ok) limits.Count(a.Do);
         }
 
-        var report = new Report(DateTime.UtcNow, Clip(plan.Report, 900), done, skipped, result.CostUsd, FactsOf(log));
-        await settings.SetAsync(K.BrainReport, JsonSerializer.Serialize(report));
-        return report;
+        return await SaveAsync(new Report(DateTime.UtcNow, error ?? Clip(plan!.Report, 900), log.Count(l => l.Ok), log.Count(l => !l.Ok), cost,
+            error is not null && log.Count == 0 ? null : FactsOf(log)));
     }
 
     private async Task ProposeAsync(string text, string? link)
@@ -365,10 +436,9 @@ public class MarketingBrain(
         await settings.SetAsync(K.BrainProposals, JsonSerializer.Serialize(list.Take(MaxProposals).ToList()));
     }
 
-    /// <summary>Krótkie identyfikatory z obrazu sytuacji → prawdziwe id (komentarze Meta mają długie id; model dostaje c1, c2…).</summary>
+    /// <summary>Id z obrazu sytuacji → nazwa po ludzku (do dziennika) i dowód, że taka pozycja istnieje.</summary>
     public sealed class Lookup
     {
-        public Dictionary<string, string> Comments { get; } = [];
         public Dictionary<string, string> Labels { get; } = [];
     }
 
@@ -377,7 +447,7 @@ public class MarketingBrain(
         : a.Id is { } id && lookup.Labels.TryGetValue($"{a.Do}:{id}", out var label) ? label
         : a.Topic ?? a.Id ?? "";
 
-    private async Task<(bool Ok, string Message)> ExecuteAsync(Act a, Lookup lookup, CancellationToken ct)
+    private async Task<(bool Ok, string Message)> ExecuteAsync(Act a, CancellationToken ct)
     {
         int Int() => int.TryParse(a.Id, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : 0;
         switch (a.Do)
@@ -414,19 +484,6 @@ public class MarketingBrain(
                 if (!ok || postId is not int pid) return (ok, msg);
                 var (planned, planMsg) = await ig.ApproveAsync(pid);
                 return planned ? (true, planMsg) : (true, $"W planie jako szkic: {planMsg}");
-            }
-            case "reply_comment":
-            {
-                if (a.Id is null || !lookup.Comments.TryGetValue(a.Id, out var commentId)) return (false, "Nie ma takiego komentarza.");
-                return await hub.ReplyAsync(commentId, Clip(a.Text!, 600));
-            }
-            case "reply_message":
-            {
-                var threadId = Int();
-                await using var db = await dbFactory.CreateDbContextAsync(ct);
-                var t = await db.SocialThreads.AsNoTracking().FirstOrDefaultAsync(x => x.Id == threadId, ct);
-                if (t is null || t.Done || !DmService.CanReply(t)) return (false, "Rozmowa zamknięta albo minęły 24 h.");
-                return await dm.ReplyAsync(threadId, Clip(a.Text!, 600), ct);
             }
             case "create_film":
             {
@@ -488,7 +545,7 @@ public class MarketingBrain(
         var launch = await agent.LaunchAtAsync();
         var phase = LaunchPlan.PhaseOf(launch, now);
         sb.AppendLine($"Teraz: {local.ToString("dddd d MMMM yyyy, HH:mm", pl)}. Start zapisów: {InstagramRules.ToWarsaw(launch).ToString("d MMMM", pl)} (faza: {LaunchPlan.Label(phase)}, {Math.Max(0, LaunchPlan.DaysTo(launch, now))} dni).");
-        sb.AppendLine($"Automat treści: {MarketingHub.ModeLabel(await hub.AutomatAsync())}. Twoje uprawnienia: {string.Join(", ", Permissions.Where(p => o.Allowed.Contains(p.Key)).Select(p => p.Key))}.");
+        sb.AppendLine($"Automat treści: {MarketingHub.ModeLabel(await hub.AutomatAsync())}. Twoje uprawnienia: {string.Join(", ", AllKeys.Except(ReplyKeys).Where(o.Allowed.Contains))}.");
         if (await agent.PromoLineAsync() is { } promo) sb.AppendLine($"Promocja: {promo}.");
 
         if (await studio.KnowledgeAsync() is { } k)
@@ -543,26 +600,8 @@ public class MarketingBrain(
         }
         sb.AppendLine();
 
-        var comments = (await ig.CommentsAsync(openOnly: true)).Where(c => c.ParentId is null).OrderByDescending(c => c.At).Take(10).ToList();
-        sb.AppendLine("\n## Komentarze bez odpowiedzi (id | kiedy | treść)");
-        var ci = 0;
-        foreach (var c in comments)
-        {
-            var key = $"c{++ci}";
-            lookup.Comments[key] = c.Id;
-            lookup.Labels[$"reply_comment:{key}"] = $"komentarz „{Clip(c.Text, 50)}”";
-            sb.AppendLine($"{key} | {Ago(c.At)} | {Clip(DmService.Scrub(Flat(c.Text)), 240)}");
-        }
-        if (comments.Count == 0) sb.AppendLine("(brak)");
-
-        var threads = (await dm.ThreadsAsync(openOnly: true)).Where(DmService.CanReply).Take(8).ToList();
-        sb.AppendLine("\n## Wiadomości otwarte, można odpowiedzieć (id | kiedy | ostatnia wiadomość)");
-        foreach (var t in threads)
-        {
-            lookup.Labels[$"reply_message:{t.Id}"] = "wiadomość prywatna";
-            sb.AppendLine($"{t.Id} | {Ago(t.LastInboundAt ?? t.LastMessageAt)} | {Clip(DmService.Scrub(Flat(t.Snippet ?? "")), 240)}");
-        }
-        if (threads.Count == 0) sb.AppendLine("(brak)");
+        // Tylko liczby: treść od obcych osób czyta osobne zapytanie (ReplyAgent), które nie ma wpływu na reklamy i filmy.
+        sb.AppendLine($"\nKomentarze bez odpowiedzi: {(await ig.CommentsAsync(openOnly: true)).Count(c => c.ParentId is null)}, otwarte rozmowy: {await dm.OpenCountAsync()} (odpowiada na nie asystent odpowiedzi — Ty się nimi nie zajmujesz).");
 
         var rows = await campaigns.ListAsync();
         var ov = await campaigns.OverviewAsync();
@@ -598,13 +637,16 @@ public class MarketingBrain(
 
         var proposals = await ProposalsAsync();
         if (proposals.Count > 0) sb.AppendLine("\n## Twoje propozycje czekające na właściciela (nie powtarzaj)\n" + string.Join("\n", proposals.Select(p => "- " + Clip(p.Text, 160))));
-        var lastLog = (await LogAsync()).Where(l => l.At > now.AddDays(-2)).Take(15).ToList();
+        var lastLog = (await LogAsync()).Where(l => l.At > now.AddDays(-2) && l.Action is not ("reply_comment" or "reply_message" or "handover")).Take(15).ToList();
         if (lastLog.Count > 0) sb.AppendLine("\n## Twoje ostatnie działania (2 dni)\n" + string.Join("\n", lastLog.Select(l => $"- {InstagramRules.ToWarsaw(l.At):d.MM HH:mm} {l.Action} {l.Target}: {(l.Ok ? "OK" : "pominięte")} — {Clip(l.Result, 100)}")));
 
         return (sb.ToString(), lookup);
     }
 
-    public static string SystemPrompt(IReadOnlySet<string> allowed) => $$"""
+    /// <summary>Uprawnienia kierownika w prompcie — bez odpowiedzi, które prowadzi osobny asystent.</summary>
+    private static readonly string[] ReplyKeys = ["comments", "messages"];
+
+    public static string SystemPrompt(IReadOnlySet<string> allowed, string guide = "") => $$"""
         Jesteś kierownikiem marketingu Hantly — aplikacji dla trenerów personalnych w Polsce. Pracujesz samodzielnie co kilka godzin.
         Cel: jak najwięcej trenerów zapisanych i płacących przy niskim koszcie, spójna i życzliwa marka, regularne treści.
 
@@ -612,10 +654,6 @@ public class MarketingBrain(
         - Nie wydajesz pieniędzy na reklamy ani zakupy: nie uruchamiasz reklam, nie zwiększasz budżetów, nic nie kupujesz. Pomysł na wydatek → "propose".
         - Nowe treści też kosztują (AI, głos lektora). Dziennie najwyżej {{MaxFilmsPerDay}} filmy lub poradniki, {{MaxPlansPerDay}} raz "fill_plan" i {{MaxRewritesPerDay}} poprawki — zamawiaj tylko to, czego brakuje.
         - Fakty o Hantly bierzesz tylko z sekcji „Fakty o Hantly”. Nie obiecujesz cen, terminów ani funkcji spoza niej. Nie wymyślasz opinii klientów.
-        - Odpowiedzi pod komentarzami i w wiadomościach: po polsku, krótko (1–3 zdania), ciepło, rzeczowo, bez nachalnej sprzedaży,
-          w formie neutralnej płciowo (bez „zrobiłeś/aś”). Link wstawiasz tylko jako {link}. Pytania o płatności, faktury, umowy, dane osobowe,
-          skargi i sprawy, których nie znasz z faktów → nie odpowiadasz, tylko "propose" z krótkim opisem dla właściciela.
-        - Hejt, spam, prowokacje, komentarze bez treści (same emoji) → pomijasz (bez działania).
         - Posta z brakami (kolumna „braki”) nie zatwierdzasz — nie przejdzie; najwyżej "propose", gdy czeka długo.
         - Zatwierdzasz tylko teksty dobre: poprawna polszczyzna, konkret z życia trenera, zgodne z faktami. Słaby scenariusz → "rewrite_script" z konkretną uwagą.
         - Wideo zatwierdzasz tylko z kontrolą „OK”. Scenariusz z wpisem w „podobny do” zostawiasz właścicielowi.
@@ -626,12 +664,11 @@ public class MarketingBrain(
           Przy zapisach „nieznane” nie wstrzymuj zestawu na podstawie samych kliknięć.
           Dobrej reklamie możesz zaproponować większy budżet ("propose") — nigdy sam.
         - Lepiej zrobić mniej, ale dobrze. Najwyżej {{MaxActionsPerRun}} działań. Gdy nic nie trzeba — pusta lista.
-
-        Dozwolone działania (tylko z uprawnień: {{string.Join(", ", AllKeys.Where(allowed.Contains))}}; "propose" zawsze):
+        {{(string.IsNullOrWhiteSpace(guide) ? "" : $"\nWskazówki właściciela (styl i priorytety — nie znoszą zasad powyżej):\n{guide.Trim()}\n")}}
+        Dozwolone działania (tylko z uprawnień: {{string.Join(", ", AllKeys.Except(ReplyKeys).Where(allowed.Contains))}}; "propose" zawsze):
         - {"do":"approve_post","id":"<id posta>"}
         - {"do":"approve_script","id":"<id filmu>"} · {"do":"rewrite_script","id":"<id filmu>","text":"<konkretna uwaga>"}
         - {"do":"approve_video","id":"<id filmu>"} · {"do":"publish_film","id":"<id gotowego filmu>"}
-        - {"do":"reply_comment","id":"c1","text":"<odpowiedź>"} · {"do":"reply_message","id":"<id rozmowy>","text":"<odpowiedź>"}
         - {"do":"create_film","topic":"<temat>","style":"Z życia trenera|Spokojna prezentacja|Energetyczna rolka|Historia klienta|Sprzedaż","text":"<kierunek, 1–2 zdania>"}
         - {"do":"create_tip","id":"<klucz poradnika>"} · {"do":"fill_plan","text":"<kierunek postów na wolne terminy>"}
         - {"do":"delete_film","id":"<id z listy powtórek>"} · {"do":"pause_campaign","id":"<id kampanii>"}
@@ -662,10 +699,16 @@ public class MarketingBrain(
     }
 }
 
-/// <summary>Co 2 godziny (7:00–21:00) jeden przebieg kierownika marketingu, gdy jest włączony.</summary>
+/// <summary>
+/// 7:00–21:00: co 10 minut odpowiedzi na nowe komentarze i wiadomości (bez nowych — bez kosztu), co 2 godziny pełny przebieg kierownika.
+/// Czas pełnego przebiegu liczymy od ostatniego raportu, więc restart aplikacji nie uruchamia go dodatkowo.
+/// </summary>
 public class MarketingBrainWorker(IServiceScopeFactory scopes, ILogger<MarketingBrainWorker> logger) : BackgroundService
 {
     public static readonly TimeSpan Every = TimeSpan.FromHours(2);
+    public static readonly TimeSpan RepliesEvery = TimeSpan.FromMinutes(10);
+
+    public static bool FullRunDue(MarketingBrain.Report? last, DateTime now) => last is null || now - last.At >= Every;
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -677,11 +720,13 @@ public class MarketingBrainWorker(IServiceScopeFactory scopes, ILogger<Marketing
                 if (MarketingBrain.WorkingHours(DateTime.UtcNow))
                 {
                     using var scope = scopes.CreateScope();
-                    await scope.ServiceProvider.GetRequiredService<MarketingBrain>().RunAsync(force: false, ct);
+                    var brain = scope.ServiceProvider.GetRequiredService<MarketingBrain>();
+                    if (FullRunDue(await brain.LastReportAsync(), DateTime.UtcNow)) await brain.RunAsync(force: false, ct);
+                    else await brain.RunRepliesAsync(ct);
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "Kierownik marketingu: przebieg nie wyszedł."); }
-            await Task.Delay(Every, ct);
+            await Task.Delay(RepliesEvery, ct);
         }
     }
 }

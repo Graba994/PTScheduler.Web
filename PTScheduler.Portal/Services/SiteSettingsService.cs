@@ -305,6 +305,10 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
         public const string BrainLog = "brain_log";
         /// <summary>Ostatni raport kierownika (JSON).</summary>
         public const string BrainReport = "brain_report";
+        /// <summary>Wskazówki właściciela dla kierownika i asystenta odpowiedzi (tekst).</summary>
+        public const string BrainGuide = "brain_guide";
+        /// <summary>Komentarze i wiadomości, które asystent AI już rozważył (JSON) — nie płacimy drugi raz za to samo pytanie.</summary>
+        public const string BrainSeen = "brain_seen";
         /// <summary>Propozycje kierownika czekające na właściciela (JSON).</summary>
         public const string BrainProposals = "brain_proposals";
         /// <summary>Grupa „ciepłych odbiorców” Meta (JSON: id i podpis źródeł).</summary>

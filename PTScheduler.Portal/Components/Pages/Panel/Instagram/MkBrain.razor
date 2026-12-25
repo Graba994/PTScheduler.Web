@@ -11,9 +11,13 @@
         <div class="flex-grow-1" style="min-width:0">
             <h2 class="pp-card-title mb-1">Kierownik marketingu (AI)</h2>
             <p class="pp-card-sub mb-0">
-                Co 2 godziny (7:00–21:00) przegląda marketing i sam decyduje: zatwierdza dobre treści, odpowiada na komentarze, zamawia filmy na luki w planie,
+                Co 2 godziny (7:00–21:00) przegląda marketing i sam decyduje: zatwierdza dobre treści, zamawia filmy na luki w planie,
                 sprząta powtórki i wstrzymuje reklamy, które przepalają budżet. <b>Nie rusza budżetu reklam</b> — uruchomienie reklamy czy większy budżet
                 zostawia jako propozycję w „Dziś”. Nie widzi danych klientów trenerów.
+            </p>
+            <p class="pp-card-sub mt-2 mb-0">
+                <b>Na nowe komentarze i wiadomości</b> odpowiada osobny asystent, zwykle w ciągu kilkunastu minut. Zawsze podpisuje się „@AiReply.Signature.TrimStart('—', ' ')”,
+                podaje tylko ceny i fakty z Panelu, a trudne sprawy oddaje Tobie. Dziś odpowiedzi: @_repliesToday z @ReplyAgent.MaxPerDay.
             </p>
             <p class="pp-card-sub mt-2 mb-0">
                 <b>Co kosztuje:</b> jego własne przebiegi, zamawiane filmy, poradniki i posty oraz poprawki scenariuszy (AI w ramach miesięcznego limitu@(_aiBudget is null ? "" : $" — wykorzystane {_aiBudget}")),
@@ -47,12 +51,32 @@
             @if (_running) { <span class="spinner-border spinner-border-sm me-1"></span><span>Pracuje… (do 2 minut)</span> }
             else { <i class="bi bi-play-fill me-1"></i><span>Uruchom teraz</span> }
         </button>
+        <button type="button" class="btn btn-outline-primary btn-sm" disabled="@_busy" @onclick="PreviewAsync">
+            @if (_previewing) { <span class="spinner-border spinner-border-sm me-1"></span><span>Sprawdzam… (do 2 minut)</span> }
+            else { <i class="bi bi-eye me-1"></i><span>Próba — nic nie wyśle</span> }
+        </button>
         @if (_report is { } r)
         {
             <span class="small text-muted">Ostatnio: @When(r.At) · @r.Done @MarketingHub.Pl(r.Done, "działanie", "działania", "działań")@(r.Skipped > 0 ? $", pominięte {r.Skipped}" : "") · koszt @r.CostUsd.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture) $</span>
         }
     </div>
 
+    @if (_preview is { } pv)
+    {
+        <div class="mk-brain-preview" role="region" aria-label="Wynik próby">
+            <div class="d-flex align-items-start gap-2">
+                <div class="flex-grow-1">
+                    <b>Próba: to zrobiłby teraz</b>
+                    <small class="d-block text-muted">Prawdziwy model, zero skutków: nic nie wyszło i nic się nie zmieniło. Koszt próby: @pv.CostUsd.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture) $. Przy wykonaniu część działań może jeszcze odpaść (np. post bez grafiki).</small>
+                </div>
+                <button type="button" class="btn-close" aria-label="Zamknij wynik próby" @onclick="() => _preview = null"></button>
+            </div>
+            @if (pv.Error is not null) { <p class="small text-danger mt-2 mb-0">@pv.Error</p> }
+            @if (pv.Report.Length > 0) { <p class="small mt-2 mb-0"><b>Ocena modelu:</b> @pv.Report</p> }
+            @if (pv.Entries.Count > 0) { @Entries(pv.Entries, true) }
+            else if (pv.Error is null) { <p class="small mt-2 mb-0">Nic — uznałby, że nie ma teraz nic do zrobienia.</p> }
+        </div>
+    }
     @if (_report?.Facts is { } facts)
     {
         <p class="small mt-3 mb-0"><b>Zrobione w ostatnim przebiegu:</b> @(facts.Count == 0 ? "nic — bez zmian." : string.Join("; ", facts) + ".")</p>
@@ -66,19 +90,21 @@
     {
         <details class="mk-brain-log">
             <summary>Dziennik działań (@_log.Count)</summary>
-            <ul>
-                @foreach (var l in _log)
-                {
-                    <li class="@(l.Ok ? "" : "is-skip")" @key="l.At.Ticks + l.Action + l.Target">
-                        <i class="bi @(l.Ok ? MarketingBrain.ActionIcon(l.Action) : "bi-slash-circle")" aria-hidden="true"></i>
-                        <div>
-                            <span><b>@(l.Ok ? MarketingBrain.ActionLabel(l.Action) : MarketingBrain.ActionNoun(l.Action))</b>@(l.Target.Length > 0 ? $" — {l.Target}" : "")<small class="text-muted ms-2">@When(l.At)</small></span>
-                            @if (l.Why.Length > 0) { <small>Dlaczego: @l.Why</small> }
-                            <small class="@(l.Ok ? "text-success" : "text-muted")">@(l.Ok ? "" : "Nie zrobione: ")@l.Result</small>
-                        </div>
-                    </li>
-                }
-            </ul>
+            @Entries(_log, false)
+        </details>
+    }
+
+    @if (_o is not null)
+    {
+        <details class="mk-details mt-2 mb-0">
+            <summary>Twoje wskazówki@(_o.Guide.Length > 0 ? " (zapisane)" : "")</summary>
+            <label class="form-label small mb-1 mt-2" for="mk-brain-guide">Powiedz, na czym Ci zależy — kierownik i asystent odpowiedzi biorą to pod uwagę przy każdej decyzji.</label>
+            <textarea id="mk-brain-guide" class="form-control form-control-sm" rows="4" maxlength="@MarketingBrain.MaxGuide" @bind="_guide" @bind:event="oninput"
+                      placeholder="np. Na start najważniejsze są zapisy na listę. Trenerów z siłowni sieciowych zapraszaj do demo. Pisz luźno, bez „Szanowni Państwo”."></textarea>
+            <div class="d-flex flex-wrap gap-2 align-items-center mt-2 mb-2">
+                <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@(_busy || _guide.Trim() == _o.Guide)" @onclick="SaveGuideAsync">Zapisz wskazówki</button>
+                <small class="text-muted">Nie zniosą zabezpieczeń: podpisu, limitów, zakazu wydawania pieniędzy i zmyślonych cen.</small>
+            </div>
         </details>
     }
 
@@ -106,7 +132,10 @@
     private List<MarketingBrain.LogEntry> _log = [];
     private string _model = "";
     private string? _aiBudget;
-    private bool _busy, _running;
+    private string _guide = "";
+    private int _repliesToday;
+    private MarketingBrain.Preview? _preview;
+    private bool _busy, _running, _previewing;
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
 
@@ -114,9 +143,12 @@
     {
         _o = await Brain.OptionsAsync();
         _model = _o.Model;
+        _guide = _o.Guide;
         _aiBudget = await Brain.AiBudgetAsync();
         _report = await Brain.LastReportAsync();
-        _log = (await Brain.LogAsync()).Take(40).ToList();
+        var log = await Brain.LogAsync();
+        _log = log.Take(40).ToList();
+        _repliesToday = MarketingBrain.CountToday(log, DateTime.UtcNow, "reply_comment", "reply_message");
     }
 
     private async Task ToggleAsync(ChangeEventArgs e)
@@ -147,6 +179,45 @@
         _busy = false;
         await Flash.InvokeAsync((true, _model.Trim().Length > 0 ? $"Kierownik używa modelu {_model.Trim()}." : "Kierownik używa domyślnego modelu."));
     }
+
+    private async Task SaveGuideAsync()
+    {
+        _busy = true;
+        await Brain.SaveOptionsAsync(_o! with { Guide = _guide.Trim() });
+        await LoadAsync();
+        _busy = false;
+        await Flash.InvokeAsync((true, _guide.Length > 0 ? "Wskazówki zapisane — zadziałają od następnego przebiegu. Sprawdzisz je przyciskiem „Próba”." : "Wskazówki usunięte."));
+    }
+
+    private async Task PreviewAsync()
+    {
+        _busy = _previewing = true;
+        _preview = null;
+        StateHasChanged();
+        try { _preview = await Brain.PreviewAsync(); }
+        catch (Exception ex) { await Flash.InvokeAsync((false, "Próba się nie udała: " + ex.Message)); }
+        finally { _busy = _previewing = false; }
+    }
+
+    /// <summary>Lista działań: wykonanych (dziennik) albo zamierzonych (próba) — z treścią odpowiedzi.</summary>
+    private RenderFragment Entries(List<MarketingBrain.LogEntry> list, bool preview) => __builder =>
+    {
+        <ul>
+            @foreach (var (l, i) in list.Select((l, i) => (l, i)))
+            {
+                <li class="@(l.Ok ? "" : "is-skip")" @key="i">
+                    <i class="bi @(l.Ok ? MarketingBrain.ActionIcon(l.Action) : "bi-slash-circle")" aria-hidden="true"></i>
+                    <div>
+                        <span><b>@(l.Ok && !preview ? MarketingBrain.ActionLabel(l.Action) : MarketingBrain.ActionNoun(l.Action))</b>@(l.Target.Length > 0 ? $" — {l.Target}" : "")@if (!preview) { <small class="text-muted ms-2">@When(l.At)</small> }</span>
+                        @if (l.Text is { Length: > 0 } text) { <span class="mk-brain-said">@text</span> }
+                        @if (l.Why.Length > 0) { <small>Dlaczego: @l.Why</small> }
+                        @if (!preview) { <small class="@(l.Ok ? "text-success" : "text-muted")">@(l.Ok ? "" : "Nie zrobione: ")@l.Result</small> }
+                        else if (!l.Ok) { <small class="text-danger">Zatrzymane: @l.Result</small> }
+                    </div>
+                </li>
+            }
+        </ul>
+    };
 
     private async Task RunAsync()
     {

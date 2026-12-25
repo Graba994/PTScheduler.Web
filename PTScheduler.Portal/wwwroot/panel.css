@@ -1816,12 +1816,14 @@ legend.mk-q { margin-top: 0; }
 .mk-brain-report { margin: .75rem 0 0; padding: .7rem .9rem; border-left: 3px solid var(--accent); background: var(--accent-bg); border-radius: 0 .7rem .7rem 0; color: var(--ink-2); font-size: .9rem; white-space: pre-line; }
 .mk-brain-log { margin-top: .75rem; }
 .mk-brain-log > summary { cursor: pointer; font-weight: 600; font-size: .9rem; color: var(--ink); }
-.mk-brain-log ul { list-style: none; margin: .5rem 0 0; padding: 0; display: flex; flex-direction: column; gap: .45rem; max-height: 420px; overflow-y: auto; }
-.mk-brain-log li { display: grid; grid-template-columns: 1.3rem minmax(0, 1fr); gap: .5rem; font-size: .86rem; }
-.mk-brain-log li > i { color: var(--ok); margin-top: .1rem; }
-.mk-brain-log li.is-skip > i { color: var(--muted); }
-.mk-brain-log li div { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
-.mk-brain-log li small { font-size: .78rem; }
+.mk-brain-preview { margin-top: .9rem; padding: .9rem 1rem; border: 1px dashed var(--accent); border-radius: 1rem; background: #fff; }
+.mk-brain-said { display: block; margin: .25rem 0; padding: .45rem .7rem; border-radius: .7rem; background: var(--muted-bg); color: var(--ink); white-space: pre-line; }
+.mk-brain-preview ul, .mk-brain-log ul { list-style: none; margin: .5rem 0 0; padding: 0; display: flex; flex-direction: column; gap: .45rem; max-height: 420px; overflow-y: auto; }
+.mk-brain-preview li, .mk-brain-log li { display: grid; grid-template-columns: 1.3rem minmax(0, 1fr); gap: .5rem; font-size: .86rem; }
+.mk-brain-preview li > i, .mk-brain-log li > i { color: var(--ok); margin-top: .1rem; }
+.mk-brain-preview li.is-skip > i, .mk-brain-log li.is-skip > i { color: var(--muted); }
+.mk-brain-preview li div, .mk-brain-log li div { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.mk-brain-preview li small, .mk-brain-log li small { font-size: .78rem; }
 .mk-brain-today { display: flex; gap: .8rem; align-items: flex-start; margin-top: .9rem; padding: .8rem 1rem; border: 1px solid var(--card-bd); border-radius: 1rem; background: #fff; }
 .mk-brain-today p { margin: .15rem 0 0; font-size: .88rem; color: var(--ink-2); }
 .mk-brain-today .mk-brain-icon { width: 2.2rem; height: 2.2rem; font-size: 1.1rem; }
