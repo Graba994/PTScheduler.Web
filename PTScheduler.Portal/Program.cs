@@ -584,7 +584,7 @@ app.MapPost("/wyslij-na-maila", async (HttpContext ctx, Microsoft.AspNetCore.Ant
     {
         PTScheduler.Portal.Services.Marketing.LeadService.CaptureResult.Joined => "seria",
         PTScheduler.Portal.Services.Marketing.LeadService.CaptureResult.Sent => "ok",
-        PTScheduler.Portal.Services.Marketing.LeadService.CaptureResult.Invalid => "adres",
+        PTScheduler.Portal.Services.Marketing.LeadService.CaptureResult.Invalid or PTScheduler.Portal.Services.Marketing.LeadService.CaptureResult.Rejected => "adres",
         _ => "blad",
     }));
 });

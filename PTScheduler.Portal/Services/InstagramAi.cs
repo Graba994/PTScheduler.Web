@@ -183,15 +183,16 @@ public class InstagramAi(AiService ai, SiteSettingsService settings, IDbContextF
 
     // ── Komentarze ──
 
-    public async Task<(string? Text, string? Error)> ReplyAsync(string comment, string? username, string? postCaption, CancellationToken ct = default)
+    public async Task<(string? Text, string? Error)> ReplyAsync(string comment, string? postCaption, CancellationToken ct = default)
     {
+        // Do modelu bez nazwy profilu, e-maili i telefonów — tak mówi polityka prywatności.
         var user = $"""
             Napisz krótką odpowiedź (1–2 zdania, do 200 znaków) marki Hantly na komentarz pod postem na Instagramie.
             Ciepło i konkretnie. Na pytanie o aplikację odpowiedz zgodnie z faktami i zaproś do linku w bio albo wiadomości prywatnej.
-            Nie obiecuj niczego spoza faktów. Najwyżej jedna emotka. Nie zaczynaj od powtórzenia nazwy użytkownika.
+            Nie obiecuj niczego spoza faktów. Najwyżej jedna emotka.
 
             Post: {InstagramGraphics.Clean(postCaption, 400)}
-            Komentarz od @{username}: {comment}
+            Komentarz: {Social.DmService.Scrub(comment)}
 
             Odpowiedz samym tekstem odpowiedzi.
             """;

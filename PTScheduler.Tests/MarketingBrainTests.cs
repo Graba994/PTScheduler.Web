@@ -103,6 +103,53 @@ public class MarketingBrainTests
     public void WorksOnlyDuringTheDay(int utcHour, bool works) =>
         MarketingBrain.WorkingHours(new DateTime(2027, 1, 12, utcHour, 0, 0, DateTimeKind.Utc)).Should().Be(works);
 
+    [Theory]
+    [InlineData("Wszystko w {link}, a więcej na https://spam.pl", true)]   // znacznik nie usprawiedliwia obcego adresu
+    [InlineData("Zajrzyj na tani-trening.com po szczegóły", true)]
+    [InlineData("Napisz na www.inna-strona.eu", true)]
+    [InlineData("Sprawdź hantly.pl.zlodziej.com", true)]
+    [InlineData("Demo jest na hantly.pl/demo 🙂", false)]
+    [InlineData("Tak, od 7.00 do 21.00. Zapraszamy.Do zobaczenia", false)]
+    [InlineData("Jasne! Klienci zapisują się sami.", false)]
+    public void ForeignAddressesNeverGoOut(string text, bool foreign) => MarketingBrain.HasForeignAddress(text).Should().Be(foreign);
+
+    [Fact]
+    public void ContentThatCostsHasDailyLimits()
+    {
+        MarketingBrain.Check(A("fill_plan"), All, 0, 0, 0).Should().BeNull();
+        MarketingBrain.Check(A("fill_plan"), All, 0, 0, 0, plansToday: MarketingBrain.MaxPlansPerDay).Should().Contain("raz dziennie");
+        MarketingBrain.Check(A("rewrite_script", "3", "Mocniejszy początek"), All, 0, 0, 0, rewritesToday: MarketingBrain.MaxRewritesPerDay).Should().Contain("Limit");
+        MarketingBrain.Check(A("approve_post", "1"), All, 0, 9, 0, plansToday: 9, rewritesToday: 9).Should().BeNull("limity treści nie blokują akceptacji");
+    }
+
+    [Fact]
+    public void DailyCountsSurviveABusyDayInTheLog()
+    {
+        var now = new DateTime(2027, 1, 12, 18, 0, 0, DateTimeKind.Utc);
+        var log = new List<MarketingBrain.LogEntry>();
+        for (var i = 0; i < 150; i++) log.Add(new(now.AddMinutes(-i), "approve_post", $"post {i}", "", false, "pominięte"));
+        log.Add(new(now.AddHours(-9), "create_film", "film", "", true, "ok"));
+        log.Add(new(now.AddHours(-10), "create_tip", "poradnik", "", false, "błąd"));
+        log.Add(new(now.AddHours(-20), "create_film", "wczorajszy", "", true, "ok"));
+        log.Add(new(now.AddDays(-5), "create_film", "stary", "", true, "ok"));
+        var kept = MarketingBrain.TrimLog(log, now);
+        kept.Should().NotContain(l => l.Target == "stary").And.Contain(l => l.Target == "film");
+        MarketingBrain.CountToday(kept, now, "create_film", "create_tip").Should().Be(1, "tylko dzisiejsze i udane");
+    }
+
+    [Fact]
+    public void ReportFactsComeFromTheLogNotFromTheModel()
+    {
+        var at = DateTime.UtcNow;
+        MarketingBrain.FactsOf([
+            new(at, "approve_post", "post „A”", "", false, "Post ze zdjęciem potrzebuje dokładnie jednej grafiki."),
+            new(at, "reply_comment", "komentarz „ile kosztuje”", "", true, "ok"),
+            new(at, "reply_comment", "komentarz „iPhone?”", "", true, "ok"),
+        ]).Should().Equal("Odpowiedział na komentarz (×2): komentarz „ile kosztuje”, komentarz „iPhone?”");
+        MarketingBrain.FactsOf([]).Should().BeEmpty();
+        MarketingBrain.SystemPrompt(All).Should().Contain("nie pisz, co zostało zrobione").And.NotContain("co zrobiłeś");
+    }
+
     private static (ServiceProvider Sp, MarketingBrain Brain) Build()
     {
         var services = new ServiceCollection();

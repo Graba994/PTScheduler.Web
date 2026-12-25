@@ -426,6 +426,10 @@ namespace PTScheduler.Portal.Data.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
 
+                    b.Property<string>("LeadStateJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<int>("Leads")
                         .HasColumnType("integer");
 

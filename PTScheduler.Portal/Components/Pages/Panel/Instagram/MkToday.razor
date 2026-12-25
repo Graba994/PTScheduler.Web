@@ -46,7 +46,12 @@ else
             <span class="mk-brain-icon" aria-hidden="true"><i class="bi bi-cpu"></i></span>
             <div class="flex-grow-1" style="min-width:0">
                 <b>Kierownik marketingu</b> <small class="text-muted">· @When(br.At) · @br.Done @MarketingHub.Pl(br.Done, "działanie", "działania", "działań")</small>
-                <p>@br.Text</p>
+                @if (br.Facts is { } facts)
+                {
+                    <p><b>Zrobione:</b> @(facts.Count == 0 ? "nic — w tym przebiegu bez zmian." : string.Join("; ", facts) + ".")</p>
+                    @if (br.Text.Length > 0) { <p><b>Ocena:</b> @br.Text</p> }
+                }
+                else { <p>@br.Text</p> }
             </div>
             <button type="button" class="btn btn-link btn-sm" @onclick='() => Go.InvokeAsync(("automat", null))'>Dziennik</button>
         </div>
@@ -82,7 +87,7 @@ else
                 <div class="mk-item-body">
                     <span class="pp-chip pp-tone-info">Propozycja kierownika</span>
                     <b>@prop.Text</b>
-                    <span class="mk-item-detail">@When(prop.At) · kierownik nie wydaje pieniędzy — decyzja należy do Ciebie</span>
+                    <span class="mk-item-detail">@When(prop.At) · decyzja należy do Ciebie</span>
                 </div>
                 @if (pdone)
                 {

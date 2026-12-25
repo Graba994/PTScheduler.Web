@@ -35,13 +35,16 @@ public class AdsService(
     /// <summary>Plan zestawu reklam: klucz, nazwa po ludzku, zainteresowania i własne grupy odbiorców (ciepli, podobni).</summary>
     public sealed record SetPlan(string Key, string Label, List<(string Id, string Name)> Interests, List<string> Audiences);
 
-    /// <summary>Zestaw reklam w Meta z wynikami (zapisany w <see cref="AdPromotion.SetsJson"/>).</summary>
+    /// <summary>
+    /// Zestaw reklam w Meta z wynikami (zapisany w <see cref="AdPromotion.SetsJson"/>). <paramref name="LinkId"/> — własny link śledzący
+    /// zestawu testowego: po nim liczymy, z której grupy odbiorców przyszły zapisy (bez piksela).
+    /// </summary>
     public sealed record SetRow(string Key, string Label, string? AdSetId, string? AdId, decimal Spend = 0, int Impressions = 0, int Clicks = 0,
-        int Leads = 0, bool Paused = false)
-    {
-        [System.Text.Json.Serialization.JsonIgnore]
-        public decimal? CostPerLead => Leads > 0 && Spend > 0 ? Math.Round(Spend / Leads, 2) : null;
-    }
+        int Leads = 0, bool Paused = false, int? LinkId = null);
+
+    /// <summary>Wszystkie linki śledzące promocji: główny i osobne linki zestawów testowych.</summary>
+    public static List<int> LinksOf(AdPromotion p) =>
+        [.. new[] { p.LinkId }.Concat(SetsOf(p).Select(s => s.LinkId)).OfType<int>().Distinct()];
 
     /// <summary>Zestawy promocji — starsze promocje (sprzed zestawów) mają jeden, z pól AdSetId/AdId.</summary>
     public static List<SetRow> SetsOf(AdPromotion p)
@@ -131,7 +134,7 @@ public class AdsService(
     {
         await using var db = await dbFactory.CreateDbContextAsync();
         var list = await db.AdPromotions.AsNoTracking().OrderByDescending(p => p.Id).Take(100).ToListAsync();
-        var linkIds = list.Where(p => p.LinkId != null).Select(p => p.LinkId!.Value).ToList();
+        var linkIds = list.SelectMany(LinksOf).Distinct().ToList();
         var codes = await db.TrackedLinks.AsNoTracking().Where(l => linkIds.Contains(l.Id)).ToDictionaryAsync(l => l.Id, l => l.Code);
         var codeList = codes.Values.ToList();
         var tenants = await db.Tenants.AsNoTracking().Where(t => t.SignupSource != null && codeList.Contains(t.SignupSource))
@@ -139,8 +142,9 @@ public class AdsService(
         return list.Select(p =>
         {
             var code = p.LinkId is int lid ? codes.GetValueOrDefault(lid) : null;
-            var mine = tenants.Where(t => t.SignupSource == code).ToList();
-            return new Row(p, code, code is null ? 0 : mine.Count, code is null ? 0 : mine.Count(t => t.Paid));
+            var all = LinksOf(p).Select(id => codes.GetValueOrDefault(id)).OfType<string>().ToHashSet();
+            var mine = tenants.Where(t => all.Contains(t.SignupSource!)).ToList();
+            return new Row(p, code, mine.Count, mine.Count(t => t.Paid));
         }).ToList();
     }
 
@@ -234,13 +238,18 @@ public class AdsService(
         var traffic = f.Mode == "traffic";
         try
         {
-            string? link = null;
-            if (traffic)
+            var label = f.LinkLabel ?? $"Reklama: {title}";
+            async Task<(int? Id, string Url)> TrackAsync(string text)
             {
-                var (tracked, _) = await links.CreateAsync(f.LinkLabel ?? $"Reklama: {title}", "reklama", f.Target);
-                promo.LinkId = tracked?.Id;
-                link = tracked is null ? PortalUrls.Public(config).TrimEnd('/') + f.Target : links.Url(tracked.Code);
+                var (tracked, _) = await links.CreateAsync(text, "reklama", f.Target);
+                return tracked is null ? (null, PortalUrls.Public(config).TrimEnd('/') + f.Target) : (tracked.Id, links.Url(tracked.Code));
             }
+
+            // Zestawy testowe prowadzące na stronę: każdy ma własny link (i kreację z nim) — inaczej nie wiadomo, z której grupy są zapisy.
+            // Formularz kontaktowy liczy Meta osobno dla każdego zestawu, więc wystarcza mu jeden link do demo.
+            var splitLinks = traffic && !f.LeadForm && plans.Count > 1;
+            string? link = null;
+            if (traffic && !splitLinks) (promo.LinkId, link) = await TrackAsync(label);
             if (f.LeadForm)
                 promo.LeadFormId = await client.LeadFormAsync(page.ExternalId!, pageToken!, name,
                     PortalUrls.Public(config).TrimEnd('/') + "/polityka-prywatnosci", link!, ct);
@@ -248,26 +257,28 @@ public class AdsService(
             promo.CampaignId = await client.CampaignAsync(account.Id, token!, name,
                 f.LeadForm ? "OUTCOME_LEADS" : traffic ? "OUTCOME_TRAFFIC" : "OUTCOME_ENGAGEMENT", ct);
 
+            Func<string, string, Task<string>>? creative = null; // (nazwa, link) → id kreacji
             if (traffic)
             {
                 var message = LinkService.ForInstagram(post.Caption).Replace(LinkService.InstagramText, f.LeadForm ? "formularz poniżej" : "link poniżej");
                 message = message.Length > 1500 ? message[..1500] : message;
                 var headline = title.Length > 40 ? title[..40] : title;
                 if (videoId is not null)
-                    promo.CreativeId = await client.VideoCreativeAsync(account.Id, token!, name, page.ExternalId!, igUserId, message, headline,
-                        link!, videoId, videoPicture!, ct, promo.LeadFormId);
+                    creative = (n, url) => client.VideoCreativeAsync(account.Id, token!, n, page.ExternalId!, igUserId, message, headline,
+                        url, videoId, videoPicture!, ct, promo.LeadFormId);
                 else
                 {
                     var image = await ig.AssetBytesAsync(post.Assets.First(a => a.Kind == "image").Token)
                                 ?? throw new InstagramApiException("Nie znaleziono grafiki posta.");
                     var hash = await client.ImageHashAsync(account.Id, token!, image, ct);
-                    promo.CreativeId = await client.LinkCreativeAsync(account.Id, token!, name, page.ExternalId!, igUserId, message, headline,
-                        link!, hash, ct, promo.LeadFormId);
+                    creative = (n, url) => client.LinkCreativeAsync(account.Id, token!, n, page.ExternalId!, igUserId, message, headline,
+                        url, hash, ct, promo.LeadFormId);
                 }
+                if (!splitLinks) promo.CreativeId = await creative(name, link!);
             }
             else promo.CreativeId = await client.PostCreativeAsync(account.Id, token!, name, f.OnFacebook ? fbPostId : null, igMediaId, igUserId, ct);
 
-            // Jeden zestaw — albo kilka testowych z tą samą kreacją i równym podziałem budżetu.
+            // Jeden zestaw — albo kilka testowych z tą samą treścią reklamy i równym podziałem budżetu.
             var daily = SplitBudget(f.DailyBudget, plans.Count);
             var rows = new List<SetRow>();
             foreach (var plan in plans)
@@ -277,8 +288,17 @@ public class AdsService(
                     // Własne grupy (ciepli, podobni): bez zainteresowań — zawężanie tylko zmniejsza grupę.
                     AdsClient.Targeting(f.AgeMin, f.AgeMax, plan.Audiences.Count > 0 ? [] : plan.Interests, f.OnInstagram, f.OnFacebook,
                         null, cityKeys, plan.Audiences), ct, f.LeadForm ? page.ExternalId : null);
-                var adId = await client.AdAsync(account.Id, token!, setId, promo.CreativeId, setName, ct);
-                rows.Add(new SetRow(plan.Key, plan.Label, setId, adId));
+                int? setLink = null;
+                var creativeId = promo.CreativeId;
+                if (splitLinks)
+                {
+                    (setLink, var url) = await TrackAsync($"{(label.Length > 85 ? label[..85] : label)} · {plan.Label}");
+                    creativeId = await creative!(setName, url);
+                    promo.LinkId ??= setLink;
+                    promo.CreativeId ??= creativeId;
+                }
+                var adId = await client.AdAsync(account.Id, token!, setId, creativeId!, setName, ct);
+                rows.Add(new SetRow(plan.Key, plan.Label, setId, adId, LinkId: setLink));
             }
             promo.AdSetId = rows[0].AdSetId;
             promo.AdId = rows[0].AdId;
@@ -498,7 +518,7 @@ public class AdsService(
 
     /// <summary>
     /// Pobiera nowe adresy z formularzy kontaktowych (działające kampanie i do 7 dni po końcu) i przekazuje je do serii maili:
-    /// każdy dostaje link do demo, a do serii trafia tylko z zaznaczoną zgodą. Gdy wysyłka nie wyjdzie, następny przebieg spróbuje znowu.
+    /// każdy dostaje link do demo, a do serii trafia tylko z zaznaczoną zgodą. Kolejka i ponowienia: <see cref="MetaLeadImport"/>.
     /// </summary>
     public async Task<int> ImportLeadsAsync(CancellationToken ct = default)
     {
@@ -509,25 +529,52 @@ public class AdsService(
         if (promos.Count == 0) return 0;
         var (_, pageToken) = await social.FacebookPageTokenAsync();
         if (pageToken is null) return 0;
+        // Bez skonfigurowanej poczty nie zużywamy prób — adresy poczekają w Meta.
+        if (string.IsNullOrWhiteSpace(await settings.GetAsync(K.SmtpHost))) return 0;
         var imported = 0;
         foreach (var p in promos)
         {
-            List<AdsClient.Lead> list;
-            try { list = await client.LeadsAsync(p.LeadFormId!, pageToken, p.LeadsAt ?? p.CreatedAt.AddMinutes(-5), ct); }
-            catch (InstagramApiException ex) { logger.LogInformation("Meta: adresy z formularza {Id}: {Message}", p.Id, ex.Message); continue; }
             var code = p.LinkId is int lid ? (await db.TrackedLinks.AsNoTracking().FirstOrDefaultAsync(l => l.Id == lid, ct))?.Code : null;
-            foreach (var lead in list)
+            var state = MetaLeadImport.State.Parse(p.LeadStateJson);
+            try
             {
-                if (lead.Email is { Length: > 0 } mail)
+                var r = await MetaLeadImport.RunAsync(state, p.LeadsAt ?? p.CreatedAt, DateTime.UtcNow,
+                    since => client.LeadsAsync(p.LeadFormId!, pageToken, since, ct),
+                    async id =>
+                    {
+                        try { return await client.LeadAsync(id, pageToken, ct); }
+                        catch (InstagramApiException ex)
+                        {
+                            logger.LogInformation("Meta: zgłoszenie {Lead} do ponowienia: {Message}", id, ex.Message);
+                            return null;
+                        }
+                    },
+                    async lead =>
+                    {
+                        try { return await leads.CaptureAsync(lead.Email, LeadService.MetaForm, lead.Consent, null, code); }
+                        catch (Exception ex) when (ex is not OperationCanceledException)
+                        {
+                            logger.LogWarning(ex, "Meta: zgłoszenie {Lead} — błąd zapisu, ponowimy.", lead.Id);
+                            return LeadService.CaptureResult.Failed;
+                        }
+                    },
+                    async (watermark, delivered) =>
+                    {
+                        // Zapis po każdym zgłoszeniu: restart w trakcie nie wyśle drugi raz tego samego maila.
+                        if (watermark is { } at) p.LeadsAt = at;
+                        if (delivered) p.Leads++;
+                        p.LeadStateJson = state.ToJson();
+                        await db.SaveChangesAsync(CancellationToken.None);
+                    });
+                imported += r.Delivered;
+                if (r.Outage)
                 {
-                    var r = await leads.CaptureAsync(mail, LeadService.MetaForm, lead.Consent, null, code);
-                    if (r == LeadService.CaptureResult.Failed) break; // spróbujemy w następnym przebiegu
-                    if (r != LeadService.CaptureResult.Invalid) { p.Leads++; imported++; }
+                    logger.LogWarning("Meta: poczta nie wysyła — pobieranie adresów przerwane do następnego przebiegu.");
+                    break;
                 }
-                p.LeadsAt = lead.CreatedUtc;
             }
+            catch (InstagramApiException ex) { logger.LogInformation("Meta: adresy z formularza {Id}: {Message}", p.Id, ex.Message); }
         }
-        await db.SaveChangesAsync(ct);
         return imported;
     }
 }

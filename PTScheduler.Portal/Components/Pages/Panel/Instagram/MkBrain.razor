@@ -3,7 +3,7 @@
 @inject MarketingBrain Brain
 
 @* Kierownik marketingu (AI): przełącznik, uprawnienia, „Uruchom teraz”, ostatni raport i dziennik działań.
-   Pieniądze zostają przy właścicielu — reklamy i budżety kierownik tylko proponuje (w „Dziś”). *@
+   Budżety reklam zostają przy właścicielu — kierownik je tylko proponuje (w „Dziś”). Treści, które zamawia, kosztują — mówimy to wprost. *@
 
 <section class="pp-card mk-brain">
     <div class="d-flex align-items-start gap-3">
@@ -12,8 +12,13 @@
             <h2 class="pp-card-title mb-1">Kierownik marketingu (AI)</h2>
             <p class="pp-card-sub mb-0">
                 Co 2 godziny (7:00–21:00) przegląda marketing i sam decyduje: zatwierdza dobre treści, odpowiada na komentarze, zamawia filmy na luki w planie,
-                sprząta powtórki i wstrzymuje reklamy, które przepalają budżet. <b>Nie wydaje pieniędzy</b> — uruchomienie reklamy czy większy budżet
+                sprząta powtórki i wstrzymuje reklamy, które przepalają budżet. <b>Nie rusza budżetu reklam</b> — uruchomienie reklamy czy większy budżet
                 zostawia jako propozycję w „Dziś”. Nie widzi danych klientów trenerów.
+            </p>
+            <p class="pp-card-sub mt-2 mb-0">
+                <b>Co kosztuje:</b> jego własne przebiegi, zamawiane filmy, poradniki i posty oraz poprawki scenariuszy (AI w ramach miesięcznego limitu@(_aiBudget is null ? "" : $" — wykorzystane {_aiBudget}")),
+                a po akceptacji scenariusza także głos lektora u jego dostawcy. Dziennie najwyżej: @MarketingBrain.MaxFilmsPerDay filmy lub poradniki,
+                @MarketingBrain.MaxPlansPerDay uzupełnienie planu postów, @MarketingBrain.MaxRewritesPerDay poprawki.
             </p>
         </div>
         <div class="form-check form-switch fs-5 mb-0">
@@ -48,9 +53,13 @@
         }
     </div>
 
+    @if (_report?.Facts is { } facts)
+    {
+        <p class="small mt-3 mb-0"><b>Zrobione w ostatnim przebiegu:</b> @(facts.Count == 0 ? "nic — bez zmian." : string.Join("; ", facts) + ".")</p>
+    }
     @if (_report is { Text.Length: > 0 } rep)
     {
-        <blockquote class="mk-brain-report">@rep.Text</blockquote>
+        <blockquote class="mk-brain-report">@if (rep.Facts is not null) { <b>Ocena modelu: </b> }@rep.Text</blockquote>
     }
 
     @if (_log.Count > 0)
@@ -96,6 +105,7 @@
     private MarketingBrain.Report? _report;
     private List<MarketingBrain.LogEntry> _log = [];
     private string _model = "";
+    private string? _aiBudget;
     private bool _busy, _running;
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
@@ -104,6 +114,7 @@
     {
         _o = await Brain.OptionsAsync();
         _model = _o.Model;
+        _aiBudget = await Brain.AiBudgetAsync();
         _report = await Brain.LastReportAsync();
         _log = (await Brain.LogAsync()).Take(40).ToList();
     }

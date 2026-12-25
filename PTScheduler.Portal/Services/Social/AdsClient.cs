@@ -205,11 +205,27 @@ public class AdsClient(IHttpClientFactory httpFactory, IConfiguration? config = 
     {
         var since = new DateTimeOffset(DateTime.SpecifyKind(sinceUtc, DateTimeKind.Utc)).ToUnixTimeSeconds();
         var filter = Uri.EscapeDataString(JsonSerializer.Serialize(new[] { new { field = "time_created", @operator = "GREATER_THAN", value = since } }));
-        var j = await Get($"{formId}/leads", $"fields=id,created_time,field_data,custom_disclaimer_responses&limit=100&filtering={filter}", pageToken, ct);
         var list = new List<Lead>();
-        if (j.TryGetProperty("data", out var d) && d.ValueKind == JsonValueKind.Array)
-            foreach (var l in d.EnumerateArray()) list.Add(ParseLead(l));
+        string? after = null;
+        // Meta oddaje najnowsze pierwsze — bez kolejnych stron najstarsze adresy przepadłyby przy większym ruchu.
+        for (var page = 0; page < 50; page++)
+        {
+            var j = await Get($"{formId}/leads", $"fields={LeadFields}&limit=100&filtering={filter}" + (after is null ? "" : $"&after={Uri.EscapeDataString(after)}"), pageToken, ct);
+            if (j.TryGetProperty("data", out var d) && d.ValueKind == JsonValueKind.Array)
+                foreach (var l in d.EnumerateArray()) list.Add(ParseLead(l));
+            after = j.TryGetProperty("paging", out var pg) && pg.TryGetProperty("next", out _) && pg.TryGetProperty("cursors", out var cur) ? Str(cur, "after") : null;
+            if (after is null) break;
+        }
         return [.. list.OrderBy(l => l.CreatedUtc)];
+    }
+
+    private const string LeadFields = "id,created_time,field_data,custom_disclaimer_responses";
+
+    /// <summary>Jedno zgłoszenie po id (ponowienie nieudanego maila). Null — odpowiedź bez zgłoszenia.</summary>
+    public async Task<Lead?> LeadAsync(string leadId, string pageToken, CancellationToken ct = default)
+    {
+        var j = await Get(leadId, $"fields={LeadFields}", pageToken, ct);
+        return Str(j, "id") is null ? null : ParseLead(j);
     }
 
     /// <summary>Zestaw reklam (wstrzymany): dzienny budżet, termin, grupa odbiorców.</summary>
