@@ -4,10 +4,11 @@ import { sceneLayout } from "./common";
 import { FPS, Timeline } from "./types";
 import { AdShort } from "./ad/AdShort";
 import { PromoPost, PromoPostProps } from "./ad/PromoPost";
+import { Spot, SpotProps, spotFrames, spotOf, spotSize } from "./spot/Spot";
 
 type AdProps = { episodeId: string; timeline?: Timeline; assetBase?: string };
 
-/** Kompozycje Studia reklam Hantly: film 9:16 („Ad”) i grafika posta 4:5 („Post”). */
+/** Kompozycje Studia reklam Hantly: film 9:16 („Ad”) i grafika posta 4:5 („Post”) i spot („Spot”). */
 export const RemotionRoot: React.FC = () => (
   <>
     {/* Reklama 9:16 – podgląd w `npm run studio`: public/episodes/ad-demo */}
@@ -27,6 +28,17 @@ export const RemotionRoot: React.FC = () => (
         const timeline = { ...tl, ...ep, audio: tl.audio } as Timeline;
         return { durationInFrames: sceneLayout(timeline).total, props: { ...props, timeline } };
       }}
+    />
+    {/* Spot bez lektora, montowany w rytm muzyki: 9:16 albo 4:5 (treść: src/spot/spots/*.json) */}
+    <Composition
+      id="Spot"
+      component={Spot}
+      width={1080}
+      height={1920}
+      fps={FPS}
+      durationInFrames={300}
+      defaultProps={{ spot: "glowny", aspect: "9x16" } as SpotProps}
+      calculateMetadata={({ props }) => ({ durationInFrames: spotFrames(spotOf(props.spot)), ...spotSize(props.aspect) })}
     />
     {/* Grafika posta 4:5 */}
     <Still

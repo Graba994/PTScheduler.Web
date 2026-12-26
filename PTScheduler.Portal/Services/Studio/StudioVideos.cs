@@ -235,6 +235,7 @@ public class StudioVideos(
         await using var db = await dbFactory.CreateDbContextAsync();
         var v = await db.StudioVideos.FirstOrDefaultAsync(x => x.Id == id);
         if (v is null) return "Nie ma takiego filmu.";
+        if (SpotCatalog.IsSpot(v)) return "Gotowej reklamy AI nie przepisuje — wybierz inną z katalogu albo utwórz zwykły film.";
         if (v.TipKey is not null) return "Poradnik poprawiasz ręcznie — zmień tekst lektora albo napis w scenie i zapisz.";
         if (v.Status is StudioVideoStatus.Writing or StudioVideoStatus.Voicing or StudioVideoStatus.Rendering) return "Poczekaj, aż skończy się bieżący etap.";
         if (await ai.UnavailableReasonAsync() is { } reason) return reason;
@@ -252,7 +253,7 @@ public class StudioVideos(
     {
         var v = await GetAsync(id);
         if (v is null) return "Nie ma takiego filmu.";
-        if (v.Scenes.Any(s => s.NeedsVoice) || !File.Exists(Path.Combine(Dir(v), "timeline.json"))) return await ApproveScriptAsync(id);
+        if (!SpotCatalog.IsSpot(v) && (v.Scenes.Any(s => s.NeedsVoice) || !File.Exists(Path.Combine(Dir(v), "timeline.json")))) return await ApproveScriptAsync(id);
         if (await SetStatusAsync(id, StudioVideoStatus.Rendering, [StudioVideoStatus.ScriptReview, StudioVideoStatus.VideoReview, StudioVideoStatus.ReadyToPublish, StudioVideoStatus.Failed]) is { } err) return err;
         await jobs.EnqueueAsync("render", id);
         return null;
@@ -290,6 +291,7 @@ public class StudioVideos(
     {
         var v = await GetAsync(id);
         if (v is null || v.Status != StudioVideoStatus.Failed) return "Ten film nie czeka na ponowienie.";
+        if (SpotCatalog.IsSpot(v)) return await RerenderAsync(id);
         if (v.TipKey is not null && TipShots(v).Count < v.Scenes.Count(s => s.StoryJson.Contains("\"tip-step\"", StringComparison.Ordinal)))
         {
             // poradnik stanął na zrzutach z konta demo — robot jeszcze raz
@@ -558,14 +560,26 @@ public class RenderJobHandler(IDbContextFactory<PortalDbContext> dbFactory, Stud
     public async Task HandleAsync(StudioJob job, CancellationToken ct)
     {
         var v = await videos.GetAsync(job.VideoId ?? 0) ?? throw new StudioJobFatalException("Film został usunięty.");
-        // Ilustracje AI do ujęć ad-scene (raz na opis; brak = renderer pokaże tło zamiast obrazu).
-        await art.EnsureAsync(videos.Dir(v), v.Scenes.OrderBy(s => s.Order)
-            .Select(s => (s.Order, JsonNode.Parse(string.IsNullOrWhiteSpace(s.StoryJson) ? "{}" : s.StoryJson) as JsonObject ?? []))
-            .ToList(), ct);
-        await videos.WriteEpisodeAsync(v, await writer.WebsiteAsync(), ct);
-        var r = await renderer.RenderAsync(v.Slug, ct);
+        var spot = SpotCatalog.FromOrigin(v.Origin);
+        if (spot is not null)
+        {
+            Directory.CreateDirectory(videos.Dir(v));
+            await File.WriteAllTextAsync(Path.Combine(videos.Dir(v), "episode.json"), SpotCatalog.EpisodeJson(v, spot), ct);
+        }
+        else
+        {
+            // Ilustracje AI do ujęć ad-scene (raz na opis; brak = renderer pokaże tło zamiast obrazu).
+            await art.EnsureAsync(videos.Dir(v), v.Scenes.OrderBy(s => s.Order)
+                .Select(s => (s.Order, JsonNode.Parse(string.IsNullOrWhiteSpace(s.StoryJson) ? "{}" : s.StoryJson) as JsonObject ?? []))
+                .ToList(), ct);
+            await videos.WriteEpisodeAsync(v, await writer.WebsiteAsync(), ct);
+        }
+        RendererClient.RenderResult r;
+        try { r = await renderer.RenderAsync(v.Slug, ct); }
+        catch (RendererException ex) when (spot is not null && IsOldRenderer(ex.Message)) { throw new StudioJobFatalException(OldRenderer); }
 
-        var qa = (await media.SoundOptionsAsync()).Qa && await ai.UnavailableReasonAsync() is null;
+        // Gotowe reklamy były obejrzane klatka po klatce przy tworzeniu — kontrola AI tylko dla filmów ze scenariusza.
+        var qa = spot is null && (await media.SoundOptionsAsync()).Qa && await ai.UnavailableReasonAsync() is null;
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var e = await db.StudioVideos.FirstAsync(x => x.Id == v.Id, ct);
         e.VideoSeconds = Math.Round(r.DurationSeconds, 1);
@@ -580,6 +594,13 @@ public class RenderJobHandler(IDbContextFactory<PortalDbContext> dbFactory, Stud
         if (qa) await jobs.EnqueueAsync("qa", v.Id);
         else await notifier.NotifyAsync("Studio reklam: film czeka na akceptację", $"„{v.Title}” ({r.DurationSeconds:0} s) — obejrzyj i zaakceptuj.", v.Id);
     }
+
+    /// <summary>Starszy renderer nie zna formatu „spot”: „Nieznany format filmu” albo szuka głosu, którego ten film nie ma.</summary>
+    public static bool IsOldRenderer(string message) =>
+        message.Contains("Nieznany format", StringComparison.Ordinal) || message.Contains("timeline.json", StringComparison.Ordinal) || message.Contains("Nie ma spotu", StringComparison.Ordinal);
+
+    public const string OldRenderer =
+        "Serwer renderujący filmy jest starszy niż Portal i nie zna gotowych reklam. Zaktualizuj go (deploy/update-renderer.sh albo skrypt domowy), potem kliknij „Ponów”.";
 }
 
 /// <summary>„qa”: AI ogląda klatki kontrolne i zgłasza usterki. Błąd kontroli nie blokuje filmu.</summary>

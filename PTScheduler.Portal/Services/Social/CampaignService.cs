@@ -60,8 +60,17 @@ public class CampaignService(
 
     public static readonly string[] Cities = ["Warszawa", "Kraków", "Wrocław", "Poznań", "Gdańsk", "Łódź", "Katowice", "Lublin"];
 
+    /// <summary>Szablon głównej kampanii: film ze Studia i zestawy testowe włączone od razu.</summary>
+    public const string Poland = "polska";
+
     public static readonly Template[] Templates =
     [
+        new(Poland, "polecana na początek", "Trenerzy — cała Polska", "Główny film sprzedażowy do trenerów personalnych na Facebooku i Instagramie, z testem trzech grup odbiorców.", "demo", "meta", 30, 10,
+        [
+            new("Najwięcej dźwigasz po treningu", "Aplikacja dla trenera personalnego: zapisy, pakiety, płatności i plany. Klienci umawiają się sami. Zobacz demo — bez zakładania konta."),
+            new("Aplikacja dla trenera personalnego", "Koniec z „masz coś wolnego w środę?”. Klienci widzą wolne terminy i stan pakietu w swoim telefonie. Otwórz demo i sprawdź."),
+            new("Twoi klienci zapiszą się sami", "Ty ustawiasz godziny, oni wybierają termin. Pakiet liczy się sam, a zaległości widać od razu. Zobacz, jak to działa.")
+        ]),
         new("odliczanie", "przed startem", "Odliczanie do startu", "Zapisz się na listę — dostaniesz wiadomość w dniu startu.", "lista", "meta", 30, 21,
         [
             new("Startujemy już niedługo", "Grafik, płatności i przypomnienia w jednej aplikacji dla trenera. Zapisz się na listę — damy znać w dniu startu."),
@@ -145,6 +154,7 @@ public class CampaignService(
         return new AdCampaign
         {
             Name = t.Name, Template = t.Key, Goal = t.Goal, Platforms = t.Platforms, DailyBudget = t.Daily, Days = t.Days, Warm = t.Key == "ciepli",
+            AgeMax = t.Key == Poland ? 55 : new AdCampaign().AgeMax, TestSets = t.Key == Poland, Visual = t.Key == Poland ? "film" : new AdCampaign().Visual,
             Headline = t.Variants[0].Headline, Body = t.Variants[0].Body
         };
     }

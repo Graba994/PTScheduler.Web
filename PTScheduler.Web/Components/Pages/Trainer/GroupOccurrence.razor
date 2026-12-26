@@ -125,8 +125,8 @@ else
                                 @if (past)
                                 {
                                     <div class="gc-att" role="group" aria-label="Obecność">
-                                        <button class="@(p.Status == SessionStatus.Completed ? "on yes" : "")" @onclick="() => AttendAsync(p, true)" disabled="@_busy"><i class="bi bi-check-lg"></i>Był</button>
-                                        <button class="@(p.Status == SessionStatus.NoShow ? "on no" : "")" @onclick="() => AttendAsync(p, false)" disabled="@_busy"><i class="bi bi-x-lg"></i>Nie był</button>
+                                        <button class="@(p.Status == SessionStatus.Completed ? "on yes" : "")" @onclick="() => AttendAsync(p, true)" disabled="@_busy"><i class="bi bi-check-lg"></i>Obecność</button>
+                                        <button class="@(p.Status == SessionStatus.NoShow ? "on no" : "")" @onclick="() => AttendAsync(p, false)" disabled="@_busy"><i class="bi bi-x-lg"></i>Nieobecność</button>
                                     </div>
                                     @if (p.Status == SessionStatus.Completed && !p.FromPackage && p.PaidAt is null && _occ.PricePerPerson is > 0)
                                     {

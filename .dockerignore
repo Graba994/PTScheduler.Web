@@ -12,4 +12,5 @@ HASLA.txt
 **/node_modules/
 studio/public/
 !studio/public/fonts/
+!studio/public/spots/
 studio/out/

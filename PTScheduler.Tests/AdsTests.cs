@@ -101,6 +101,11 @@ public class AdsTests
         fake.Calls[1].Url.Should().Contain("fields=status,picture");
         fake.Calls[2].Body.Should().Contain("\"video_data\"").And.Contain("\"video_id\":\"v1\"").And.Contain("\"type\":\"SIGN_UP\"")
             .And.Contain("\"image_url\":\"https://cdn.example/v1.jpg\"").And.NotContain("instagram_user_id");
+        // demo bez zakładania konta: inny przycisk niż przy rejestracji
+        await ads.VideoCreativeAsync("act_1", "T", "Hantly", "555", null, "Opis", "Tytuł", "https://hantly.pl/go/abc", "v1", "https://cdn.example/v1.jpg", signUp: false);
+        fake.Calls[^1].Body.Should().Contain("\"type\":\"LEARN_MORE\"").And.NotContain("SIGN_UP");
+        new AdsService.Form(1, "traffic", 20, 1, 22, 45, [], true, true, Target: "/promo/START?dalej=/demo").SignUpButton.Should().BeFalse();
+        new AdsService.Form(1, "traffic", 20, 1, 22, 45, [], true, true).SignUpButton.Should().BeTrue();
         fake.Calls.Should().OnlyContain(c => !c.Body.Contains("status=ACTIVE"));
     }
 }

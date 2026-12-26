@@ -85,6 +85,24 @@ public class AdsClient(IHttpClientFactory httpFactory, IConfiguration? config = 
         return list;
     }
 
+    /// <summary>Stanowisko z profilu zapisujemy obok zainteresowań z tym przedrostkiem w id (kampania trzyma jedną listę odbiorców).</summary>
+    public const string JobPrefix = "stanowisko:";
+    public static bool IsJob(string id) => id.StartsWith(JobPrefix, StringComparison.Ordinal);
+    /// <summary>Nazwa do pokazania w panelu.</summary>
+    public static string AudienceLabel(string id, string name) => IsJob(id) ? $"{name} (stanowisko)" : name;
+
+    /// <summary>Stanowiska pracy z profili („Personal trainer”) — wyszukiwarka odbiorców konta reklamowego.</summary>
+    public async Task<List<Interest>> JobTitlesAsync(string act, string query, string token, CancellationToken ct = default)
+    {
+        var j = await Get($"{act}/targetingsearch", $"q={Uri.EscapeDataString(query)}&limit_type=work_positions&limit=10&locale=pl_PL", token, ct);
+        var list = new List<Interest>();
+        if (j.TryGetProperty("data", out var d) && d.ValueKind == JsonValueKind.Array)
+            foreach (var i in d.EnumerateArray())
+                if (Str(i, "id") is { Length: > 0 } id && Str(i, "type") is null or "work_positions")
+                    list.Add(new(JobPrefix + Str(i, "id"), Str(i, "name") ?? "", i.TryGetProperty("audience_size_upper_bound", out var u) && u.TryGetInt64(out var n) ? n : null));
+        return list;
+    }
+
     /// <summary>Kampania (wstrzymana). traffic → OUTCOME_TRAFFIC, boost → OUTCOME_ENGAGEMENT.</summary>
     public Task<string> CampaignAsync(string act, string token, string name, bool traffic, CancellationToken ct = default) =>
         CampaignAsync(act, token, name, traffic ? "OUTCOME_TRAFFIC" : "OUTCOME_ENGAGEMENT", ct);
@@ -122,8 +140,12 @@ public class AdsClient(IHttpClientFactory httpFactory, IConfiguration? config = 
             ["publisher_platforms"] = platforms,
             ["targeting_automation"] = new { advantage_audience = 0 }
         };
-        var list = interests.Select(i => new { id = i.Id, name = i.Name }).ToList();
-        if (list.Count > 0) t["flexible_spec"] = new[] { new { interests = list } };
+        // Jeden element flexible_spec: zainteresowania LUB stanowiska (osobne elementy oznaczałyby „jedno i drugie naraz”).
+        var picked = interests.ToList();
+        var spec = new Dictionary<string, object>();
+        if (picked.Where(i => !IsJob(i.Id)).Select(i => new { id = i.Id, name = i.Name }).ToList() is { Count: > 0 } topics) spec["interests"] = topics;
+        if (picked.Where(i => IsJob(i.Id)).Select(i => new { id = i.Id[JobPrefix.Length..], name = i.Name }).ToList() is { Count: > 0 } jobs) spec["work_positions"] = jobs;
+        if (spec.Count > 0) t["flexible_spec"] = new[] { spec };
         var audiences = new[] { customAudienceId }.Concat(moreAudiences ?? []).OfType<string>().Where(a => a.Length > 0).Distinct().ToList();
         if (audiences.Count > 0) t["custom_audiences"] = audiences.Select(id => new { id }).ToArray();
         return JsonSerializer.Serialize(t);
@@ -295,7 +317,7 @@ public class AdsClient(IHttpClientFactory httpFactory, IConfiguration? config = 
 
     /// <summary>Kreacja „ruch na stronę”: grafika, tekst, link (śledzący) i przycisk „Zarejestruj się”.</summary>
     public async Task<string> LinkCreativeAsync(string act, string token, string name, string pageId, string? instagramUserId, string message,
-        string headline, string link, string imageHash, CancellationToken ct = default, string? leadFormId = null)
+        string headline, string link, string imageHash, CancellationToken ct = default, string? leadFormId = null, bool signUp = true)
     {
         var spec = new Dictionary<string, object>
         {
@@ -303,7 +325,7 @@ public class AdsClient(IHttpClientFactory httpFactory, IConfiguration? config = 
             ["link_data"] = new
             {
                 link, message, name = headline, image_hash = imageHash,
-                call_to_action = Cta(link, leadFormId)
+                call_to_action = Cta(link, leadFormId, signUp)
             }
         };
         if (instagramUserId is { Length: > 0 }) spec["instagram_user_id"] = instagramUserId;
@@ -326,7 +348,7 @@ public class AdsClient(IHttpClientFactory httpFactory, IConfiguration? config = 
 
     /// <summary>Kreacja „ruch na stronę” z filmem: film, okładka, tekst, link (śledzący) i przycisk „Zarejestruj się”.</summary>
     public async Task<string> VideoCreativeAsync(string act, string token, string name, string pageId, string? instagramUserId, string message,
-        string headline, string link, string videoId, string imageUrl, CancellationToken ct = default, string? leadFormId = null)
+        string headline, string link, string videoId, string imageUrl, CancellationToken ct = default, string? leadFormId = null, bool signUp = true)
     {
         var spec = new Dictionary<string, object>
         {
@@ -334,7 +356,7 @@ public class AdsClient(IHttpClientFactory httpFactory, IConfiguration? config = 
             ["video_data"] = new
             {
                 video_id = videoId, message, title = headline, image_url = imageUrl,
-                call_to_action = Cta(link, leadFormId)
+                call_to_action = Cta(link, leadFormId, signUp)
             }
         };
         if (instagramUserId is { Length: > 0 }) spec["instagram_user_id"] = instagramUserId;
@@ -342,10 +364,13 @@ public class AdsClient(IHttpClientFactory httpFactory, IConfiguration? config = 
                ?? throw new InstagramApiException("Meta nie zwróciła id kreacji.");
     }
 
-    /// <summary>Przycisk „Zarejestruj się”: link (śledzący) albo formularz kontaktowy Meta.</summary>
-    private static object Cta(string link, string? leadFormId) => leadFormId is { Length: > 0 }
+    /// <summary>
+    /// Przycisk reklamy: „Zarejestruj się” (konto, lista, formularz Meta) albo „Dowiedz się więcej”, gdy link prowadzi do demo —
+    /// tam nic się nie zakłada, więc „Zarejestruj się” zniechęcałoby i obiecywało nie to.
+    /// </summary>
+    private static object Cta(string link, string? leadFormId, bool signUp) => leadFormId is { Length: > 0 }
         ? new { type = "SIGN_UP", value = (object)new { lead_gen_form_id = leadFormId } }
-        : new { type = "SIGN_UP", value = (object)new { link } };
+        : new { type = signUp ? "SIGN_UP" : "LEARN_MORE", value = (object)new { link } };
 
     /// <summary>Kreacja „podbicie posta”: istniejący post z Facebooka (object_story_id) albo z Instagrama (source_instagram_media_id).</summary>
     public async Task<string> PostCreativeAsync(string act, string token, string name, string? facebookPostId, string? instagramMediaId,
