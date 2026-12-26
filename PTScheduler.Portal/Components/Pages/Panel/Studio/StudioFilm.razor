@@ -35,7 +35,7 @@ else
         <div class="min-w-0">
             <h1 class="fm-title">@(string.IsNullOrWhiteSpace(_v.Title) ? "Nowa reklama" : _v.Title)</h1>
             <div class="small text-muted">
-                @(Tip is not null ? $"Poradnik 30 s · {TipCatalog.RoleLabel(Tip)}" : "Film 9:16")@(_v.Manual && Tip is null ? " · ręcznie" : "")@(_v.Garmin ? " · z Garminem" : "")@(_v.AllowSimilar ? " · może być podobny" : "") · @InstagramRules.ToWarsaw(_v.CreatedAt).ToString("dd.MM.yyyy HH:mm")
+                @(Tip is not null ? $"Poradnik 30 s · {TipCatalog.RoleLabel(Tip)}" : SpotCatalog.FromOrigin(_v.Origin) is { } spotRef ? $"Reklama {SpotCatalog.AspectLabel(spotRef.Aspect)}" : "Film 9:16")@(_v.Manual && Tip is null && !SpotCatalog.IsSpot(_v) ? " · ręcznie" : "")@(_v.Garmin ? " · z Garminem" : "")@(_v.AllowSimilar && !SpotCatalog.IsSpot(_v) ? " · może być podobny" : "") · @InstagramRules.ToWarsaw(_v.CreatedAt).ToString("dd.MM.yyyy HH:mm")
                 @if (_v.VideoSeconds is { } sec) { <span> · @sec.ToString("0") s</span> }
             </div>
         </div>
@@ -67,7 +67,16 @@ else
 
     <div class="fm-layout">
         <div class="fm-main">
-            @if (_v.Scenes.Count == 0)
+            @if (SpotCatalog.FromOrigin(_v.Origin) is { } spot)
+            {
+                <div class="pp-card">
+                    <h2 class="pp-card-title mb-1">Gotowa reklama</h2>
+                    <p class="pp-card-sub mb-2">@spot.Spot.Who · @SpotCatalog.AspectLabel(spot.Aspect) · @spot.Spot.Seconds.ToString("0") s · zakończenie: @(spot.Signup ? "Zacznij za darmo" : "Zobacz demo")</p>
+                    <p class="mb-2">@spot.Spot.Text</p>
+                    <p class="small text-muted mb-0">Bez lektora i bez AI. Ekrany pochodzą z konta demo, muzyka jest własna. Inny format albo zakończenie zamówisz w „Utwórz → Gotowa reklama”.</p>
+                </div>
+            }
+            else if (_v.Scenes.Count == 0)
             {
                 <div class="pp-card"><div class="pp-empty"><i class="bi bi-pencil"></i><div class="pp-empty-title">Scenariusz jeszcze powstaje</div><p>Strona odświeża się sama.</p></div></div>
             }
@@ -244,8 +253,11 @@ else
                 {
                     <div class="fm-action-title">Obejrzyj film</div>
                     <button class="btn btn-success w-100 mb-2" @onclick="ApproveVideoAsync" disabled="@_busy"><i class="bi bi-check-lg me-1"></i>Akceptuję film</button>
-                    @FixBox()
-                    <p class="small text-muted mt-2 mb-0">Drobne zmiany zrobisz sam w scenach — „Zapisz i wyrenderuj ponownie”, bez nowego głosu dla reszty.</p>
+                    @if (!SpotCatalog.IsSpot(_v))
+                    {
+                        @FixBox()
+                        <p class="small text-muted mt-2 mb-0">Drobne zmiany zrobisz samodzielnie w scenach — „Zapisz i wyrenderuj ponownie”, bez nowego głosu dla reszty.</p>
+                    }
                 }
                 else if (_v.Status is StudioVideoStatus.ReadyToPublish or StudioVideoStatus.Published)
                 {
@@ -286,7 +298,7 @@ else
                 }
             </div>
 
-            @if (!Working && _hasVideo)
+            @if (!Working && _hasVideo && !SpotCatalog.IsSpot(_v))
             {
                 <details class="fm-more">
                     <summary>Muzyka tego filmu</summary>

@@ -145,7 +145,9 @@ async function receiveFile(req, p) {
   const st = await fs.stat(p);
   return { size: st.size };
 }
+const isSpot = (episode) => episode.format === "spot";
 const compositionOf = (episode) => {
+  if (isSpot(episode)) return "Spot";
   if ((episode.format ?? "ad") !== "ad") throw httpError(400, `Nieznany format filmu: ${episode.format}`);
   return "Ad";
 };
@@ -180,24 +182,30 @@ function enqueue(name, fn) {
   return job;
 }
 
-async function render(slug) {
-  const dir = episodeDir(slug);
-  const episode = JSON.parse(await fs.readFile(path.join(dir, "episode.json"), "utf8"));
+const spotProps = (episode) => {
+  if (!/^[a-z0-9-]{1,40}$/.test(episode.spot ?? "")) throw httpError(400, "Niepoprawna nazwa gotowej reklamy.");
+  return { spot: episode.spot, aspect: episode.aspect === "4x5" ? "4x5" : "9x16" };
+};
+
+/** Film z lektorem: głos musi pasować do scen i nie może być pusty. */
+async function adProps(slug, dir, episode) {
   const timeline = JSON.parse(await fs.readFile(path.join(dir, "timeline.json"), "utf8"));
   if (!Array.isArray(timeline.audio) || timeline.audio.length !== episode.scenes.length)
     throw httpError(409, "Głos nie pasuje do scen – najpierw wygeneruj głos.");
-
   for (const [i, take] of timeline.audio.entries()) {
     if (!/^scene-\d+\.mp3$/.test(take?.file ?? "")) throw httpError(409, "Niepoprawna nazwa nagrania.");
     await checkAudio(path.join(dir, take.file), `Scena ${i+1}`);
   }
+  return { episodeId: slug, timeline: { ...episode, audio: timeline.audio }, assetBase: `${SELF}/files/episodes/${slug}/` };
+}
+
+async function render(slug) {
+  const dir = episodeDir(slug);
+  const episode = JSON.parse(await fs.readFile(path.join(dir, "episode.json"), "utf8"));
+  // Gotowa reklama (spot): treść i dźwięk są w paczce renderera, z Portalu przychodzi tylko który film i w jakim formacie
+  const inputProps = isSpot(episode) ? spotProps(episode) : await adProps(slug, dir, episode);
   const { selectComposition, renderMedia } = await import("@remotion/renderer");
   const serveUrl = await getBundle();
-  const inputProps = {
-    episodeId: slug,
-    timeline: { ...episode, audio: timeline.audio },
-    assetBase: `${SELF}/files/episodes/${slug}/`,
-  };
   const compositionId = compositionOf(episode);
   const composition = await selectComposition({ serveUrl, id: compositionId, inputProps });
   const tmp = path.join(dir, `video.tmp.mp4`);

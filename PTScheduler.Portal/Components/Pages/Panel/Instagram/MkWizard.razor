@@ -3,6 +3,8 @@
 @layout AdminLayout
 @attribute [Authorize(Roles = "Admin")]
 @using PTScheduler.Portal.Services.Social
+@using PTScheduler.Portal.Services.Studio
+@using PTScheduler.Portal.Components.Pages.Panel.Studio
 @inject CampaignService Campaigns
 @inject PromotionService Promos
 @inject AdsService Ads
@@ -86,11 +88,19 @@
                         }
                     </div>
                     @if (_cities.Count > 0) { <p class="mkt-note mt-n2 mb-3">Meta pokaże reklamę osobom mieszkającym albo przebywającym w promieniu @AdsClient.CityRadiusKm km od wybranych miast.</p> }
-                    <div class="pp-label">Zainteresowania (Meta)</div>
+                    <div class="pp-label">Zainteresowania i stanowiska (Meta)</div>
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                        <span class="small text-muted">Dobierz za mnie:</span>
+                        @foreach (var g in TrainerAudience.Groups)
+                        {
+                            <button type="button" class="btn btn-outline-primary btn-sm" title="@g.Text" disabled="@_busy" @onclick="() => PickAudienceAsync(g.Key)"><i class="bi bi-bullseye me-1"></i>@g.Label</button>
+                        }
+                    </div>
+                    <p class="mkt-note mb-2">Bierzemy tylko to, co Meta ma teraz w ofercie i co pasuje do zawodu — bez szerokiego „Fitness”, bo to głównie osoby, które ćwiczą. Hashtagów w reklamach wybrać się nie da; działają tylko w opisach postów.</p>
                     <div class="mkt-pills mb-2">
                         @foreach (var i in _interests)
                         {
-                            <button type="button" class="mkt-pill on" title="Usuń" @onclick="() => _interests.Remove(i)">@i.Name <i class="bi bi-x"></i></button>
+                            <button type="button" class="mkt-pill on" title="Usuń" @onclick="() => _interests.Remove(i)">@AdsClient.AudienceLabel(i.Id, i.Name) <i class="bi bi-x"></i></button>
                         }
                     </div>
                     <div class="d-flex gap-2 mb-1" style="max-width:520px">
@@ -102,7 +112,7 @@
                     <div class="mkt-pills mb-3">
                         @foreach (var r in _interestResults.Where(r => !_interests.Any(i => i.Id == r.Id)))
                         {
-                            <button type="button" class="mkt-pill" @onclick="() => _interests.Add((r.Id, r.Name))">+ @r.Name</button>
+                            <button type="button" class="mkt-pill" @onclick="() => _interests.Add((r.Id, r.Name))">+ @AdsClient.AudienceLabel(r.Id, r.Name)</button>
                         }
                     </div>
                     <div class="pp-label">Wiek</div>
@@ -154,11 +164,11 @@
                     }
                     else
                     {
-                        @if (_films.Count == 0) { <p class="pp-card-sub">Nie ma gotowych filmów — przygotuj je w <a href="/panel/studio">Studiu</a>.</p> }
+                        @if (_films.Count == 0) { <p class="pp-card-sub">Nie ma jeszcze zaakceptowanych filmów. Wybierz gotową reklamę — zrobi się sama w kilka minut, zaakceptuj ją w „Dziś” i wróć do tego szkicu.</p><SpotPicker Compact /> }
                         <div class="mkt-options">
                             @foreach (var f in _films)
                             {
-                                <button type="button" class="mkt-option @(_c.FilmId == f.Id ? "on" : "")" @onclick="() => _c.FilmId = f.Id"><strong>@(string.IsNullOrWhiteSpace(f.Title) ? $"Film #{f.Id}" : f.Title)</strong><span>9:16 · ze Studia</span></button>
+                                <button type="button" class="mkt-option @(_c.FilmId == f.Id ? "on" : "")" @onclick="() => _c.FilmId = f.Id"><strong>@(string.IsNullOrWhiteSpace(f.Title) ? $"Film #{f.Id}" : f.Title)</strong><span>@FilmNote(f)</span></button>
                             }
                         </div>
                     }
@@ -311,7 +321,10 @@
     private static readonly System.Globalization.CultureInfo Pl = new("pl-PL");
 
     private bool Created => _c.Status != AdCampaignStatus.Draft;
-    private string CtaLabel => _c.Goal switch { "demo" => "Zobacz demo", "rejestracje" => "Załóż konto", _ => "Zapisz się" };
+    private string CtaLabel => _c.Goal switch { "demo" => "Dowiedz się więcej", _ => "Zarejestruj się" };
+
+    private static string FilmNote(StudioVideo f) => SpotCatalog.FromOrigin(f.Origin) is { } r
+        ? $"{SpotCatalog.AspectLabel(r.Aspect)} · gotowa reklama · {r.Spot.Who.ToLowerInvariant()}" : "9:16 · ze Studia";
 
     private void PickGoal(string key)
     {
@@ -354,6 +367,9 @@
         _films = await db.StudioVideos.AsNoTracking()
             .Where(v => v.Status == StudioVideoStatus.ReadyToPublish || v.Status == StudioVideoStatus.Published)
             .OrderByDescending(v => v.Id).Take(20).ToListAsync();
+        // Główna kampania: podpowiadamy główny film, jeśli jest już zaakceptowany (do zmiany w kroku „Kreacja”).
+        if (_c is { Id: 0, Template: CampaignService.Poland, FilmId: null })
+            _c.FilmId = _films.FirstOrDefault(f => SpotCatalog.FromOrigin(f.Origin) is { Spot.Main: true, Spot.Audience: "personalni" })?.Id;
         if (_c.PromotionId is int pid) _promotion = await db.AdPromotions.AsNoTracking().FirstOrDefaultAsync(p => p.Id == pid);
         _sets = _promotion is null ? [] : await Campaigns.SetStatsAsync(_promotion);
         _room = await Campaigns.RoomAsync(_c.Id == 0 ? null : _c.Id);
@@ -420,10 +436,22 @@
         _step = step;
     }
 
+    /// <summary>„Dobierz za mnie”: zainteresowania zawodowe i stanowiska dla wybranej grupy trenerów (do ręcznej poprawki).</summary>
+    private async Task PickAudienceAsync(string group)
+    {
+        _busy = true;
+        _interestError = null;
+        var (items, error) = await Ads.TrainerAudienceAsync(group);
+        _busy = false;
+        if (items.Count == 0) { _interestError = $"Dobór odbiorców działa po połączeniu konta reklamowego Meta ({error?.TrimEnd('.')}). Możesz to pominąć."; return; }
+        _interests = items;
+        _interestResults = [];
+    }
+
     private async Task SearchInterestsAsync()
     {
         var (items, error) = await Ads.InterestsAsync(_interestQuery);
-        _interestResults = items.Take(12).ToList();
+        _interestResults = items.Take(16).ToList();
         _interestError = error is null ? (items.Count == 0 ? "Nic nie znaleziono." : null) : $"Wyszukiwanie zainteresowań działa po połączeniu konta reklamowego Meta ({error}). Możesz to pominąć.";
     }
 
@@ -495,6 +523,10 @@
         if (_c.Visual == "grafika" && _c.ImageId is int img)
         {
             <img src="/api/panel/library/@(img).jpg?w=480" alt="" />
+        }
+        else if (_c.Visual == "film" && _c.FilmId is int film)
+        {
+            <video src="/api/panel/studio/film/@film/video.mp4#t=1.5" muted autoplay loop playsinline preload="metadata" aria-hidden="true"></video>
         }
     };
 

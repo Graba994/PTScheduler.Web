@@ -1,0 +1,77 @@
+@using PTScheduler.Portal.Services
+@using PTScheduler.Portal.Services.Studio
+@inject SpotVideos Spots
+@inject RegistrationLockService Registration
+
+@* Gotowe reklamy bez lektora: wybierasz film i format, renderer składa go w kilka minut, a film wraca do akceptacji jak każdy inny.
+   Katalog: SpotCatalog. Używane w oknie „Utwórz”, w Studiu i w kreatorze kampanii (Compact — tylko filmy główne). *@
+
+@if (_message is not null)
+{
+    <div class="alert @(_ok ? "alert-success" : "alert-danger") py-2 small mb-2" role="status">@_message@if (_ok && _id > 0) { <text> </text><a href="/panel/studio/film/@_id">Otwórz film</a> }</div>
+}
+<div class="sp-list">
+    @foreach (var s in SpotCatalog.All.Where(s => !Compact || s.Main))
+    {
+        var spot = s;
+        var made = _made.GetValueOrDefault(spot.Key) ?? [];
+        <article class="sp-item" @key="spot.Key">
+            <div class="sp-text">
+                <b>@spot.Title</b>
+                <span class="sp-who">@spot.Who · @spot.Seconds.ToString("0") s@(spot.Main ? "" : " · krótka")</span>
+                <p>@spot.Text</p>
+                @foreach (var v in made.Take(3))
+                {
+                    <a class="sp-made" href="/panel/studio/film/@v.Id">@SpotCatalog.AspectLabel(SpotCatalog.FromOrigin(v.Origin)!.Aspect): @Label(v.Status)</a>
+                }
+            </div>
+            <div class="sp-actions">
+                <button type="button" class="btn btn-primary btn-sm" disabled="@_busy" @onclick="() => MakeAsync(spot.Key, SpotCatalog.Wide)">9:16</button>
+                <button type="button" class="btn btn-outline-primary btn-sm" disabled="@_busy" @onclick="() => MakeAsync(spot.Key, SpotCatalog.Feed)">4:5</button>
+            </div>
+        </article>
+    }
+</div>
+<label class="form-check mt-2 small">
+    <input type="checkbox" class="form-check-input" @bind="_signup" />
+    <span class="form-check-label">Zakończenie „Zacznij za darmo” zamiast „Zobacz demo” @if (_closed) { <span class="text-muted">— zapisy są jeszcze zamknięte, na razie lepsze jest demo</span> }</span>
+</label>
+<p class="small text-muted mb-0 mt-1">9:16 pasuje wszędzie: do Rolek, Relacji i aktualności (napisy mieszczą się też po przycięciu). 4:5 zajmuje w aktualnościach cały kadr.</p>
+
+@code {
+    [Parameter] public bool Compact { get; set; }
+    /// <summary>Zamówiono film (np. okno „Utwórz” może się zamknąć).</summary>
+    [Parameter] public EventCallback<int> Made { get; set; }
+
+    private Dictionary<string, List<StudioVideo>> _made = [];
+    private bool _busy, _signup, _closed, _ok;
+    private string? _message;
+    private int _id;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _made = await Spots.MadeAsync();
+        _closed = (await Registration.GetAsync()).Closed;
+        _signup = !_closed;
+    }
+
+    private async Task MakeAsync(string key, string aspect)
+    {
+        _busy = true;
+        var (id, error) = await Spots.CreateAsync(key, aspect, _signup);
+        _made = await Spots.MadeAsync();
+        _busy = false;
+        (_ok, _id, _message) = (error is null, id, error ?? "Film się składa — za kilka minut trafi do „Dziś” do akceptacji.");
+        if (error is null) await Made.InvokeAsync(id);
+    }
+
+    private static string Label(StudioVideoStatus s) => s switch
+    {
+        StudioVideoStatus.Rendering => "składa się…",
+        StudioVideoStatus.VideoReview => "czeka na akceptację",
+        StudioVideoStatus.ReadyToPublish => "gotowy",
+        StudioVideoStatus.Published => "opublikowany",
+        StudioVideoStatus.Failed => "błąd — otwórz",
+        _ => "otwórz",
+    };
+}

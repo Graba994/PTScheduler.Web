@@ -24,6 +24,7 @@ public static class StudioRegistration
         services.AddScoped<StudioVideos>();
         services.AddScoped<HomeVideoMover>();
         services.AddScoped<TipVideos>();
+        services.AddScoped<SpotVideos>();
 
         services.AddScoped<IStudioJobHandler, SoundsJobHandler>();
         services.AddScoped<IStudioJobHandler, ScreensJobHandler>();

@@ -30,7 +30,11 @@ public class AdsService(
     public sealed record Form(int PostId, string Mode, decimal DailyBudget, int Days, int AgeMin, int AgeMax,
         List<(string Id, string Name)> Interests, bool OnInstagram, bool OnFacebook, DateTime? StartUtc = null,
         string Target = "/register", string? LinkLabel = null, string? VideoUrl = null, string? AudienceId = null,
-        List<string>? Cities = null, List<SetPlan>? Sets = null, bool LeadForm = false);
+        List<string>? Cities = null, List<SetPlan>? Sets = null, bool LeadForm = false)
+    {
+        /// <summary>Link do demo dostaje przycisk „Dowiedz się więcej”, reszta — „Zarejestruj się”.</summary>
+        public bool SignUpButton => !Target.Contains("/demo", StringComparison.Ordinal);
+    }
 
     /// <summary>Plan zestawu reklam: klucz, nazwa po ludzku, zainteresowania i własne grupy odbiorców (ciepli, podobni).</summary>
     public sealed record SetPlan(string Key, string Label, List<(string Id, string Name)> Interests, List<string> Audiences);
@@ -126,7 +130,36 @@ public class AdsService(
         if (string.IsNullOrWhiteSpace(query) || query.Trim().Length < 2) return ([], null);
         var (token, _) = await social.MetaUserTokenAsync();
         if (token is null) return ([], "Brak ważnego tokenu Meta.");
-        try { return (await client.InterestsAsync(query.Trim(), token), null); }
+        try { return ([.. await JobTitlesAsync(query, token), .. await client.InterestsAsync(query.Trim(), token)], null); }
+        catch (InstagramApiException ex) { return ([], ex.Message); }
+    }
+
+    /// <summary>Stanowiska — dodatek: konto bez tej opcji (albo jeszcze niewybrane) po prostu nic tu nie znajdzie.</summary>
+    private async Task<List<AdsClient.Interest>> JobTitlesAsync(string query, string token)
+    {
+        if (await AccountIdAsync() is not { Length: > 0 } act) return [];
+        try { return await client.JobTitlesAsync(act, query.Trim(), token); }
+        catch (InstagramApiException ex)
+        {
+            logger.LogInformation("Meta: wyszukiwanie stanowisk niedostępne: {Message}", ex.Message);
+            return [];
+        }
+    }
+
+    /// <summary>Gotowy dobór odbiorców dla grupy trenerów (zainteresowania zawodowe i stanowiska, które Meta ma teraz w ofercie).</summary>
+    public async Task<(List<(string Id, string Name)> Items, string? Error)> TrainerAudienceAsync(string? group)
+    {
+        var (token, _) = await social.MetaUserTokenAsync();
+        if (token is null) return ([], "Brak ważnego tokenu Meta.");
+        var g = TrainerAudience.Find(group);
+        try
+        {
+            var interests = await Task.WhenAll(g.Interests.Select(q => client.InterestsAsync(q, token)));
+            var jobs = new List<AdsClient.Interest>();
+            foreach (var q in g.Jobs) jobs.AddRange(await JobTitlesAsync(q, token));
+            var picked = TrainerAudience.Pick(g, jobs.Concat(interests.SelectMany(x => x)));
+            return (picked, picked.Count == 0 ? "Meta nie ma teraz pasujących zainteresowań ani stanowisk — zostaw pole puste (szeroko) albo wyszukaj ręcznie." : null);
+        }
         catch (InstagramApiException ex) { return ([], ex.Message); }
     }
 
@@ -265,14 +298,14 @@ public class AdsService(
                 var headline = title.Length > 40 ? title[..40] : title;
                 if (videoId is not null)
                     creative = (n, url) => client.VideoCreativeAsync(account.Id, token!, n, page.ExternalId!, igUserId, message, headline,
-                        url, videoId, videoPicture!, ct, promo.LeadFormId);
+                        url, videoId, videoPicture!, ct, promo.LeadFormId, f.SignUpButton);
                 else
                 {
                     var image = await ig.AssetBytesAsync(post.Assets.First(a => a.Kind == "image").Token)
                                 ?? throw new InstagramApiException("Nie znaleziono grafiki posta.");
                     var hash = await client.ImageHashAsync(account.Id, token!, image, ct);
                     creative = (n, url) => client.LinkCreativeAsync(account.Id, token!, n, page.ExternalId!, igUserId, message, headline,
-                        url, hash, ct, promo.LeadFormId);
+                        url, hash, ct, promo.LeadFormId, f.SignUpButton);
                 }
                 if (!splitLinks) promo.CreativeId = await creative(name, link!);
             }
@@ -500,19 +533,8 @@ public class AdsService(
         }
     }
 
-    /// <summary>Zainteresowania dla zestawu „Zainteresowania”, gdy kampania nie ma własnych: pierwsze trafienia dla kilku haseł o trenerach.</summary>
-    public static readonly string[] TrainerInterestQueries = ["Trener personalny", "Personal trainer", "Trening personalny", "Fitness"];
-
-    public async Task<List<(string Id, string Name)>> DefaultInterestsAsync()
-    {
-        var list = new List<(string Id, string Name)>();
-        foreach (var q in TrainerInterestQueries)
-        {
-            var (items, _) = await InterestsAsync(q);
-            if (items.FirstOrDefault(i => list.All(x => x.Id != i.Id)) is { } first) list.Add((first.Id, first.Name));
-        }
-        return list;
-    }
+    /// <summary>Odbiorcy zestawu „Zainteresowania”, gdy kampania nie ma własnych: trenerzy personalni.</summary>
+    public async Task<List<(string Id, string Name)>> DefaultInterestsAsync() => (await TrainerAudienceAsync(null)).Items;
 
     // ── Formularz kontaktowy → seria maili ──────────────────────────
 

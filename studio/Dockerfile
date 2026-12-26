@@ -24,6 +24,8 @@ COPY studio/src ./src
 COPY studio/server ./server
 # Fonty marki (Sora, Plus Jakarta Sans) w paczce renderu — render nie pobiera nic z sieci
 COPY studio/public/fonts ./public/fonts
+# Gotowe reklamy (spoty): ekrany z konta demo i muzyka
+COPY studio/public/spots ./public/spots
 
 ARG BUILD_COMMIT=unknown
 ENV NODE_ENV=production PORT=3000 DATA_DIR=/data RENDER_CONCURRENCY=2 TZ=Europe/Warsaw \

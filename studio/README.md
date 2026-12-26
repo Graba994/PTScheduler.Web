@@ -45,3 +45,22 @@ BROWSER=/ścieżka/do/chrome node stills-preview.mjs out/klatki 0.15,0.7   # po 
 
 Demo (`public/episodes/ad-demo`) ma ciszę zamiast lektora; zrzut `public/sources/hantly/screens/dzis.png` to przykładowy
 ekran z fikcyjnymi danymi (tylko do podglądu).
+
+## Gotowe reklamy (spoty)
+
+Krótkie filmy bez lektora, zmontowane w rytm muzyki (120 BPM, uderzenie = 15 klatek), na prawdziwych ekranach konta demo.
+W Portalu: **Marketing → Utwórz → Gotowa reklama** (katalog z opisami, tekstem posta i odbiorcami: `Services/Studio/Spots.cs`).
+
+| Co | Gdzie |
+|---|---|
+| Treść (sceny, wiadomości, uderzenia) | `src/spot/spots/*.json`, lista w `src/spot/spots.ts` |
+| Wygląd i animacja | `src/spot/Spot.tsx` (kompozycja `Spot`, props `{ spot, aspect: "9x16" \| "4x5" }`) |
+| Ekrany aplikacji (tylko dane demo) | `public/spots/ui/*.webp` |
+| Muzyka i efekty | `public/spots/audio/<id>.mp3`, liczone przez `tools/spot_audio.py` z tego samego JSON-a |
+
+- **Zmiana scen lub czasów** wymaga nowego dźwięku: `python3 -m venv .venv && .venv/bin/pip install numpy scipy`, potem `.venv/bin/python tools/spot_audio.py <id>`.
+  Utwór jest syntezowany od zera, bez sampli — nie ma praw osób trzecich.
+- **Strefa bezpieczna:** wszystko do przeczytania leży w pasie 965 px od `top`, więc 9:16 działa w Rolkach, Relacjach i po przycięciu do 4:5 w aktualnościach.
+- **Zakończenia:** każdy spot ma wersję `<id>-start` („Zacznij za darmo” zamiast „Zobacz demo”).
+- **Podgląd:** `npm run studio` → kompozycja `Spot`. **Render:** `npx remotion render src/index.ts Spot out.mp4 --props='{"spot":"glowny","aspect":"9x16"}'`.
+- Obietnice w filmie muszą być prawdziwe: treść powiadomienia jest porównywana z `SlotWatchNotifier.cs` (test `SpotsTests`).
