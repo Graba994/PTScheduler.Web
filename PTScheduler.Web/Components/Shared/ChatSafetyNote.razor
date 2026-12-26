@@ -1,0 +1,37 @@
+@* Krótko i zgodnie z prawdą: co chroni rozmowy w Wiadomościach.
+   Nie obiecujemy szyfrowania end-to-end — tego nie ma. Jest szyfrowane połączenie (HTTPS),
+   dostęp tylko dla klienta, jego trenera i właściciela studia (ChatService.CanAccessAsync)
+   i oddzielna baza danych każdego studia. *@
+@if (Compact)
+{
+    <div class="chat-safe compact">
+        <i class="bi bi-shield-lock-fill"></i>
+        <span>
+            @if (ForClient)
+            {
+                <text>Prywatny kanał: wiadomości widzisz Ty i Twój trener (oraz właściciel studia). Połączenie jest szyfrowane.</text>
+            }
+            else
+            {
+                <text>Prywatny kanał: rozmowę widzi tylko klient, jego trener i właściciel studia. Połączenie jest szyfrowane.</text>
+            }
+        </span>
+    </div>
+}
+else
+{
+    <section class="chat-safe" aria-labelledby="chat-safe-h">
+        <h6 id="chat-safe-h"><i class="bi bi-shield-lock-fill"></i>Bezpieczny kanał kontaktu</h6>
+        <ul>
+            <li><i class="bi bi-lock"></i><span><b>Szyfrowane połączenie.</b> Wiadomości przesyłamy wyłącznie przez HTTPS — nikt po drodze ich nie podejrzy.</span></li>
+            <li><i class="bi bi-people"></i><span><b>Tylko właściwe osoby.</b> Rozmowę widzi klient, jego trener i właściciel studia. Inni klienci i trenerzy nie mają do niej dostępu.</span></li>
+            <li><i class="bi bi-hdd-stack"></i><span><b>Oddzielne dane studia.</b> Twoje studio ma własną bazę danych, niezależną od innych studiów.</span></li>
+            <li><i class="bi bi-stars"></i><span><b>Bez AI w tle.</b> Treść trafia do asystenta tylko wtedy, gdy poprosisz go o szkic odpowiedzi — i wtedy bez imienia, telefonu i e-maila klienta.</span></li>
+        </ul>
+    </section>
+}
+
+@code {
+    [Parameter] public bool Compact { get; set; }
+    [Parameter] public bool ForClient { get; set; }
+}

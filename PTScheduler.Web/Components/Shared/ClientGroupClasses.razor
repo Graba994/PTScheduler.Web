@@ -1,0 +1,143 @@
+@using PTScheduler.Application.DTOs
+@using PTScheduler.Application.Interfaces
+@using PTScheduler.Domain.Enums
+@inject IGroupClassService GroupClassService
+
+@* Zajęcia grupowe w „Moim grafiku”: zapis jednym kliknięciem, wypis wg zasad zajęć, lista rezerwowa. *@
+@if (_slots.Count > 0)
+{
+    <section id="zajecia" class="cgc mb-4" aria-labelledby="cgc-title">
+        <h6 id="cgc-title" class="mb-3 text-uppercase text-muted fw-semibold" style="font-size:.7rem;letter-spacing:.05em">
+            <i class="bi bi-people me-1"></i>Zajęcia grupowe
+        </h6>
+        @if (_message is not null)
+        {
+            <div class="alert @(_ok ? "alert-success" : "alert-warning") py-2 small d-flex gap-2 align-items-center"><i class="bi @(_ok ? "bi-check-circle-fill" : "bi-info-circle-fill")"></i>@_message</div>
+        }
+        @foreach (var g in _slots.GroupBy(s => s.ClassId))
+        {
+            var first = g.First();
+            <article class="cgc-class" @key="g.Key">
+                <header>
+                    <b>@first.Name</b>
+                    <small>
+                        @first.DurationMinutes min
+                        @if (!string.IsNullOrEmpty(first.Location)) { <span> · @first.Location</span> }
+                        @if (first.HasPackage) { <span class="cgc-pkg"><i class="bi bi-box-seam"></i>z karnetu</span> }
+                        else if (first.PricePerPerson is { } p) { <span> · @p.ToString("0.##") zł za wejście, płatne na miejscu</span> }
+                    </small>
+                    @if (!string.IsNullOrEmpty(first.Description)) { <p>@first.Description</p> }
+                </header>
+                <ul>
+                    @foreach (var s in g.Take(first.Kind == GroupClassKind.Fixed ? 4 : 6))
+                    {
+                        var full = s.FreeSeats == 0 && !s.IsEnrolled;
+                        <li class="cgc-slot @(s.IsEnrolled ? "is-in" : "") @(s.WaitPosition is not null ? "is-wait" : "")" @key="s.Start">
+                            <span class="cgc-date"><b>@s.Start.ToString("ddd", Pl)</b>@s.Start.ToString("d.MM")</span>
+                            <span class="cgc-info">
+                                <b>@s.Start.ToString("HH:mm")</b>
+                                @if (s.IsEnrolled) { <span class="cgc-state in"><i class="bi bi-check-circle-fill"></i>Masz miejsce</span> }
+                                else if (s.WaitPosition is { } pos) { <span class="cgc-state wait"><i class="bi bi-hourglass-split"></i>Lista rezerwowa: @pos. miejsce</span> }
+                                else if (full) { <span class="cgc-state">Brak miejsc</span> }
+                                else { <span class="cgc-state">Wolne: @s.FreeSeats z @s.Capacity</span> }
+                            </span>
+                            <span class="cgc-act">
+                                @if (_confirm == Key(s))
+                                {
+                                    <button class="btn btn-sm btn-danger" @onclick="() => LeaveAsync(s)" disabled="@_busy">@(s.FreeLeave ? "Tak, wypisz" : "Wypisz mimo to")</button>
+                                    <button class="btn btn-sm btn-outline-secondary" @onclick="() => _confirm = null">Nie</button>
+                                }
+                                else if (s.IsEnrolled || s.WaitPosition is not null)
+                                {
+                                    <button class="btn btn-sm btn-outline-secondary" @onclick="() => AskLeave(s)" disabled="@_busy">@(s.IsEnrolled ? "Wypisz się" : "Zrezygnuj")</button>
+                                }
+                                else if (s.CanEnroll && !full)
+                                {
+                                    <button class="btn btn-sm btn-primary" @onclick="() => EnrollAsync(s)" disabled="@_busy"><i class="bi bi-plus-lg me-1"></i>Zapisz się</button>
+                                }
+                                else if (s.CanEnroll && s.WaitlistEnabled)
+                                {
+                                    <button class="btn btn-sm btn-outline-primary" @onclick="() => EnrollAsync(s)" disabled="@_busy"><i class="bi bi-hourglass me-1"></i>Na listę rezerwową</button>
+                                }
+                            </span>
+                            @if (_confirm == Key(s) && s.IsEnrolled)
+                            {
+                                <small class="cgc-warn">
+                                    @(s.FreeLeave ? "Bez konsekwencji — miejsce dostanie ktoś z listy rezerwowej." : $"Bezpłatny wypis był do {s.CancelHours} h przed zajęciami — to wejście przepada.")
+                                </small>
+                            }
+                        </li>
+                    }
+                </ul>
+            </article>
+        }
+    </section>
+}
+
+@code {
+    private static readonly System.Globalization.CultureInfo Pl = System.Globalization.CultureInfo.GetCultureInfo("pl-PL");
+
+    [Parameter] public int ClientId { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private List<ClientGroupSlotDto> _slots = [];
+    private bool _busy, _ok;
+    private string? _message, _confirm;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        try { _slots = await GroupClassService.GetForClientAsync(ClientId); }
+        catch { _slots = []; }
+    }
+
+    private static string Key(ClientGroupSlotDto s) => $"{s.ClassId}-{s.Start:yyyyMMddHHmm}";
+
+    private void AskLeave(ClientGroupSlotDto s)
+    {
+        _confirm = Key(s);
+        _message = null;
+    }
+
+    private async Task EnrollAsync(ClientGroupSlotDto s)
+    {
+        _busy = true; _message = null;
+        try
+        {
+            var r = await GroupClassService.EnrollAsync(s.ClassId, DateOnly.FromDateTime(s.Start), ClientId, byTrainer: false);
+            (_ok, _message) = r.Outcome switch
+            {
+                GroupEnrollOutcome.Enrolled or GroupEnrollOutcome.Already => (true, $"Zapisano na {s.Name}, {s.Start.ToString("dddd d.MM, HH:mm", Pl)}."),
+                GroupEnrollOutcome.Waitlisted => (true, $"Jesteś na liście rezerwowej ({r.Position}. miejsce). Gdy ktoś się wypisze, dostaniesz wiadomość."),
+                GroupEnrollOutcome.Full => (false, "Ktoś był szybszy — miejsc już nie ma."),
+                _ => (false, "Zapisy na ten termin są zamknięte.")
+            };
+            await ReloadAsync();
+        }
+        catch (InvalidOperationException ex) { _ok = false; _message = ex.Message; }
+        catch { _ok = false; _message = "Nie udało się zapisać. Spróbuj jeszcze raz."; }
+        finally { _busy = false; }
+    }
+
+    private async Task LeaveAsync(ClientGroupSlotDto s)
+    {
+        _busy = true; _message = null;
+        try
+        {
+            var wasWaiting = !s.IsEnrolled;
+            var free = await GroupClassService.LeaveAsync(s.ClassId, DateOnly.FromDateTime(s.Start), ClientId, byTrainer: false);
+            _ok = true;
+            _message = wasWaiting ? "Zrezygnowano z listy rezerwowej." : free ? "Wypisano. Miejsce przejmie ktoś z listy rezerwowej." : "Wypisano po terminie — to wejście przepada.";
+            _confirm = null;
+            await ReloadAsync();
+        }
+        catch (InvalidOperationException ex) { _ok = false; _message = ex.Message; }
+        catch { _ok = false; _message = "Nie udało się wypisać. Spróbuj jeszcze raz."; }
+        finally { _busy = false; }
+    }
+
+    private async Task ReloadAsync()
+    {
+        _slots = await GroupClassService.GetForClientAsync(ClientId);
+        await OnChanged.InvokeAsync();
+    }
+}

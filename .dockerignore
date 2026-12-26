@@ -9,3 +9,8 @@
 **/connections.json
 HASLA.txt
 *.tar.gz
+**/node_modules/
+studio/public/
+!studio/public/fonts/
+!studio/public/spots/
+studio/out/

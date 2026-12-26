@@ -361,3 +361,11 @@
         grid-template-columns: 1fr;
     }
 }
+
+.book-phase {
+    font-size: .82rem;
+    font-weight: 650;
+    letter-spacing: .035em;
+    color: var(--c-primary, #13635d);
+    margin-bottom: .65rem;
+}

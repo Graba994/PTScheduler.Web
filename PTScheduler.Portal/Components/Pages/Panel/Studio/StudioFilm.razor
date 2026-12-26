@@ -1,0 +1,750 @@
+@page "/panel/studio/film/{Id:int}"
+@layout AdminLayout
+@attribute [Authorize(Roles = "Admin")]
+@using System.Text.Json
+@using System.Text.Json.Nodes
+@using PTScheduler.Portal.Services.Studio
+@inject StudioVideos Videos
+@inject StudioJobs Jobs
+@inject AiService AiSvc
+@inject NavigationManager Nav
+@inject PTScheduler.Portal.Services.Social.FilmPublisher Films
+@inject TipVideos Tips
+@implements IDisposable
+@rendermode InteractiveServer
+
+@* Film 9:16 jako scenorys: pasek etapów (scenariusz → głos → obraz → akceptacja → publikacja), sceny z miniaturą,
+   tekstem lektora i uwagami kontroli klatek, a z prawej podgląd w telefonie i jedna główna decyzja na danym etapie.
+   Logika: StudioVideos + zadania kolejki (write, voice, render, qa). *@
+
+<PageTitle>Film 9:16 — Studio reklam</PageTitle>
+
+<nav class="fm-back" aria-label="Powrót">
+    <a href="/panel/marketing?t=filmy"><i class="bi bi-arrow-left me-1"></i>Filmy</a>
+    <a href="/panel/marketing">Dziś</a>
+    <a href="/panel/studio">Studio</a>
+</nav>
+
+@if (_v is null)
+{
+    <div class="pp-card"><div class="pp-empty"><i class="bi bi-film"></i><div class="pp-empty-title">Nie ma takiego filmu</div></div></div>
+}
+else
+{
+    <div class="fm-head">
+        <div class="min-w-0">
+            <h1 class="fm-title">@(string.IsNullOrWhiteSpace(_v.Title) ? "Nowa reklama" : _v.Title)</h1>
+            <div class="small text-muted">
+                @(Tip is not null ? $"Poradnik 30 s · {TipCatalog.RoleLabel(Tip)}" : SpotCatalog.FromOrigin(_v.Origin) is { } spotRef ? $"Reklama {SpotCatalog.AspectLabel(spotRef.Aspect)}" : "Film 9:16")@(_v.Manual && Tip is null && !SpotCatalog.IsSpot(_v) ? " · ręcznie" : "")@(_v.Garmin ? " · z Garminem" : "")@(_v.AllowSimilar && !SpotCatalog.IsSpot(_v) ? " · może być podobny" : "") · @InstagramRules.ToWarsaw(_v.CreatedAt).ToString("dd.MM.yyyy HH:mm")
+                @if (_v.VideoSeconds is { } sec) { <span> · @sec.ToString("0") s</span> }
+            </div>
+        </div>
+        <span class="pp-chip pp-tone-@Tone">@if (Working) { <span class="spinner-border spinner-border-sm me-1" style="width:.7rem;height:.7rem"></span> }@StatusLabel</span>
+    </div>
+
+    <ol class="fm-stepper" aria-label="Etapy filmu">
+        @foreach (var (key, label) in Steps)
+        {
+            var state = StepState(key);
+            <li class="fm-@state" aria-current="@(state == "current" ? "step" : null)">@label</li>
+        }
+    </ol>
+
+    @if (_flash is not null)
+    {
+        <div class="alert @(_flashOk ? "alert-success" : "alert-danger") py-2 small d-flex align-items-center gap-2" role="status">
+            <span>@_flash</span><button type="button" class="btn-close ms-auto" aria-label="Zamknij" @onclick="() => _flash = null"></button>
+        </div>
+    }
+
+    @if (_v.Similar is { Length: > 0 } similar)
+    {
+        <div class="alert alert-warning small mb-3 d-flex flex-wrap align-items-center gap-2">
+            <span><i class="bi bi-files me-1"></i>Ten scenariusz jest podobny do filmu @similar. AI dwa razy próbowało go zmienić. Poproś o poprawkę z uwagą (np. inna bolączka) albo usuń film.</span>
+            <a class="btn btn-outline-warning btn-sm ms-auto" href="/panel/marketing?t=filmy">Podobne filmy</a>
+        </div>
+    }
+
+    <div class="fm-layout @(_v.Status == StudioVideoStatus.Writing && _crewOn && _v.TipKey is null ? "is-crew" : "")">
+        <div class="fm-main">
+            @if (_v.Status == StudioVideoStatus.Writing && _crewOn && _v.TipKey is null || _v.CrewJson is not null)
+            {
+                <CrewTable VideoId="_v.Id" Minutes="CrewRules.FromJson(_v.CrewJson)" Live="_v.Status == StudioVideoStatus.Writing" Compact="_v.Status is not (StudioVideoStatus.Writing or StudioVideoStatus.ScriptReview)" @key="_v.Id" />
+            }
+            @if (SpotCatalog.FromOrigin(_v.Origin) is { } spot)
+            {
+                @if (_scenes.Count > 0)
+                {
+                    <div class="pp-card mb-3">
+                        <h2 class="pp-card-title mb-1">Lektor</h2>
+                        <p class="pp-card-sub mb-3">Linie zaczynają się w podanej sekundzie. Trzymaj się podobnej długości — montaż jest stały, więc za długie zdanie się nie zmieści (powiemy, które skrócić).</p>
+                        @foreach (var s in _scenes)
+                        {
+                            var line = s;
+                            <div class="fm-line" @key="line.Id">
+                                <span class="fm-line-at">@((Story(line, "at") / 30.0).ToString("0.0")) s</span>
+                                <textarea class="form-control form-control-sm" rows="1" maxlength="120" @bind="line.Text" @bind:event="oninput" disabled="@(!Editable)" aria-label="Lektor, @((Story(line, "at") / 30.0).ToString("0.0")) s"></textarea>
+                            </div>
+                        }
+                        @if (Editable && _v.Status != StudioVideoStatus.ScriptReview)
+                        {
+                            <button class="btn btn-primary btn-sm mt-2" @onclick="() => SaveAsync(true)" disabled="@_busy"><i class="bi bi-mic me-1"></i>Nagraj i złóż ponownie</button>
+                            <span class="small text-muted ms-2">Nowy głos dostaną tylko zmienione linie.</span>
+                        }
+                    </div>
+                }
+                <div class="pp-card">
+                    <h2 class="pp-card-title mb-1">Gotowa reklama</h2>
+                    <p class="pp-card-sub mb-2">@spot.Spot.Who · @SpotCatalog.AspectLabel(spot.Aspect) · @spot.Spot.Seconds.ToString("0") s · zakończenie: @(spot.Signup ? "Zacznij za darmo" : "Zobacz demo")</p>
+                    <p class="mb-2">@spot.Spot.Text</p>
+                    <p class="small text-muted mb-0">Ekrany pochodzą z konta demo, muzyka jest własna. Inny format, zakończenie albo wersję @(spot.Voice ? "bez lektora" : "z lektorem") zamówisz w „Utwórz → Gotowa reklama”.</p>
+                </div>
+            }
+            else if (_v.Scenes.Count == 0)
+            {
+                <div class="pp-card"><div class="pp-empty"><i class="bi bi-pencil"></i><div class="pp-empty-title">Scenariusz jeszcze powstaje</div><p>Strona odświeża się sama.</p></div></div>
+            }
+            else
+            {
+                <div class="fm-board-head">
+                    <h2>Scenorys</h2>
+                    <span>@_scenes.Count scen · @Words słów lektora · ok. @Seconds.ToString("0") s · głos: @_provider</span>
+                </div>
+                @if (_qa is { } qa)
+                {
+                    <div class="fm-qa @(qa.Issues.Count == 0 ? "is-ok" : "")"><i class="bi @(qa.Issues.Count == 0 ? "bi-check2-circle" : "bi-eye")"></i><span><b>Kontrola klatek:</b> @qa.Summary@(qa.Issues.Count > 0 ? " Uwagi są przy scenach." : "")</span></div>
+                }
+
+                @foreach (var s in _scenes)
+                {
+                    var scene = s;
+                    var issues = _qa?.Issues.Where(i => i.Scene == scene.Order).ToList() ?? [];
+                    <article class="fm-shot @(issues.Count > 0 ? "has-issue" : "")" id="shot-@scene.Id" @key="scene.Id">
+                        @SceneThumb(scene)
+                        <div class="fm-shot-body">
+                            <div class="fm-shot-meta">
+                                <span class="fm-shot-no">@(scene.Order + 1)</span>
+                                <b>@scene.Headline</b>
+                                <span>ok. @(AdRules.Length(new[] { scene.Text }).Seconds.ToString("0")) s · @Summary(scene)</span>
+                                @if (scene.NeedsVoice && _hasVideo) { <span class="pp-chip pp-tone-warn" title="Tekst zmienił się od nagrania">nowy głos</span> }
+                            </div>
+                            @if (Editable)
+                            {
+                                <textarea class="fm-shot-text" rows="2" @bind="scene.Text" @bind:event="oninput" aria-label="Tekst lektora, scena @(scene.Order + 1)"></textarea>
+                            }
+                            else
+                            {
+                                <p class="fm-shot-text is-read">@scene.Text</p>
+                            }
+                            @if (scene.SpeechText.Length > 0 && scene.SpeechText != scene.Text)
+                            {
+                                <div class="fm-shot-note">Lektor czyta: „@scene.SpeechText”</div>
+                            }
+                            @foreach (var i in issues)
+                            {
+                                <div class="fm-shot-issue"><i class="bi bi-exclamation-triangle"></i><span>@i.Problem <span class="text-muted">→ @i.Fix</span></span></div>
+                            }
+                            <details class="fm-shot-more">
+                                <summary>Zmień ujęcie</summary>
+                                <div class="fm-shot-fields">
+                                    <label>Ikona<input class="form-control form-control-sm" @bind="scene.Icon" disabled="@(!Editable)" /></label>
+                                    <label>Etykieta<input class="form-control form-control-sm" @bind="scene.Headline" disabled="@(!Editable)" /></label>
+                                    @if (scene.Story() is not null && _provider == "ElevenLabs")
+                                    {
+                                        <label>Tempo głosu
+                                            <select class="form-select form-select-sm" @bind="scene.Pace" disabled="@(!Editable)">
+                                                <option value="">Z ustawień głosu</option>
+                                                <option value="calm">Spokojne · 0,92×</option>
+                                                <option value="normal">Naturalne · 1,00×</option>
+                                                <option value="brisk">Energiczne · 1,10×</option>
+                                            </select>
+                                        </label>
+                                    }
+                                    @if (scene.Template == "ad-story")
+                                    {
+                                        <label>Animacja
+                                            <select class="form-select form-select-sm" @bind="scene.Mode" disabled="@(!Editable)">
+                                                @foreach (var option in StudioVideos.Stories)
+                                                {
+                                                    <option value="@option.Mode">@option.Title</option>
+                                                }
+                                            </select>
+                                        </label>
+                                        <label>Słowo uruchamiające efekt
+                                            <input class="form-control form-control-sm" maxlength="32" placeholder="Auto" @bind="scene.Cue" disabled="@(!Editable)" />
+                                        </label>
+                                    }
+                                </div>
+                                <label class="small text-muted mt-2 d-block" for="fm-json-@scene.Id">Ujęcie w JSON — szablon @scene.Template</label>
+                                <textarea id="fm-json-@scene.Id" class="form-control form-control-sm font-monospace fm-story" rows="7" @bind="scene.StoryJson" disabled="@(!Editable)" spellcheck="false"></textarea>
+                                <div class="small text-muted mt-1">Szablony: @string.Join(", ", Tip is null ? AdRules.Templates : AdRules.TipTemplates). *gwiazdki* = słowa wyróżnione kolorem.</div>
+                            </details>
+                        </div>
+                    </article>
+                }
+
+                @if (Editable)
+                {
+                    <div class="fm-savebar">
+                        <button class="btn btn-outline-primary btn-sm" @onclick="() => SaveAsync(false)" disabled="@_busy"><i class="bi bi-save me-1"></i>Zapisz zmiany</button>
+                        @if (_v.Status is StudioVideoStatus.VideoReview or StudioVideoStatus.ReadyToPublish or StudioVideoStatus.Failed && _hasVideo)
+                        {
+                            <button class="btn btn-primary btn-sm" @onclick="() => SaveAsync(true)" disabled="@_busy"><i class="bi bi-film me-1"></i>Zapisz i wyrenderuj ponownie</button>
+                            <span class="small text-muted">Zmieniony tekst dostanie nowy głos tylko w tej scenie.</span>
+                        }
+                    </div>
+                }
+
+                <details class="fm-more">
+                    <summary>Opis, hashtagi i inne otwarcia</summary>
+                    <label class="form-label small fw-semibold mb-1 mt-2" for="fm-title">Tytuł</label>
+                    <input id="fm-title" class="form-control form-control-sm" @bind="_title" disabled="@(!Editable)" maxlength="100" />
+                    <label class="form-label small fw-semibold mb-1 mt-2" for="fm-desc">Opis (z hashtagami)</label>
+                    <textarea id="fm-desc" class="form-control form-control-sm" rows="3" @bind="_description" disabled="@(!Editable)"></textarea>
+                    <label class="form-label small fw-semibold mb-1 mt-2" for="fm-pin">Komentarz do przypięcia</label>
+                    <textarea id="fm-pin" class="form-control form-control-sm" rows="2" @bind="_pinned" disabled="@(!Editable)"></textarea>
+                    @if (_hooks.Count > 0)
+                    {
+                        <div class="small fw-semibold mt-3">Inne pomysły na otwarcie</div>
+                        @foreach (var line in _hooks)
+                        {
+                            <div class="my-2 small">
+                                @if (Editable && _scenes.Count > 0)
+                                {
+                                    <button class="btn btn-outline-primary btn-sm me-2" @onclick="() => _scenes[0].Text = line">Użyj w scenie 1</button>
+                                }
+                                @line
+                            </div>
+                        }
+                    }
+                    <div class="small text-muted mt-2">Zmiany zapiszesz przyciskiem „Zapisz zmiany” pod scenorysem.</div>
+                </details>
+            }
+            <div class="fm-delete">
+                @if (_confirmDelete)
+                {
+                    <span class="small">Usunąć film razem z plikami?</span>
+                    <button class="btn btn-danger btn-sm" @onclick="DeleteAsync">Usuń</button>
+                    <button class="btn btn-link btn-sm" @onclick="() => _confirmDelete = false">Nie</button>
+                }
+                else
+                {
+                    <button class="btn btn-link btn-sm text-danger" @onclick="() => _confirmDelete = true" disabled="@Working"><i class="bi bi-trash3 me-1"></i>Usuń film</button>
+                }
+            </div>
+        </div>
+
+        <aside class="fm-side" aria-label="Podgląd i decyzja">
+            <div class="fm-phone">
+                @if (_hasVideo)
+                {
+                    <video controls playsinline preload="metadata" src="/api/panel/studio/film/@_v.Id/video.mp4?v=@(_v.RenderedAt?.Ticks ?? 0)"></video>
+                }
+                else
+                {
+                    <div class="fm-phone-empty">
+                        <i class="bi @(Working ? "bi-hourglass-split" : "bi-film")"></i>
+                        <span>@(Working ? WorkingShort : (SpotCatalog.IsSpot(_v) ? "Film powstanie po akceptacji tekstu." : "Film powstanie po akceptacji scenariusza."))</span>
+                    </div>
+                }
+            </div>
+
+            <div class="fm-action">
+                @if (_v.Status == StudioVideoStatus.Failed)
+                {
+                    <div class="fm-action-title text-danger"><i class="bi bi-exclamation-triangle me-1"></i>Etap się nie udał</div>
+                    <p class="small mb-2">@_v.LastError</p>
+                    <button class="btn btn-danger w-100" @onclick="RetryAsync" disabled="@_busy"><i class="bi bi-arrow-repeat me-1"></i>Ponów</button>
+                }
+                else if (Working)
+                {
+                    <div class="fm-action-title"><span class="spinner-border spinner-border-sm me-2"></span>@StatusLabel</div>
+                    <p class="small mb-1">@WorkingText</p>
+                    @if (_job is { Attempts: > 0, Error: { } err, Status: StudioJobStatus.Pending }) { <p class="small text-muted mb-1">Ponowię za chwilę: @err</p> }
+                    <p class="small text-muted mb-0">Strona odświeża się sama. Gotowy film pojawi się też w Marketing → Dziś.</p>
+                }
+                else if (_v.Status == StudioVideoStatus.ScriptReview)
+                {
+                    <div class="fm-action-title">@(SpotCatalog.IsSpot(_v) ? "Przeczytaj lektora" : "Przeczytaj scenorys")</div>
+                    <p class="small mb-2">@(SpotCatalog.IsSpot(_v)
+                        ? "Popraw linie po swojemu albo zwołaj ekipę jeszcze raz. Po akceptacji nagramy głos i złożymy film (ok. 3–5 min)."
+                        : Tip is not null
+                        ? "Sprawdź zrzuty kroków i tekst lektora. Po akceptacji Hantelek nagra głos i powstanie film (ok. 5 min)."
+                        : "Popraw tekst w scenach albo poproś AI o zmianę. Po akceptacji Hantelek nagra głos i powstanie film (ok. 6–8 min).")</p>
+                    <button class="btn btn-success w-100 mb-2" @onclick="ApproveScriptAsync" disabled="@_busy"><i class="bi bi-check-lg me-1"></i>Akceptuję — nagraj film</button>
+                    @FixBox()
+                    @if (_voiceOff is not null) { <div class="small text-warning mt-2"><i class="bi bi-mic-mute me-1"></i>@_voiceOff</div> }
+                }
+                else if (_v.Status == StudioVideoStatus.VideoReview)
+                {
+                    <div class="fm-action-title">Obejrzyj film</div>
+                    <button class="btn btn-success w-100 mb-2" @onclick="ApproveVideoAsync" disabled="@_busy"><i class="bi bi-check-lg me-1"></i>Akceptuję film</button>
+                    @if (SpotCatalog.FromOrigin(_v.Origin) is { Voice: true })
+                    {
+                        @FixBox()
+                    }
+                    else if (!SpotCatalog.IsSpot(_v))
+                    {
+                        @FixBox()
+                        <p class="small text-muted mt-2 mb-0">Drobne zmiany zrobisz samodzielnie w scenach — „Zapisz i wyrenderuj ponownie”, bez nowego głosu dla reszty.</p>
+                    }
+                }
+                else if (_v.Status is StudioVideoStatus.ReadyToPublish or StudioVideoStatus.Published)
+                {
+                    <div class="fm-action-title" id="publikacja">Publikacja</div>
+                    @if (_socialPostId is int sp)
+                    {
+                        <a class="btn btn-success w-100 mb-2" href="/panel/marketing?t=plan&post=@sp"><i class="bi bi-broadcast-pin me-1"></i>Rolka w planie (@_socialStatus)</a>
+                    }
+                    else
+                    {
+                        <button class="btn btn-success w-100 mb-1" @onclick="ToSocialAsync" disabled="@_busy"><i class="bi bi-broadcast-pin me-1"></i>Wstaw do planu publikacji</button>
+                        <div class="small text-muted mb-2">Rolka na Instagram, Facebook i Threads, paczki dla TikToka i YouTube Shorts — jako szkic do zaplanowania.</div>
+                    }
+                    @if (_storyPostId is int st)
+                    {
+                        <a class="btn btn-outline-success w-100 mb-2" href="/panel/marketing?t=plan&post=@st"><i class="bi bi-phone me-1"></i>Relacja w planie (@_storyStatus)</a>
+                    }
+                    else
+                    {
+                        <button class="btn btn-outline-success w-100 mb-2" @onclick="ToStoryAsync" disabled="@_busy"><i class="bi bi-phone me-1"></i>Także jako relacja</button>
+                    }
+                    <div class="fm-action-row">
+                        <a class="btn btn-outline-primary btn-sm" href="/api/panel/studio/film/@_v.Id/video.mp4?download=true" download><i class="bi bi-download me-1"></i>Film (mp4)</a>
+                        <a class="btn btn-outline-primary btn-sm" href="/api/panel/studio/film/@_v.Id/opis.txt" download><i class="bi bi-file-text me-1"></i>Opis</a>
+                    </div>
+                    @if (_v.Status == StudioVideoStatus.ReadyToPublish)
+                    {
+                        <button class="btn btn-link btn-sm w-100 mt-1" @onclick="MarkPublishedAsync"><i class="bi bi-send-check me-1"></i>Opublikowane ręcznie — zaznacz</button>
+                    }
+                    else
+                    {
+                        <div class="small text-success mt-2"><i class="bi bi-send-check me-1"></i>Opublikowane @(_v.PublishedAt is { } p ? InstagramRules.ToWarsaw(p).ToString("dd.MM.yyyy") : "")</div>
+                    }
+                }
+                else
+                {
+                    <div class="fm-action-title">@StatusLabel</div>
+                }
+            </div>
+
+            @if (!Working && _hasVideo && !SpotCatalog.IsSpot(_v))
+            {
+                <details class="fm-more">
+                    <summary>Muzyka tego filmu</summary>
+                    <label class="form-label small mb-1 mt-2" for="fm-music">Muzyka</label>
+                    <select id="fm-music" class="form-select form-select-sm mb-2" @bind="_music">
+                        <option value="">Jak w ustawieniach Studia</option>
+                        <option value="@StudioMedia.MusicAuto">Dopasowana do filmu (@(StudioMedia.MoodFor(_v) == StudioMedia.MoodTip ? "spokojna do poradnika" : "energiczna do reklamy"))</option>
+                        <option value="@StudioMedia.MusicNone">Bez muzyki</option>
+                        @foreach (var snd in StudioMedia.Library.Where(x => x.Kind == StudioMedia.SoundKind.Music))
+                        {
+                            <option value="@snd.Key">@snd.Name@(_sounds.Contains(snd.Key) ? "" : " (jeszcze nie ma)")</option>
+                        }
+                    </select>
+                    @if (_music.Length > 0 && _music != StudioMedia.MusicAuto && _music != StudioMedia.MusicNone && _sounds.Contains(_music))
+                    {
+                        <audio controls preload="none" class="w-100 mb-2" src="/api/panel/studio/library/@StudioMedia.FileFor(_music)" @key="_music"></audio>
+                    }
+                    <div class="form-check form-switch mb-1">
+                        <input class="form-check-input" type="checkbox" id="fm-ownvol" @bind="_ownVolume" />
+                        <label class="form-check-label small" for="fm-ownvol">Własna głośność muzyki</label>
+                    </div>
+                    @if (_ownVolume)
+                    {
+                        <label class="form-label small mb-0" for="fm-vol">Głośność: @_volume.ToString("0.00")</label>
+                        <input id="fm-vol" type="range" class="form-range mb-2" min="0" max="0.3" step="0.01" @bind="_volume" @bind:event="oninput" />
+                    }
+                    <button class="btn btn-outline-primary btn-sm w-100" @onclick="SaveSoundAsync" disabled="@_busy"><i class="bi bi-arrow-repeat me-1"></i>Zapisz i wyrenderuj ponownie</button>
+                    <div class="small text-muted mt-2">Pod lektorem muzyka sama się ścisza. Efekty włączasz w Marketing → Ustawienia → Głos i filmy.</div>
+                </details>
+            }
+
+        </aside>
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private sealed class EditScene
+    {
+        public int Id { get; init; }
+        public int Order { get; init; }
+        public string Headline { get; set; } = "";
+        public string Icon { get; set; } = "";
+        public string Text { get; set; } = "";
+        public string SpeechText { get; init; } = "";
+        public string StoryJson { get; set; } = "{}";
+        public bool NeedsVoice { get; init; }
+        private void Set(string key, string value)
+        {
+            if (Story() is not { } story) return;
+            if (value.Length == 0) story.Remove(key);
+            else story[key] = value;
+            StoryJson = Pretty(story.ToJsonString());
+        }
+        public string Pace { get => AdRules.Pace(Story()); set => Set("pace", value); }
+        public string Mode { get => AdRules.Str(Story()?["mode"]); set => Set("mode", value); }
+        public string Cue { get => AdRules.Str(Story()?["cue"]); set => Set("cue", value.Trim()); }
+        public string Template => Story()?["template"]?.ToString() ?? "?";
+        public string? Shot => Story()?["shot"] is JsonValue v && v.TryGetValue<string>(out var f) && RendererClient.IsTipShot(f) ? f : null;
+        public RendererClient.TipBox? Box => Story()?["box"] is JsonObject b
+            && new[] { "x", "y", "w", "h" }.Select(k => b[k] is JsonValue n && n.TryGetValue<double>(out var d) ? d : double.NaN).ToArray() is var a
+            && a.All(double.IsFinite) ? new RendererClient.TipBox(a[0], a[1], a[2], a[3]) : null;
+        public JsonObject? Story() { try { return JsonNode.Parse(StoryJson) as JsonObject; } catch (JsonException) { return null; } }
+    }
+
+    private static int Story(EditScene s, string key) => s.Story()?[key] is JsonValue v && v.TryGetValue<int>(out var n) ? n : 0;
+
+    private sealed record QaIssue(int Scene, string Severity, string Problem, string Fix);
+    private sealed record Qa(bool Ok, string Summary, List<QaIssue> Issues);
+
+    private StudioVideo? _v;
+    private string _music = "", _provider = "";
+    private bool _ownVolume;
+    private double _volume = 0.09;
+    private HashSet<string> _sounds = [];
+    private int? _storyPostId;
+    private string? _storyStatus;
+    private List<EditScene> _scenes = [];
+    private List<string> _hooks = [];
+    private string _title = "", _description = "", _pinned = "", _comment = "";
+    private string? _flash, _aiOff, _voiceOff;
+    private bool _flashOk, _busy, _hasVideo, _confirmDelete, _crewOn;
+    [Inject] private StudioCrew Crew { get; set; } = default!;
+    private Qa? _qa;
+    private StudioJob? _job;
+    private Timer? _timer;
+
+    private static readonly (string Key, string Label)[] Steps =
+        [("script", "Scenariusz"), ("voice", "Głos"), ("render", "Obraz"), ("video", "Akceptacja"), ("ready", "Publikacja")];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _aiOff = await AiSvc.UnavailableReasonAsync();
+        await LoadAsync(full: true);
+        _timer = new Timer(_ => InvokeAsync(TickAsync), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
+    }
+
+    private async Task LoadAsync(bool full)
+    {
+        _v = await Videos.GetAsync(Id);
+        if (_v is null) return;
+        _hasVideo = Videos.HasVideo(_v);
+        _voiceOff = _v.Status == StudioVideoStatus.ScriptReview ? await ScopedVoiceOffAsync() : null;
+        _job = Working ? await Jobs.LastAsync(_v.Status switch { StudioVideoStatus.Writing => SpotCatalog.IsSpot(_v) ? CrewJobHandler.JobType : _v.TipKey is null ? "write" : TipVideos.JobType, StudioVideoStatus.Voicing => "voice", _ => _v.QaJson is null && _v.RenderedAt is not null ? "qa" : "render" }, _v.Id) : null;
+        _qa = ParseQa(_v.QaJson);
+        _crewOn = SpotCatalog.IsSpot(_v) || (await Crew.OptionsAsync()).Enabled;
+        if (!full) return;
+        await LoadSocialAsync();
+        (_title, _description, _pinned) = (_v.Title, _v.Description, _v.PinnedComment);
+        _provider = (await Media.VoiceAsync()).Provider;
+        _sounds = Media.AvailableSounds();
+        _music = _v.Music ?? "";
+        _ownVolume = _v.MusicVolume is not null;
+        _volume = _v.MusicVolume ?? (await Media.SoundOptionsAsync()).MusicVolume;
+        _hooks = StudioVideos.List(_v.HooksJson);
+        _scenes = _v.Scenes.OrderBy(s => s.Order).Select(s => new EditScene
+        {
+            Id = s.Id, Order = s.Order, Headline = s.Headline, Icon = s.Icon, Text = s.Text, SpeechText = s.SpeechText, NeedsVoice = s.NeedsVoice,
+            StoryJson = Pretty(s.StoryJson),
+        }).ToList();
+    }
+
+    [Inject] private StudioMedia Media { get; set; } = default!;
+    private Task<string?> ScopedVoiceOffAsync() => Media.VoiceUnavailableAsync();
+
+    private async Task TickAsync()
+    {
+        if (_v is null || !Working) return;
+        var before = _v.Status;
+        await LoadAsync(full: false);
+        if (_v is not null && _v.Status != before) await LoadAsync(full: true); // nowy etap = nowy scenariusz albo film
+        StateHasChanged();
+    }
+
+    private TipCatalog.Tip? Tip => TipCatalog.Find(_v?.TipKey);
+    private bool Working => _v?.Status is StudioVideoStatus.Writing or StudioVideoStatus.Voicing or StudioVideoStatus.Rendering;
+    private bool Editable => _v?.Status is StudioVideoStatus.ScriptReview or StudioVideoStatus.VideoReview or StudioVideoStatus.ReadyToPublish or StudioVideoStatus.Failed;
+    private int Words => AdRules.Length(_scenes.Select(s => s.Text)).Words;
+    private double Seconds => AdRules.Length(_scenes.Select(s => s.Text)).Seconds;
+    private static int WordCount(string t) => AdRules.Length([t]).Words;
+
+    private string StatusLabel => _v?.Status switch
+    {
+        StudioVideoStatus.Writing => _v.TipKey is not null ? "Robot zbiera kroki" : _crewOn ? "Ekipa się naradza" : "AI pisze",
+        StudioVideoStatus.ScriptReview => "Czeka na akceptację tekstu",
+        StudioVideoStatus.Voicing => "Nagrywam głos",
+        StudioVideoStatus.Rendering => _v.RenderedAt is not null && _v.QaJson is null && _job?.Type == "qa" ? "Kontrola klatek" : "Renderuję",
+        StudioVideoStatus.VideoReview => "Czeka na akceptację wideo",
+        StudioVideoStatus.ReadyToPublish => "Gotowy do publikacji",
+        StudioVideoStatus.Published => "Opublikowany",
+        StudioVideoStatus.Rejected => "Odrzucony",
+        StudioVideoStatus.Failed => "Błąd",
+        _ => "",
+    };
+
+    private string Tone => _v?.Status switch
+    {
+        StudioVideoStatus.Failed => "danger",
+        StudioVideoStatus.ScriptReview or StudioVideoStatus.VideoReview => "warn",
+        StudioVideoStatus.ReadyToPublish or StudioVideoStatus.Published => "ok",
+        _ => "info",
+    };
+
+    private string WorkingText => _v?.Status switch
+    {
+        StudioVideoStatus.Writing => SpotCatalog.IsSpot(_v) ? "Ekipa pisze lektora: trzy wersje, głosy, szlif — zwykle 1–3 minuty."
+            : _v.TipKey is null ? _crewOn
+            ? "Ekipa wybiera pomysł, pisze scenariusz i go poprawia, potem sprawdzamy fakty i polszczyznę — zwykle 4–8 minut."
+            : "AI pisze scenariusz, sprawdza fakty i redaguje polszczyznę — zwykle 2–4 minuty."
+            : "Robot przechodzi kroki poradnika na koncie demo i robi zrzuty telefonem — około minuty.",
+        StudioVideoStatus.Voicing => "Hantelek nagrywa głos — kilkadziesiąt sekund.",
+        _ => _job?.Type == "qa" ? "AI ogląda klatki filmu i szuka usterek — ok. minuty." : "Renderer składa film — około 5–8 minut (jeden film naraz).",
+    };
+
+    private string StepState(string key) => FilmStages.State(_v?.Status, key);
+
+    /// <summary>Krótko pod podglądem telefonu, gdy filmu jeszcze nie ma.</summary>
+    private string WorkingShort => _v?.Status switch
+    {
+        StudioVideoStatus.Writing => _v.TipKey is not null ? "Robot zbiera kroki…" : _crewOn ? "Ekipa się naradza…" : "AI pisze scenariusz…",
+        StudioVideoStatus.Voicing => "Hantelek nagrywa głos…",
+        _ => "Składam film…",
+    };
+
+    /// <summary>Miniatura sceny: zrzut kroku, ilustracja AI, ekran aplikacji albo ikona ujęcia.</summary>
+    private RenderFragment SceneThumb(EditScene scene)
+    {
+        var story = scene.Story();
+        string? src = null;
+        if (scene.Template == "tip-step" && scene.Shot is { } shot) src = $"/api/panel/studio/film/{_v!.Id}/tip/{shot}?v={_v.UpdatedAt.Ticks}";
+        else if (story is not null && StudioArt.FileFor(scene.Order, story) is { } art && Videos.TipShotPath(_v!, art) is not null) src = $"/api/panel/studio/film/{_v!.Id}/tip/{art}";
+        else if (story is not null && AdRules.Str(story["screen"]) is { Length: > 0 } screen) src = $"/api/panel/studio/screens/{Uri.EscapeDataString(screen)}";
+        var box = scene.Template == "tip-step" ? scene.Box : null;
+        return @<div class="fm-shot-thumb">
+            @if (src is not null)
+            {
+                <img src="@src" alt="" loading="lazy" />
+                @if (box is { } b)
+                {
+                    <span class="fm-tip-box" style="@($"left:{b.X * 100:0.##}%;top:{b.Y * 100:0.##}%;width:{b.W * 100:0.##}%;height:{b.H * 100:0.##}%".Replace(',', '.'))"></span>
+                }
+            }
+            else
+            {
+                <span class="fm-shot-icon">@(string.IsNullOrWhiteSpace(scene.Icon) ? "🎬" : scene.Icon)</span>
+            }
+        </div>;
+    }
+
+    /// <summary>Poprawka z uwagą (AI) albo nowe zrzuty dla poradnika.</summary>
+    private RenderFragment FixBox() => Tip is null
+        ? @<details class="fm-fix">
+              <summary>Popraw z uwagą</summary>
+              <textarea class="form-control form-control-sm mt-2 mb-2" rows="2" placeholder="@(_v is not null && SpotCatalog.IsSpot(_v) ? "Co powiedzieć ekipie? np. „więcej humoru”, „krócej na początku”" : "Co zmienić? np. „mocniejszy hak”, „scena 3 za długa” — AI zmieni tylko to")"
+                        @bind="_comment" @bind:event="oninput" aria-label="Uwaga do poprawki"></textarea>
+              <button class="btn btn-outline-primary btn-sm w-100" @onclick="RewriteAsync" disabled="@(_busy || string.IsNullOrWhiteSpace(_comment) || _aiOff is not null)"><i class="bi bi-magic me-1"></i>@(_v is not null && SpotCatalog.IsSpot(_v) ? "Zwołaj ekipę jeszcze raz" : "Popraw scenariusz z AI")</button>
+          </details>
+        : @<button class="btn btn-outline-secondary btn-sm w-100" @onclick="RecaptureAsync" disabled="@_busy"><i class="bi bi-camera me-1"></i>Nowe zrzuty kroków</button>;
+
+    private static string Summary(EditScene s)
+    {
+        var o = s.Story();
+        if (o is null) return "błędny JSON";
+        string Get(string k) => o[k] is JsonValue v && v.TryGetValue<string>(out var x) ? x : "";
+        return s.Template switch
+        {
+            "ad-story" => $"Hantelek · {Get("mode")}",
+            "ad-screen" => $"zrzut {Get("screen")}",
+            "ad-hook" => $"otwarcie „{Get("big")}”",
+            "ad-mascot" => $"Hantelek: „{Get("bubble")}”",
+            "ad-assistant" => "czat z asystentem",
+            "ad-compare" => "przed / po",
+            "ad-benefits" => "lista korzyści",
+            "ad-rebrand" => $"zmiana brandingu ({(o["themes"] as JsonArray)?.Count ?? 0} kolory)",
+            "ad-cta" => $"finał „{Get("button")}”",
+            "ad-kinetic" => "typografia na pełen ekran",
+            "ad-scene" => "ilustracja AI",
+            "ad-notify" => "powiadomienia na ekranie",
+            "tip-intro" => $"otwarcie poradnika „{Get("title")}”",
+            "tip-step" => $"krok {Get("shot")}: „{Get("caption")}”",
+            "tip-done" => "finał poradnika",
+            _ => s.Template,
+        };
+    }
+
+    private static string Pretty(string json)
+    {
+        try { return JsonNode.Parse(json)?.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }) ?? json; }
+        catch (JsonException) { return json; }
+    }
+
+    private static Qa? ParseQa(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try
+        {
+            var o = JsonNode.Parse(json) as JsonObject;
+            if (o is null) return null;
+            var issues = (o["issues"] as JsonArray ?? []).OfType<JsonObject>().Select(i => new QaIssue(
+                i["scene"] is JsonValue sv && sv.TryGetValue<int>(out var n) ? n : 0,
+                AdRules.Str(i["severity"]), AdRules.Str(i["problem"]), AdRules.Str(i["fix"]))).ToList();
+            return new Qa(o["ok"] is JsonValue ov && ov.TryGetValue<bool>(out var ok) && ok, AdRules.Str(o["summary"]), issues);
+        }
+        catch (JsonException) { return null; }
+    }
+
+    private async Task SaveSoundAsync()
+    {
+        _busy = true;
+        try
+        {
+            if (await Videos.SaveSoundAsync(Id, _music.Length == 0 ? null : _music, _ownVolume ? _volume : null) is { } err) { Flash(err, ""); return; }
+            Flash(await Videos.RerenderAsync(Id), "Zapisano dźwięk — renderuję film ponownie.");
+            await LoadAsync(full: true);
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task ToStoryAsync()
+    {
+        _busy = true;
+        try
+        {
+            var (ok, message, postId) = await Films.ToStoryAsync(Id);
+            Flash(ok ? null : message, message);
+            if (postId is int pid) (_storyPostId, _storyStatus) = (pid, "szkic");
+        }
+        finally { _busy = false; }
+    }
+
+    private void Flash(string? error, string okText)
+    {
+        (_flash, _flashOk) = error is null ? (okText, true) : (error, false);
+    }
+
+    private async Task<bool> SaveCoreAsync()
+    {
+        var error = await Videos.SaveScenesAsync(Id, _title, _description, _pinned,
+            _scenes.Select(s => new StudioVideos.SceneEdit(s.Id, s.Headline, s.Icon, s.Text, s.StoryJson)).ToList());
+        if (error is not null) { Flash(error, ""); return false; }
+        return true;
+    }
+
+    private async Task SaveAsync(bool rerender)
+    {
+        _busy = true;
+        try
+        {
+            if (!await SaveCoreAsync()) return;
+            if (rerender) Flash(await Videos.RerenderAsync(Id), "Zapisano — renderuję ponownie (zmienione teksty dostaną nowy głos).");
+            else Flash(null, "Zapisano scenariusz.");
+            await LoadAsync(full: true);
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task ApproveScriptAsync()
+    {
+        _busy = true;
+        try
+        {
+            if (!await SaveCoreAsync()) return;
+            Flash(await Videos.ApproveScriptAsync(Id), "Zaakceptowano — Hantelek nagrywa głos, potem render (ok. 6–8 min).");
+            await LoadAsync(full: true);
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task RewriteAsync()
+    {
+        _busy = true;
+        try
+        {
+            if (_v?.Status == StudioVideoStatus.ScriptReview && !await SaveCoreAsync()) return;
+            var error = await Videos.RewriteAsync(Id, _comment);
+            if (error is null) _comment = "";
+            Flash(error, "AI poprawia scenariusz — zmieni tylko to, czego dotyczy uwaga.");
+            await LoadAsync(full: true);
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task ApproveVideoAsync()
+    {
+        Flash(await Videos.ApproveVideoAsync(Id), "Wideo zaakceptowane — pobierz film i opis, a potem opublikuj w aplikacji.");
+        await LoadAsync(full: true);
+    }
+
+    private int? _socialPostId;
+    private string? _socialStatus;
+
+    private async Task LoadSocialAsync()
+    {
+        if (_v?.Status is not (StudioVideoStatus.ReadyToPublish or StudioVideoStatus.Published)) { _socialPostId = _storyPostId = null; return; }
+        var story = await Films.StoryPostAsync(Id);
+        _storyPostId = story?.Id;
+        _storyStatus = story?.Status switch
+        {
+            InstagramPostStatus.Published => "opublikowana",
+            InstagramPostStatus.Scheduled => "zaplanowana",
+            InstagramPostStatus.Failed => "błąd",
+            InstagramPostStatus.Publishing => "publikuję",
+            _ => "szkic"
+        };
+        var post = await Films.PostAsync(Id);
+        _socialPostId = post?.Id;
+        // Post z planu już wyszedł — film oznaczamy jako opublikowany (bez osobnego klikania).
+        if (post?.Status == InstagramPostStatus.Published && _v.Status == StudioVideoStatus.ReadyToPublish && await Videos.MarkPublishedAsync(Id) is null)
+            _v = await Videos.GetAsync(Id) ?? _v;
+        _socialStatus = post?.Status switch
+        {
+            InstagramPostStatus.Published => "opublikowany",
+            InstagramPostStatus.Scheduled => "zaplanowany",
+            InstagramPostStatus.Failed => "błąd",
+            InstagramPostStatus.Publishing => "publikuję",
+            _ => "szkic"
+        };
+    }
+
+    private async Task ToSocialAsync()
+    {
+        _busy = true;
+        var (ok, message, postId) = await Films.ToSocialAsync(Id);
+        _busy = false;
+        Flash(ok ? null : message, message);
+        if (postId is int pid) Nav.NavigateTo($"/panel/marketing?t=plan&post={pid}");
+    }
+
+    private async Task MarkPublishedAsync()
+    {
+        Flash(await Videos.MarkPublishedAsync(Id), "Zaznaczono jako opublikowany.");
+        await LoadAsync(full: true);
+    }
+
+    private async Task RecaptureAsync()
+    {
+        _busy = true;
+        Flash(await Tips.RecaptureAsync(Id), "Robot zbiera kroki jeszcze raz — teksty zostają.");
+        await LoadAsync(full: true);
+        _busy = false;
+    }
+
+    private async Task RetryAsync()
+    {
+        _busy = true;
+        Flash(await Videos.RetryAsync(Id), "Ponawiam.");
+        await LoadAsync(full: true);
+        _busy = false;
+    }
+
+    private async Task DeleteAsync()
+    {
+        await Videos.DeleteAsync(Id);
+        Nav.NavigateTo("/panel/studio");
+    }
+
+    public void Dispose() => _timer?.Dispose();
+}

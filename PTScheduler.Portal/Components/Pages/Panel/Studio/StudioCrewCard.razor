@@ -1,0 +1,103 @@
+@using PTScheduler.Portal.Services
+@using PTScheduler.Portal.Services.Studio
+@inject StudioCrew Crew
+@inject AiModels Catalog
+@inject StudioMedia Media
+
+@* Ekipa filmowa AI: kto siedzi przy stole, na jakich modelach z OpenRouter i ile może kosztować jedna narada.
+   Modele dobieramy z żywej listy OpenRouter (AiModels) — nazwy zmieniają się zbyt często, żeby trzymać je w kodzie. *@
+
+<PanelCard Title="Ekipa filmowa AI" Icon="bi-people" IconClass="@(_enabled ? "pp-tone-ok" : "pp-tone-muted")" Subtitle="scenarzysta, reżyser, trener z sali, krytyk i reżyser głosu">
+    <div class="form-check form-switch mb-2">
+        <input class="form-check-input" type="checkbox" id="cr-on" @bind="_enabled" />
+        <label class="form-check-label small" for="cr-on">Ekipa naradza się nad każdym nowym filmem</label>
+    </div>
+    <p class="small text-muted mb-2">Scenarzysta proponuje, reszta ocenia niezależnie od siebie, a potem powstaje poprawka. Rozmowę obejrzysz na stronie filmu. Na końcu i tak decydujesz Ty.</p>
+
+    <div class="small fw-semibold mb-1">Dobierz modele za mnie</div>
+    <div class="d-flex flex-wrap gap-2 mb-1">
+        @foreach (var l in AiModels.Levels)
+        {
+            <button type="button" class="btn btn-outline-primary btn-sm" title="@l.Text" disabled="@_busy" @onclick="() => SuggestAsync(l)"><i class="bi bi-stars me-1"></i>@l.Label</button>
+        }
+    </div>
+    <p class="small text-muted mb-2">Bierzemy aktualną listę z OpenRouter i najmocniejsze świeże modele z różnych rodzin, żeby ekipa nie myślała jednakowo.</p>
+    @if (_error is not null) { <p class="small text-danger mb-2" role="alert">@_error</p> }
+
+    @foreach (var r in CrewRules.Roles)
+    {
+        var role = r;
+        <label class="form-label small mb-0 mt-1" for="cr-@role.Key">@role.Emoji <b>@role.Name</b> <span class="text-muted">— @role.Does</span></label>
+        <input id="cr-@role.Key" class="form-control form-control-sm" list="cr-models" value="@_models.GetValueOrDefault(role.Key)" @onchange="e => _models[role.Key] = e.Value?.ToString()?.Trim() ?? string.Empty" placeholder="pusty = dotychczasowy model Studia" />
+        @if (_list.FirstOrDefault(m => m.Id == _models.GetValueOrDefault(role.Key)) is { } known) { <div class="small text-muted">@known.PriceText</div> }
+    }
+    <datalist id="cr-models">@foreach (var m in _list.Take(400)) { <option value="@m.Id">@m.Name</option> }</datalist>
+
+    <div class="d-flex flex-wrap align-items-end gap-3 mt-2 mb-2">
+        <div>
+            <label class="form-label small mb-1" for="cr-max">Limit jednej narady</label>
+            <div class="input-group input-group-sm" style="max-width:130px"><input id="cr-max" type="number" min="0.1" max="20" step="0.1" class="form-control" @bind="_max" /><span class="input-group-text">$</span></div>
+        </div>
+        @if (Estimate > 0) { <div class="small text-muted">Szacunek dla pełnego filmu: ok. <b>@Estimate.ToString("0.00") $</b>. Prawdziwy koszt zobaczysz przy naradzie.</div> }
+    </div>
+    <p class="small text-muted mb-2">Po przekroczeniu limitu film powstaje dalej, tylko bez dyskusji. Obowiązuje też miesięczny budżet AI.</p>
+    <button class="btn btn-primary btn-sm" @onclick="SaveAsync" disabled="@_busy"><i class="bi bi-save me-1"></i>Zapisz ekipę</button>
+
+    @if (_voiceTip)
+    {
+        <hr />
+        <p class="small mb-2"><i class="bi bi-mic me-1"></i>Lektor mówi teraz starszym modelem ElevenLabs. Nowszy gra emocje, które ustawia reżyser głosu.</p>
+        <button class="btn btn-outline-primary btn-sm" @onclick="BestVoiceAsync" disabled="@_busy">Włącz @StudioMedia.ElevenModels[0].Label.Split('—')[0].Trim()</button>
+    }
+</PanelCard>
+
+@code {
+    [Parameter] public EventCallback<(bool Ok, string Message)> Flash { get; set; }
+
+    private bool _enabled, _busy, _voiceTip;
+    private decimal _max;
+    private string? _error;
+    private Dictionary<string, string> _models = [];
+    private List<AiModels.Model> _list = [];
+    private decimal Estimate => AiModels.Estimate(_models, _list);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var o = await Crew.OptionsAsync();
+        (_enabled, _max, _models) = (o.Enabled, o.MaxUsd, new(o.Models));
+        var voice = await Media.VoiceAsync();
+        _voiceTip = voice.Provider == "ElevenLabs" && !StudioMedia.Expressive(voice);
+        if (_models.Count > 0) (_list, _) = await Catalog.ListAsync(); // ceny przy wybranych modelach
+    }
+
+    private async Task SuggestAsync(AiModels.Level level)
+    {
+        (_busy, _error) = (true, null);
+        try
+        {
+            (_list, _error) = await Catalog.ListAsync();
+            if (_error is not null) return;
+            var picked = AiModels.Suggest(_list, level, DateTime.UtcNow);
+            if (picked.Count == 0) { _error = "Na liście nie ma pasujących modeli — wpisz je ręcznie."; return; }
+            _models = picked.ToDictionary(x => x.Key, x => x.Value.Id);
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        await Crew.SaveOptionsAsync(new(_enabled, _max, _models));
+        _busy = false;
+        await Flash.InvokeAsync((true, _enabled ? "Ekipa zapisana — zbierze się przy następnym filmie." : "Ekipa wyłączona — filmy pisze jeden scenarzysta."));
+    }
+
+    private async Task BestVoiceAsync()
+    {
+        _busy = true;
+        var error = await Media.SaveVoiceAsync((await Media.VoiceAsync()) with { Model = StudioMedia.ElevenModels[0].Id });
+        _voiceTip = error is not null;
+        _busy = false;
+        await Flash.InvokeAsync((error is null, error ?? "Lektor mówi od teraz najnowszym modelem ElevenLabs."));
+    }
+}

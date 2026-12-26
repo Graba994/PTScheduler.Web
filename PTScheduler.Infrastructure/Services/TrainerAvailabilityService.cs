@@ -84,7 +84,14 @@ public class TrainerAvailabilityService(IDbContextFactory<ApplicationDbContext> 
         cfg.BreakAfterSessionMinutes = dto.BreakAfterSessionMinutes;
         cfg.SlotGranularityMinutes = Math.Max(15, dto.SlotGranularityMinutes);
         cfg.AllowClientsDiscoverPeers = dto.AllowClientsDiscoverPeers;
-        cfg.CancellationWindowHours = dto.CancellationWindowHours;
+        cfg.CancellationWindowHours = Math.Clamp(dto.CancellationWindowHours, 0, 168);
+        cfg.LateCancellationPolicy = dto.LateCancellationPolicy;
+        cfg.NoShowChargesSession = dto.NoShowChargesSession;
+        cfg.AutoCompleteSessions = dto.AutoCompleteSessions;
+        cfg.OffPackageOnline = dto.OffPackageOnline;
+        cfg.OffPackageAtTrainer = dto.OffPackageAtTrainer;
+        cfg.OffPackageNeedsApproval = dto.OffPackageNeedsApproval;
+        cfg.OffPackageUnpaidLimit = Math.Clamp(dto.OffPackageUnpaidLimit, 0, 10);
         await db.SaveChangesAsync();
     }
 
@@ -123,6 +130,20 @@ public class TrainerAvailabilityService(IDbContextFactory<ApplicationDbContext> 
             .Select(s => (Start: s.StartTime, End: s.StartTime.AddMinutes(s.SessionType.DurationMinutes)))
             .ToList();
 
+        // Zajęte terminy z Google Calendar trenera (synchronizacja dwukierunkowa).
+        var busy = await db.CalendarBusyBlocks.AsNoTracking()
+            .Where(b => b.UserId == trainerUserId && b.StartTime < dayEnd && b.EndTime > dayStart)
+            .Select(b => new { b.StartTime, b.EndTime })
+            .ToListAsync();
+        bookedIntervals.AddRange(busy.Select(b => (Start: b.StartTime, End: b.EndTime)));
+
+        // Zajęcia grupowe trenera zajmują swój termin, także zanim ktoś się zapisze.
+        foreach (var gc in await ClassesOnAsync(db, trainerUserId, date))
+        {
+            var gs = date.ToDateTime(gc.StartTime);
+            bookedIntervals.Add((Start: gs, End: gs.AddMinutes(gc.DurationMinutes)));
+        }
+
         var breakMin = cfg.BreakAfterSessionMinutes;
         var granMin  = cfg.SlotGranularityMinutes;
         var result   = new List<AvailableSlotDto>();
@@ -144,21 +165,68 @@ public class TrainerAvailabilityService(IDbContextFactory<ApplicationDbContext> 
         return result;
     }
 
-    public async Task<bool> IsSlotFreeAsync(string trainerUserId, DateTime start, int durationMinutes)
+    public async Task<bool> IsSlotFreeAsync(string trainerUserId, DateTime start, int durationMinutes, int? excludeSessionId = null)
+        => await FindConflictAsync(trainerUserId, start, durationMinutes, excludeSessionId) is null;
+
+    public async Task<SlotConflictDto?> FindConflictAsync(string trainerUserId, DateTime start, int durationMinutes, int? excludeSessionId = null,
+        Guid? excludePairGroupId = null)
     {
-        start = DateTime.SpecifyKind(start, DateTimeKind.Utc);
+        // Zegar ścienny — porównujemy z Session.StartTime, które też nim jest.
+        start = DateTime.SpecifyKind(start, DateTimeKind.Unspecified);
         await using var db = dbFactory.CreateDbContext();
         var cfg = await GetConfigAsync(db, trainerUserId);
         var slotEnd = start.AddMinutes(durationMinutes);
 
-        return !await db.Sessions
+        // Nakładanie: istniejąca sesja zaczyna się przed końcem nowej (plus
+        // przerwa po sesji) i kończy po jej początku. Anulowane nie blokują.
+        // Projekcja na proste kolumny (pewne w tłumaczeniu na SQL); imię
+        // składamy w pamięci, żeby nie polegać na tłumaczeniu string.Trim.
+        var c = await db.Sessions
             .AsNoTracking()
-            .Include(s => s.SessionType)
             .Where(s => s.TrainerUserId == trainerUserId
                         && s.Status != SessionStatus.Cancelled
+                        && (excludeSessionId == null || s.Id != excludeSessionId)
+                        && (excludePairGroupId == null || s.PairGroupId == null || s.PairGroupId != excludePairGroupId)
                         && s.StartTime < slotEnd.AddMinutes(cfg.BreakAfterSessionMinutes)
                         && s.StartTime.AddMinutes(s.SessionType.DurationMinutes) > start)
-            .AnyAsync();
+            .OrderBy(s => s.StartTime)
+            .Select(s => new
+            {
+                s.Id,
+                s.Client.FirstName,
+                s.Client.LastName,
+                s.StartTime,
+                s.SessionType.DurationMinutes
+            })
+            .FirstOrDefaultAsync();
+
+        if (c is not null)
+            return new SlotConflictDto(c.Id, $"{c.FirstName} {c.LastName}".Trim(), c.StartTime, c.DurationMinutes);
+
+        foreach (var gc in await ClassesOnAsync(db, trainerUserId, DateOnly.FromDateTime(start)))
+        {
+            var gs = DateOnly.FromDateTime(start).ToDateTime(gc.StartTime);
+            if (gs < slotEnd.AddMinutes(cfg.BreakAfterSessionMinutes) && gs.AddMinutes(gc.DurationMinutes) > start)
+                return new SlotConflictDto(0, $"zajęcia grupowe „{gc.Name}”", gs, gc.DurationMinutes);
+        }
+
+        var busy = await db.CalendarBusyBlocks.AsNoTracking()
+            .Where(b => b.UserId == trainerUserId && b.StartTime < slotEnd && b.EndTime > start)
+            .OrderBy(b => b.StartTime)
+            .FirstOrDefaultAsync();
+        return busy is null
+            ? null
+            : new SlotConflictDto(0, "zajęty termin w Google Calendar", busy.StartTime, (int)(busy.EndTime - busy.StartTime).TotalMinutes);
+    }
+
+    // Aktywne zajęcia grupowe trenera, które mają termin w tym dniu (bez odwołanych).
+    private static async Task<List<GroupClass>> ClassesOnAsync(ApplicationDbContext db, string trainerUserId, DateOnly date)
+    {
+        var day = date.DayOfWeek;
+        var list = await db.GroupClasses.AsNoTracking()
+            .Where(c => c.TrainerUserId == trainerUserId && c.IsActive && c.Day == day)
+            .ToListAsync();
+        return list.Where(c => PTScheduler.Application.Scheduling.GroupSchedule.IsOccurrence(c, date)).ToList();
     }
 
     // Internal overload used within methods that already have an open db context
@@ -172,7 +240,14 @@ public class TrainerAvailabilityService(IDbContextFactory<ApplicationDbContext> 
                 BreakAfterSessionMinutes = cfg.BreakAfterSessionMinutes,
                 SlotGranularityMinutes = cfg.SlotGranularityMinutes,
                 AllowClientsDiscoverPeers = cfg.AllowClientsDiscoverPeers,
-                CancellationWindowHours = cfg.CancellationWindowHours
+                CancellationWindowHours = cfg.CancellationWindowHours,
+                LateCancellationPolicy = cfg.LateCancellationPolicy,
+                NoShowChargesSession = cfg.NoShowChargesSession,
+                AutoCompleteSessions = cfg.AutoCompleteSessions,
+                OffPackageOnline = cfg.OffPackageOnline,
+                OffPackageAtTrainer = cfg.OffPackageAtTrainer,
+                OffPackageNeedsApproval = cfg.OffPackageNeedsApproval,
+                OffPackageUnpaidLimit = cfg.OffPackageUnpaidLimit,
             };
     }
 

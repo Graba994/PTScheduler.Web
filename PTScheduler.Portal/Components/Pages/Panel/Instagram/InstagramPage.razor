@@ -1,0 +1,254 @@
+@page "/panel/marketing"
+@page "/panel/instagram"
+@page "/panel/social"
+@layout AdminLayout
+@attribute [Authorize(Roles = "Admin")]
+@inject InstagramService Ig
+@inject NavigationManager Nav
+@inject PTScheduler.Portal.Services.Social.DmService Dm
+@inject PTScheduler.Portal.Services.Marketing.MarketingHub Hub
+@using PTScheduler.Portal.Services.Marketing
+@using PTScheduler.Portal.Components.Pages.Panel.Studio
+@rendermode InteractiveServer
+
+@* Marketing: „Dziś” (kolejka decyzji), Treści, Rozmowy, Reklamy, Wyniki i Ustawienia. Na górze zawsze „Utwórz” i Automat.
+   Stare adresy (/panel/instagram?t=…, /panel/social?t=…, ?t=przeglad/agent/autopilot) prowadzą w nowe miejsca — MarketingTabs.Resolve.
+   Logika: MarketingHub (kolejka, Automat, tworzenie), InstagramService (posty), CampaignService (kampanie), GroupService (grupy). *@
+
+<PageTitle>Marketing — Hantly Portal</PageTitle>
+
+<PanelHeader Title="Marketing" Icon="bi-megaphone" IconClass="pp-icon-pink"
+             Subtitle="Najpierw to, co czeka na Twoją decyzję. Reklamy powstają wstrzymane — pieniądze wychodzą dopiero po Twoim potwierdzeniu.">
+    <Actions>
+        <button type="button" class="mk-auto mk-auto-@_automat" @onclick='() => GoAsync(("automat", null))' title="Automat: filmy, poradniki i posty na temat fazy startu">
+            <i aria-hidden="true"></i>Automat: @MarketingHub.ModeLabel(_automat)
+        </button>
+        <button type="button" class="btn btn-primary btn-sm" @onclick="() => _create = true"><i class="bi bi-plus-lg me-1"></i>Utwórz</button>
+    </Actions>
+</PanelHeader>
+
+<MkCreate @bind-Open="_create" Go="GoAsync" Flash="CreatedAsync" />
+
+@if (_flash is not null)
+{
+    <div class="alert @(_flashOk ? "alert-success" : "alert-danger") py-2 small d-flex align-items-center gap-2" role="status">
+        <i class="bi @(_flashOk ? "bi-check-circle" : "bi-exclamation-triangle")"></i><span>@_flash</span>
+        <button type="button" class="btn-close ms-auto" aria-label="Zamknij" @onclick="() => _flash = null"></button>
+    </div>
+}
+
+<nav class="nav pp-tabs mkt-areas mb-2" aria-label="Obszary marketingu">
+    @foreach (var area in Areas)
+    {
+        var on = area.Key == AreaOf(_tab).Key;
+        var count = AreaCount(area.Key);
+        <button type="button" class="nav-link @(on ? "active" : "") @(area.Key == "ustawienia" ? "ms-md-auto" : "")" aria-current="@(on ? "page" : null)" @onclick="() => GoAsync((area.Subs[0].Key, null))">
+            <i class="bi @area.Icon me-1"></i>@area.Label
+            @if (count > 0) { <span class="ig-count">@count</span> }
+        </button>
+    }
+</nav>
+@if (AreaOf(_tab).Subs.Length > 1)
+{
+    <div class="mkt-subs mb-3" role="tablist" aria-label="@AreaOf(_tab).Label">
+        @foreach (var sub in AreaOf(_tab).Subs)
+        {
+            var on = sub.Key == _tab;
+            <button type="button" role="tab" class="mkt-sub @(on ? "active" : "")" aria-selected="@(on ? "true" : "false")" @onclick="() => GoAsync((sub.Key, null))">
+                <i class="bi @sub.Icon"></i>@sub.Label
+                @if (CountOf(sub.Key) > 0) { <span class="ig-count">@CountOf(sub.Key)</span> }
+            </button>
+        }
+    </div>
+}
+else
+{
+    <div class="mb-3"></div>
+}
+
+@if (_tab == "plan" && _postId is int pid)
+{
+    <IgEditor PostId="pid" Go="GoAsync" Flash="FlashAsync" @key="pid" />
+}
+else if (_tab == "plan")
+{
+    <IgPlan Go="GoAsync" Flash="FlashAsync" />
+}
+else if (_tab == "kalendarz")
+{
+    <IgCalendar Go="GoAsync" Flash="FlashAsync" />
+}
+else if (_tab == "filmy")
+{
+    <MkFilms @key="_ver" />
+}
+else if (_tab == "marka")
+{
+    <IgBrand Go="GoAsync" Flash="FlashAsync" />
+}
+else if (_tab == "biblioteka")
+{
+    <IgLibrary Go="GoAsync" Flash="FlashAsync" />
+}
+else if (_tab == "pomysly")
+{
+    <MkPack Go="GoAsync" />
+    <IgIdeas Go="GoAsync" Flash="FlashAsync" />
+}
+else if (_tab == "komentarze")
+{
+    <IgComments Flash="FlashAsync" Changed="RefreshCountsAsync" />
+}
+else if (_tab == "wiadomosci")
+{
+    <IgMessages Flash="FlashAsync" Changed="RefreshCountsAsync" />
+}
+else if (_tab == "obserwacja")
+{
+    <IgWatch Flash="FlashAsync" />
+}
+else if (_tab == "statystyki")
+{
+    <IgStats Flash="FlashAsync" />
+}
+else if (_tab == "automat")
+{
+    <MkAutomat Go="GoAsync" Flash="FlashAsync" Changed="RefreshCountsAsync" />
+}
+else if (_tab == "promocje")
+{
+    <IgAds Flash="FlashAsync" />
+}
+else if (_tab == "kampanie")
+{
+    <MkCampaigns Flash="FlashAsync" />
+}
+else if (_tab == "grupy")
+{
+    <MkGroups Flash="FlashAsync" />
+}
+else if (_tab == "linki")
+{
+    <IgLinks Flash="FlashAsync" />
+}
+else if (_tab == "wyniki")
+{
+    <MkOverview Go="GoAsync" />
+}
+else if (_tab == "polaczenie")
+{
+    <MkReadiness />
+    <IgChannels Flash="FlashAsync" Changed="RefreshCountsAsync" />
+}
+else if (_tab == "studio")
+{
+    <p class="pp-card-sub mb-3">Głos lektora, renderer i zrzuty aplikacji do filmów. Model AI i wiedza o Hantly — w <a href="/panel/studio?ustawienia=1">ustawieniach Studia</a>.</p>
+    <StudioVoiceCard Flash="FlashAsync" />
+    <StudioRendererCard Flash="FlashAsync" />
+    <StudioScreensCard Flash="FlashAsync" />
+}
+else
+{
+    <MkToday Go="GoAsync" Flash="FlashAsync" Changed="RefreshCountsAsync" @key="_ver" />
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "t")] public string? TabQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "post")] public int? PostQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] public string? OkQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "err")] public string? ErrQuery { get; set; }
+
+    private sealed record Sub(string Key, string Label, string Icon);
+    private sealed record Area(string Key, string Label, string Icon, Sub[] Subs);
+
+    // Pięć obszarów + ustawienia; pierwsza zakładka obszaru otwiera się po kliknięciu w obszar.
+    private static readonly Area[] Areas =
+    [
+        new("dzis", "Dziś", "bi-inbox", [new("dzis", "Dziś", "bi-inbox")]),
+        new("tresci", "Treści", "bi-calendar-week",
+        [
+            new("kalendarz", "Tydzień", "bi-calendar3"), new("plan", "Plan i posty", "bi-calendar-week"), new("filmy", "Filmy", "bi-film"),
+            new("biblioteka", "Biblioteka", "bi-collection"), new("pomysly", "Pomysły", "bi-lightbulb")
+        ]),
+        new("rozmowy", "Rozmowy", "bi-chat-dots",
+        [
+            new("komentarze", "Komentarze", "bi-chat-dots"), new("wiadomosci", "Wiadomości", "bi-envelope"),
+            new("grupy", "Grupy", "bi-people"), new("obserwacja", "Obserwacja", "bi-binoculars")
+        ]),
+        new("reklamy", "Reklamy", "bi-megaphone", [new("kampanie", "Kampanie", "bi-megaphone"), new("promocje", "Promowanie postów", "bi-meta")]),
+        new("wyniki", "Wyniki", "bi-graph-up", [new("wyniki", "Lejek", "bi-funnel"), new("statystyki", "Statystyki", "bi-graph-up"), new("linki", "Linki", "bi-link-45deg")]),
+        new("ustawienia", "Ustawienia", "bi-gear",
+        [
+            new("automat", "Automat", "bi-stars"), new("polaczenie", "Kanały i konta", "bi-broadcast-pin"),
+            new("marka", "Marka i grafiki", "bi-palette"), new("studio", "Głos i filmy", "bi-mic")
+        ]),
+    ];
+
+    private static Area AreaOf(string tab) => Areas.FirstOrDefault(a => a.Subs.Any(s => s.Key == tab)) ?? Areas[0];
+
+    private int CountOf(string tab) => tab switch
+    {
+        "plan" => _toApprove,
+        "komentarze" => _openComments,
+        "wiadomosci" => _openDms,
+        "filmy" => _filmsWaiting,
+        _ => 0
+    };
+
+    private int AreaCount(string area) => area switch
+    {
+        "dzis" => _toApprove + _openComments + _openDms + _filmsWaiting,
+        "rozmowy" => _openComments + _openDms,
+        _ => 0
+    };
+
+    private string _tab = "dzis";
+    private int? _postId;
+    private int _toApprove, _openComments, _openDms, _filmsWaiting, _ver;
+    private string _automat = LaunchAgent.Off;
+    private bool _create;
+    private string? _flash;
+    private bool _flashOk;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _tab = MarketingTabs.Resolve(TabQuery);
+        _postId = PostQuery;
+        if (!string.IsNullOrEmpty(OkQuery)) (_flash, _flashOk) = (OkQuery, true);
+        else if (!string.IsNullOrEmpty(ErrQuery)) (_flash, _flashOk) = (ErrQuery, false);
+        await RefreshCountsAsync();
+    }
+
+    private async Task RefreshCountsAsync()
+    {
+        var o = await Ig.OverviewAsync();
+        _toApprove = o.ToApprove;
+        _openComments = o.OpenComments;
+        _openDms = await Dm.OpenCountAsync();
+        _filmsWaiting = await Hub.FilmsWaitingAsync();
+        _automat = await Hub.AutomatAsync();
+    }
+
+    private async Task GoAsync((string Tab, int? Post) to)
+    {
+        _tab = MarketingTabs.Resolve(to.Tab);
+        _postId = to.Post;
+        var url = to.Post is int p ? $"/panel/marketing?t={_tab}&post={p}" : _tab == "dzis" ? "/panel/marketing" : $"/panel/marketing?t={_tab}";
+        Nav.NavigateTo(url, replace: true);
+        await RefreshCountsAsync();
+    }
+
+    private async Task FlashAsync((bool Ok, string Message) m)
+    {
+        (_flash, _flashOk) = (m.Message, m.Ok);
+        await RefreshCountsAsync();
+    }
+
+    /// <summary>Po „Utwórz”: komunikat i świeża kolejka „Dziś” (nowy film od razu „W drodze”).</summary>
+    private async Task CreatedAsync((bool Ok, string Message) m)
+    {
+        _ver++;
+        if (_tab != "dzis" && _tab != "filmy") await GoAsync(("dzis", null));
+        await FlashAsync(m);
+    }
+}

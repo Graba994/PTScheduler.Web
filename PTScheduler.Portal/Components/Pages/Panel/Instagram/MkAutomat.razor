@@ -1,0 +1,105 @@
+@using PTScheduler.Portal.Services.Marketing
+@inject MarketingHub Hub
+
+@* Automat: jeden przełącznik dla filmów (agent startu) i postów (autopilot). Szczegóły obu — niżej, zwinięte. *@
+
+<section class="pp-card">
+    <h2 class="pp-card-title mb-1">Automat</h2>
+    <p class="pp-card-sub mb-3">Sam przygotowuje filmy, poradniki i posty na temat bieżącej fazy startu. Reklamy płatne zawsze czekają na Twoje „Uruchom”.</p>
+    <div class="mk-modes" role="radiogroup" aria-label="Tryb Automatu">
+        @foreach (var m in Modes)
+        {
+            var mode = m;
+            <button type="button" role="radio" class="mk-mode" aria-checked="@(_mode == mode.Key ? "true" : "false")" disabled="@_busy" @onclick="() => SetAsync(mode.Key)">
+                <b>@mode.Label</b>
+                <small>@mode.Text</small>
+            </button>
+        }
+    </div>
+    @if (_mode == MarketingHub.Mixed)
+    {
+        <p class="small text-muted mt-2 mb-0"><i class="bi bi-sliders me-1"></i>Filmy i posty mają teraz różne tryby (ustawione niżej). Wybierz jeden kafelek, żeby je zrównać.</p>
+    }
+</section>
+
+<MkBrain Flash="Flash" />
+
+<section class="pp-card mk-demo">
+    <div class="d-flex align-items-start gap-3 flex-wrap">
+        <div class="flex-grow-1" style="min-width:0">
+            <h2 class="pp-card-title mb-1">„Napisz DEMO w komentarzu”</h2>
+            <p class="pp-card-sub mb-0">
+                Filmy kończą się zachętą do komentarza, a opisy postów dostają linijkę z wezwaniem. Kto napisze DEMO, dostaje w wiadomości prywatnej link
+                do aplikacji demo (link śledzący — widać, ilu z nich się zapisało). Komentarze podbijają też zasięg rolki.
+            </p>
+            @if (_demo is { Rule: { } rule })
+            {
+                <p class="small mt-2 mb-0">
+                    <span class="pp-chip pp-tone-@(rule.Enabled ? "ok" : "muted")">@(rule.Enabled ? "reguła działa" : "reguła wyłączona")</span>
+                    <span class="ms-2">Link wysłany @rule.Uses @(rule.Uses == 1 ? "raz" : "razy") · tekst wiadomości zmienisz w <a href="/panel/marketing?t=wiadomosci">Rozmowy → Wiadomości</a>.</span>
+                </p>
+            }
+        </div>
+        <div class="form-check form-switch fs-5 mb-0">
+            <input class="form-check-input" type="checkbox" role="switch" id="mk-demo" checked="@(_demo?.On ?? true)" disabled="@_busy" @onchange="ToggleDemoAsync" />
+            <label class="visually-hidden" for="mk-demo">Wezwanie DEMO włączone</label>
+        </div>
+    </div>
+</section>
+
+<details class="mk-details" @key="_version">
+    <summary>Filmy i poradniki — ile w tygodniu, data startu</summary>
+    <MkLaunchAgent Go="Go" Flash="Flash" />
+</details>
+<details class="mk-details" @key="_version + 1000">
+    <summary>Posty — dni, godzina, tematy, komentarze</summary>
+    <IgAutopilot Go="Go" Flash="Flash" />
+</details>
+
+@code {
+    [Parameter] public EventCallback<(string, int?)> Go { get; set; }
+    [Parameter] public EventCallback<(bool, string)> Flash { get; set; }
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private sealed record Mode(string Key, string Label, string Text);
+
+    private static readonly Mode[] Modes =
+    [
+        new(LaunchAgent.Off, "Wyłączony", "Nic nie powstaje samo. Tworzysz przyciskiem „Utwórz”."),
+        new(LaunchAgent.Drafts, "Szkice do akceptacji", "Przygotowuje filmy i posty — zatwierdzasz je w „Dziś”."),
+        new(LaunchAgent.Auto, "Sam publikuje", "Publikuje, gdy kontrola jakości przejdzie. Ty tylko zaglądasz."),
+    ];
+
+    private string _mode = LaunchAgent.Off;
+    private bool _busy;
+    private int _version;
+
+    private MarketingHub.DemoState? _demo;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _mode = await Hub.AutomatAsync();
+        _demo = await Hub.DemoAsync();
+    }
+
+    private async Task ToggleDemoAsync(ChangeEventArgs e)
+    {
+        _busy = true;
+        var on = e.Value is true;
+        await Hub.SetDemoAsync(on);
+        _demo = await Hub.DemoAsync();
+        _busy = false;
+        await Flash.InvokeAsync((true, on ? "Wezwanie DEMO włączone — nowe filmy i posty kończą się zachętą, a reguła odsyła link." : "Wezwanie DEMO wyłączone."));
+    }
+
+    private async Task SetAsync(string mode)
+    {
+        _busy = true;
+        await Hub.SetAutomatAsync(mode);
+        _mode = await Hub.AutomatAsync();
+        _version++; // szczegóły pokazują nowy tryb
+        _busy = false;
+        await Flash.InvokeAsync((true, $"Automat: {MarketingHub.ModeLabel(_mode)}."));
+        await Changed.InvokeAsync();
+    }
+}

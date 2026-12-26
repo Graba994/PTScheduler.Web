@@ -1,0 +1,37 @@
+@* Zakładki obszaru trenera nad treścią strony (np. Kalendarz: kalendarz / lista wizyt / godziny pracy…).
+   Renderowane w układzie, więc działają na każdej stronie obszaru bez zmian w samych stronach. *@
+@using PTScheduler.Web.Services
+@inject TrainerNav Nav
+@inject NavigationManager Navigation
+
+@if (_section is { Tabs.Count: > 1 } current)
+{
+    <nav class="client-tabs trainer-tabs" aria-label="@current.Label" style="--tabs:@current.Tabs.Count">
+        @foreach (var t in current.Tabs)
+        {
+            var active = t == _tab;
+            <a href="@t.Href" class="client-tab @(active ? "active" : "")" aria-current="@(active ? "page" : null)">
+                <i class="bi @t.Icon"></i>
+                @if (t.Short is not null)
+                {
+                    <span class="d-none d-md-inline">@t.Label</span><span class="d-md-none">@t.Short</span>
+                }
+                else
+                {
+                    <span>@t.Label</span>
+                }
+            </a>
+        }
+    </nav>
+}
+
+@code {
+    private TrainerNav.Section? _section;
+    private TrainerNav.Tab? _tab;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var sections = await Nav.GetSectionsAsync();
+        (_section, _tab) = TrainerNav.Match(sections, Navigation.ToBaseRelativePath(Navigation.Uri));
+    }
+}

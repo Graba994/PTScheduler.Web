@@ -1,0 +1,107 @@
+@using PTScheduler.Portal.Services
+@using PTScheduler.Portal.Services.Studio
+@inject SpotVideos Spots
+@inject RegistrationLockService Registration
+
+@* Gotowe reklamy: wybierasz film i format, opcjonalnie z lektorem (głos z ustawień Studia); renderer składa go w kilka minut, a film wraca do akceptacji jak każdy inny.
+   Katalog: SpotCatalog. Używane w oknie „Utwórz”, w Studiu i w kreatorze kampanii (Compact — tylko filmy główne). *@
+
+@if (_message is not null)
+{
+    <div class="alert @(_ok ? "alert-success" : "alert-danger") py-2 small mb-2" role="status">@_message@if (_ok && _id > 0) { <text> </text><a href="/panel/studio/film/@_id">Otwórz film</a> }</div>
+}
+<div class="sp-list">
+    @foreach (var s in SpotCatalog.All.Where(s => !Compact || s.Main))
+    {
+        var spot = s;
+        var made = _made.GetValueOrDefault(spot.Key) ?? [];
+        <article class="sp-item" @key="spot.Key">
+            <div class="sp-text">
+                <b>@spot.Title</b>
+                <span class="sp-who">@spot.Who · @spot.Seconds.ToString("0") s@(spot.Main ? "" : " · krótka")</span>
+                <p>@spot.Text</p>
+                @foreach (var v in made.Take(3))
+                {
+                    var r = SpotCatalog.FromOrigin(v.Origin)!;
+                    <a class="sp-made" href="/panel/studio/film/@v.Id">@SpotCatalog.AspectLabel(r.Aspect)@(r.Crew ? " · tekst ekipy" : r.Voice ? " z lektorem" : ""): @Label(v.Status)</a>
+                }
+            </div>
+            <div class="sp-actions">
+                <button type="button" class="btn btn-primary btn-sm" disabled="@_busy" @onclick="() => MakeAsync(spot.Key, SpotCatalog.Wide)">9:16</button>
+                <button type="button" class="btn btn-outline-primary btn-sm" disabled="@_busy" @onclick="() => MakeAsync(spot.Key, SpotCatalog.Feed)">4:5</button>
+            </div>
+        </article>
+    }
+</div>
+<div class="sp-voice" role="radiogroup" aria-label="Dźwięk filmu">
+    @foreach (var (key, label, text) in Voices)
+    {
+        var mode = key;
+        var off = mode == "" ? null : _voiceOff ?? (mode == "ekipa" ? _crewOff : null);
+        <button type="button" role="radio" aria-checked="@(_mode == mode ? "true" : "false")" class="@(_mode == mode ? "on" : "")" disabled="@(off is not null)" @onclick="() => _mode = mode">
+            <b>@label</b><span>@(off is null ? text : off)</span>
+        </button>
+    }
+</div>
+<label class="form-check mt-1 small">
+    <input type="checkbox" class="form-check-input" @bind="_signup" />
+    <span class="form-check-label">Zakończenie „Zacznij za darmo” zamiast „Zobacz demo” @if (_closed) { <span class="text-muted">— zapisy są jeszcze zamknięte, na razie lepsze jest demo</span> }</span>
+</label>
+<p class="small text-muted mb-0 mt-1">9:16 pasuje wszędzie: do Rolek, Relacji i aktualności (napisy mieszczą się też po przycięciu). 4:5 zajmuje w aktualnościach cały kadr.</p>
+
+@code {
+    [Parameter] public bool Compact { get; set; }
+    /// <summary>Zamówiono film (np. okno „Utwórz” może się zamknąć).</summary>
+    [Parameter] public EventCallback<int> Made { get; set; }
+
+    private Dictionary<string, List<StudioVideo>> _made = [];
+    private static readonly (string Key, string Label, string Text)[] Voices =
+    [
+        ("ekipa", "Lektor od ekipy AI", "Narada na żywo, Ty zatwierdzasz tekst, potem nagranie."),
+        ("lektor", "Lektor z gotowym tekstem", "Od razu nagrywamy sprawdzony tekst."),
+        ("", "Sama muzyka", "Bez głosu, najszybciej."),
+    ];
+
+    private bool _busy, _signup, _closed, _ok;
+    private string _mode = "";
+    private string? _message, _voiceOff, _crewOff;
+    private int _id;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _made = await Spots.MadeAsync();
+        _closed = (await Registration.GetAsync()).Closed;
+        _signup = !_closed;
+        _voiceOff = await Spots.VoiceUnavailableAsync();
+        _crewOff = await Spots.CrewUnavailableAsync();
+        _mode = _voiceOff is not null ? "" : _crewOff is null ? "ekipa" : "lektor";
+    }
+
+    private async Task MakeAsync(string key, string aspect)
+    {
+        _busy = true;
+        var (id, error) = await Spots.CreateAsync(key, aspect, _signup, voice: _mode.Length > 0, crew: _mode == "ekipa");
+        _made = await Spots.MadeAsync();
+        _busy = false;
+        (_ok, _id, _message) = (error is null, id, error ?? _mode switch
+        {
+            "ekipa" => "Ekipa siada do stołu — otwórz film i posłuchaj, jak dyskutuje. Tekst trafi do Ciebie do akceptacji.",
+            "lektor" => "Nagrywam lektora i składam film — za kilka minut trafi do „Dziś” do akceptacji.",
+            _ => "Film się składa — za kilka minut trafi do „Dziś” do akceptacji."
+        });
+        if (error is null) await Made.InvokeAsync(id);
+    }
+
+    private static string Label(StudioVideoStatus s) => s switch
+    {
+        StudioVideoStatus.Writing => "ekipa się naradza…",
+        StudioVideoStatus.ScriptReview => "tekst czeka na akceptację",
+        StudioVideoStatus.Voicing => "nagrywa się głos…",
+        StudioVideoStatus.Rendering => "składa się…",
+        StudioVideoStatus.VideoReview => "czeka na akceptację",
+        StudioVideoStatus.ReadyToPublish => "gotowy",
+        StudioVideoStatus.Published => "opublikowany",
+        StudioVideoStatus.Failed => "błąd — otwórz",
+        _ => "otwórz",
+    };
+}
