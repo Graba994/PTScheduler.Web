@@ -170,6 +170,8 @@ public class RendererClient(
 
     public sealed record RenderResult(double DurationSeconds, double RenderSeconds)
     {
+        /// <summary>Film ma lektora (starszy renderer tego nie zwraca — po tym poznajemy, że pominąłby głos w gotowej reklamie).</summary>
+        public bool Voice { get; init; }
         /// <summary>Film powstał w domu i tam zostaje.</summary>
         [JsonIgnore] public bool Home { get; init; }
     }

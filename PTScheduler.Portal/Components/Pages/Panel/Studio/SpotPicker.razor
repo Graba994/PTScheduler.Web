@@ -3,7 +3,7 @@
 @inject SpotVideos Spots
 @inject RegistrationLockService Registration
 
-@* Gotowe reklamy bez lektora: wybierasz film i format, renderer składa go w kilka minut, a film wraca do akceptacji jak każdy inny.
+@* Gotowe reklamy: wybierasz film i format, opcjonalnie z lektorem (głos z ustawień Studia); renderer składa go w kilka minut, a film wraca do akceptacji jak każdy inny.
    Katalog: SpotCatalog. Używane w oknie „Utwórz”, w Studiu i w kreatorze kampanii (Compact — tylko filmy główne). *@
 
 @if (_message is not null)
@@ -22,7 +22,8 @@
                 <p>@spot.Text</p>
                 @foreach (var v in made.Take(3))
                 {
-                    <a class="sp-made" href="/panel/studio/film/@v.Id">@SpotCatalog.AspectLabel(SpotCatalog.FromOrigin(v.Origin)!.Aspect): @Label(v.Status)</a>
+                    var r = SpotCatalog.FromOrigin(v.Origin)!;
+                    <a class="sp-made" href="/panel/studio/film/@v.Id">@SpotCatalog.AspectLabel(r.Aspect)@(r.Crew ? " · tekst ekipy" : r.Voice ? " z lektorem" : ""): @Label(v.Status)</a>
                 }
             </div>
             <div class="sp-actions">
@@ -32,7 +33,17 @@
         </article>
     }
 </div>
-<label class="form-check mt-2 small">
+<div class="sp-voice" role="radiogroup" aria-label="Dźwięk filmu">
+    @foreach (var (key, label, text) in Voices)
+    {
+        var mode = key;
+        var off = mode == "" ? null : _voiceOff ?? (mode == "ekipa" ? _crewOff : null);
+        <button type="button" role="radio" aria-checked="@(_mode == mode ? "true" : "false")" class="@(_mode == mode ? "on" : "")" disabled="@(off is not null)" @onclick="() => _mode = mode">
+            <b>@label</b><span>@(off is null ? text : off)</span>
+        </button>
+    }
+</div>
+<label class="form-check mt-1 small">
     <input type="checkbox" class="form-check-input" @bind="_signup" />
     <span class="form-check-label">Zakończenie „Zacznij za darmo” zamiast „Zobacz demo” @if (_closed) { <span class="text-muted">— zapisy są jeszcze zamknięte, na razie lepsze jest demo</span> }</span>
 </label>
@@ -44,8 +55,16 @@
     [Parameter] public EventCallback<int> Made { get; set; }
 
     private Dictionary<string, List<StudioVideo>> _made = [];
+    private static readonly (string Key, string Label, string Text)[] Voices =
+    [
+        ("ekipa", "Lektor od ekipy AI", "Narada na żywo, Ty zatwierdzasz tekst, potem nagranie."),
+        ("lektor", "Lektor z gotowym tekstem", "Od razu nagrywamy sprawdzony tekst."),
+        ("", "Sama muzyka", "Bez głosu, najszybciej."),
+    ];
+
     private bool _busy, _signup, _closed, _ok;
-    private string? _message;
+    private string _mode = "";
+    private string? _message, _voiceOff, _crewOff;
     private int _id;
 
     protected override async Task OnInitializedAsync()
@@ -53,20 +72,31 @@
         _made = await Spots.MadeAsync();
         _closed = (await Registration.GetAsync()).Closed;
         _signup = !_closed;
+        _voiceOff = await Spots.VoiceUnavailableAsync();
+        _crewOff = await Spots.CrewUnavailableAsync();
+        _mode = _voiceOff is not null ? "" : _crewOff is null ? "ekipa" : "lektor";
     }
 
     private async Task MakeAsync(string key, string aspect)
     {
         _busy = true;
-        var (id, error) = await Spots.CreateAsync(key, aspect, _signup);
+        var (id, error) = await Spots.CreateAsync(key, aspect, _signup, voice: _mode.Length > 0, crew: _mode == "ekipa");
         _made = await Spots.MadeAsync();
         _busy = false;
-        (_ok, _id, _message) = (error is null, id, error ?? "Film się składa — za kilka minut trafi do „Dziś” do akceptacji.");
+        (_ok, _id, _message) = (error is null, id, error ?? _mode switch
+        {
+            "ekipa" => "Ekipa siada do stołu — otwórz film i posłuchaj, jak dyskutuje. Tekst trafi do Ciebie do akceptacji.",
+            "lektor" => "Nagrywam lektora i składam film — za kilka minut trafi do „Dziś” do akceptacji.",
+            _ => "Film się składa — za kilka minut trafi do „Dziś” do akceptacji."
+        });
         if (error is null) await Made.InvokeAsync(id);
     }
 
     private static string Label(StudioVideoStatus s) => s switch
     {
+        StudioVideoStatus.Writing => "ekipa się naradza…",
+        StudioVideoStatus.ScriptReview => "tekst czeka na akceptację",
+        StudioVideoStatus.Voicing => "nagrywa się głos…",
         StudioVideoStatus.Rendering => "składa się…",
         StudioVideoStatus.VideoReview => "czeka na akceptację",
         StudioVideoStatus.ReadyToPublish => "gotowy",

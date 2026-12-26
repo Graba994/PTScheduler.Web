@@ -316,6 +316,10 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
         /// <summary>Grupa „podobnych” (lookalike) do ciepłych odbiorców (JSON: id i id grupy źródłowej).</summary>
         public const string MetaLookalike = "meta_lookalike";
         /// <summary>Muzyka w tle filmów: „losowo” | „brak” | klucz utworu z biblioteki.</summary>
+        /// <summary>Ekipa filmowa AI: „false” = wyłączona; modele ról (JSON rola → model OpenRouter); limit kosztu jednej narady w USD.</summary>
+        public const string StudioCrew = "studio_crew";
+        public const string StudioCrewModels = "studio_crew_models";
+        public const string StudioCrewMaxUsd = "studio_crew_max_usd";
         public const string StudioMusic = "studio_music";
         public const string StudioMusicVolume = "studio_music_volume";
         /// <summary>„true” — efekty dźwiękowe (whoosh, pop, ding…) w filmach.</summary>

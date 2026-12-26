@@ -6,3 +6,10 @@
 .sp-made { font-size: .8rem; }
 .sp-actions { display: flex; gap: .4rem; flex-shrink: 0; }
 @media (max-width: 480px) { .sp-item { flex-direction: column; } .sp-actions { width: 100%; } .sp-actions .btn { flex: 1; } }
+
+.sp-voice { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .5rem; margin-top: .75rem; }
+.sp-voice button { text-align: left; display: grid; gap: .1rem; padding: .6rem .75rem; border: 1px solid var(--bs-border-color); border-radius: .75rem; background: var(--bs-body-bg); color: inherit; }
+.sp-voice button b { font-size: .86rem; }
+.sp-voice button span { font-size: .77rem; color: var(--bs-secondary-color); }
+.sp-voice button.on { border-color: var(--bs-primary); box-shadow: 0 0 0 1px var(--bs-primary); background: color-mix(in srgb, var(--bs-primary) 7%, var(--bs-body-bg)); }
+.sp-voice button:disabled { opacity: .6; }

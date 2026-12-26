@@ -235,7 +235,7 @@ public class StudioVideos(
         await using var db = await dbFactory.CreateDbContextAsync();
         var v = await db.StudioVideos.FirstOrDefaultAsync(x => x.Id == id);
         if (v is null) return "Nie ma takiego filmu.";
-        if (SpotCatalog.IsSpot(v)) return "Gotowej reklamy AI nie przepisuje — wybierz inną z katalogu albo utwórz zwykły film.";
+        if (SpotCatalog.FromOrigin(v.Origin) is { Voice: false }) return "W tej wersji nie ma lektora, więc nie ma czego przepisać — zamów wersję z lektorem.";
         if (v.TipKey is not null) return "Poradnik poprawiasz ręcznie — zmień tekst lektora albo napis w scenie i zapisz.";
         if (v.Status is StudioVideoStatus.Writing or StudioVideoStatus.Voicing or StudioVideoStatus.Rendering) return "Poczekaj, aż skończy się bieżący etap.";
         if (await ai.UnavailableReasonAsync() is { } reason) return reason;
@@ -243,17 +243,21 @@ public class StudioVideos(
         v.Status = StudioVideoStatus.Writing;
         v.LastError = null;
         v.UpdatedAt = DateTime.UtcNow;
+        if (SpotCatalog.IsSpot(v)) v.CrewJson = null; // nowa narada od czystego stołu
         await db.SaveChangesAsync();
-        await jobs.EnqueueAsync("write", id);
+        await jobs.EnqueueAsync(SpotCatalog.IsSpot(v) ? CrewJobHandler.JobType : "write", id);
         return null;
     }
+
+    /// <summary>Gotowa reklama bez lektora: nie ma głosu do nagrania, więc od razu render.</summary>
+    private static bool IsSilentSpot(StudioVideo v) => SpotCatalog.FromOrigin(v.Origin) is { Voice: false };
 
     /// <summary>Ponowny render po zmianie samej animacji — głos zostaje (chyba że zmienił się tekst sceny).</summary>
     public async Task<string?> RerenderAsync(int id)
     {
         var v = await GetAsync(id);
         if (v is null) return "Nie ma takiego filmu.";
-        if (!SpotCatalog.IsSpot(v) && (v.Scenes.Any(s => s.NeedsVoice) || !File.Exists(Path.Combine(Dir(v), "timeline.json")))) return await ApproveScriptAsync(id);
+        if (!IsSilentSpot(v) && (v.Scenes.Any(s => s.NeedsVoice) || !File.Exists(Path.Combine(Dir(v), "timeline.json")))) return await ApproveScriptAsync(id);
         if (await SetStatusAsync(id, StudioVideoStatus.Rendering, [StudioVideoStatus.ScriptReview, StudioVideoStatus.VideoReview, StudioVideoStatus.ReadyToPublish, StudioVideoStatus.Failed]) is { } err) return err;
         await jobs.EnqueueAsync("render", id);
         return null;
@@ -308,6 +312,23 @@ public class StudioVideos(
         return v.Scenes.Any(s => s.NeedsVoice) || !File.Exists(Path.Combine(Dir(v), "timeline.json")) ? await ApproveScriptAsync(id) : await RerenderAsync(id);
     }
 
+    /// <summary>Zapis narady w trakcie pracy (osobny kontekst — zadanie trzyma swój film otwarty).</summary>
+    public static async Task SaveCrewAsync(IDbContextFactory<PortalDbContext> dbFactory, int id, CrewRules.Minutes minutes)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        if (await db.StudioVideos.FirstOrDefaultAsync(x => x.Id == id) is not { } v) return;
+        v.CrewJson = CrewRules.ToJson(minutes);
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>Tylko narada (lekki odczyt dla widoku na żywo).</summary>
+    public async Task<(CrewRules.Minutes? Minutes, StudioVideoStatus Status)?> CrewAsync(int id)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        var row = await db.StudioVideos.AsNoTracking().Where(v => v.Id == id).Select(v => new { v.CrewJson, v.Status }).FirstOrDefaultAsync();
+        return row is null ? null : (CrewRules.FromJson(row.CrewJson), row.Status);
+    }
+
     private async Task<string?> SetStatusAsync(int id, StudioVideoStatus to, StudioVideoStatus[] from)
     {
         await using var db = await dbFactory.CreateDbContextAsync();
@@ -335,6 +356,12 @@ public class StudioVideos(
         {
             JsonObject? story;
             try { story = JsonNode.Parse(e.StoryJson) as JsonObject; } catch (JsonException) { return $"Scena {i + 1}: ujęcie nie jest poprawnym JSON-em."; }
+            if (story is not null && AdRules.Template(story) == SpotCatalog.VoiceTemplate)
+            {
+                if (string.IsNullOrWhiteSpace(e.Text)) return $"Lektor, linia {i + 1}: pusty tekst.";
+                if (e.Text.Trim().Length > 120) return $"Lektor, linia {i + 1}: najwyżej 120 znaków — inaczej nie zmieści się w montażu.";
+                continue;
+            }
             if (story is null || !AdRules.EditableTemplates.Contains(AdRules.Template(story))) return $"Scena {i + 1}: nieznane ujęcie — dozwolone: {string.Join(", ", AdRules.EditableTemplates)}.";
             if (string.IsNullOrWhiteSpace(e.Text)) return $"Scena {i + 1}: pusty tekst lektora.";
         }
@@ -348,7 +375,13 @@ public class StudioVideos(
         foreach (var e in edits)
         {
             if (v.Scenes.FirstOrDefault(s => s.Id == e.Id) is not { } s) continue;
-            if (s.Text.Trim() != e.Text.Trim()) { s.Text = e.Text.Trim(); s.SpeechText = ""; s.NeedsVoice = true; }
+            // Linia lektora w gotowej reklamie idzie do nagrania tak, jak jest wpisana; AI przygotowuje ją tylko, gdy są w niej cyfry.
+            if (s.Text.Trim() != e.Text.Trim())
+            {
+                s.Text = e.Text.Trim();
+                s.SpeechText = SpotCatalog.IsSpot(v) && !s.Text.Any(char.IsDigit) ? s.Text : "";
+                s.NeedsVoice = true;
+            }
             if (AdRules.Pace(JsonNode.Parse(s.StoryJson) as JsonObject) != AdRules.Pace(JsonNode.Parse(e.StoryJson) as JsonObject))
                 s.NeedsVoice = true;
             s.Headline = AdRules.Cut(e.Headline.Trim(), 60);
@@ -434,7 +467,9 @@ public class WriteVideoJobHandler(IDbContextFactory<PortalDbContext> dbFactory, 
         // Świadomie podobny film (checkbox „Pozwól na podobny”) i seria „Cześć, jestem Hantly” — bez listy i bez kontroli powtórek.
         var checkRepeats = previous is null && !v.AllowSimilar && !AdStory.IsIntro(v.Brief);
         var existing = checkRepeats ? await ExistingAsync(db, v.Id, ct) : [];
-        var draft = await writer.WriteAsync(v.Brief, v.Garmin, previous, v.ReviewComment, ct, existing);
+        // Każda wypowiedź narady od razu do bazy — strona filmu pokazuje ekipę przy stole na żywo.
+        Task Live(CrewRules.Minutes m) => StudioVideos.SaveCrewAsync(dbFactory, v.Id, m);
+        var draft = await writer.WriteAsync(v.Brief, v.Garmin, previous, v.ReviewComment, ct, existing, Live);
 
         // Bez powtórek: za podobny do zrobionego → do dwóch ponowień z konkretną uwagą (koszt tylko przy powtórce), potem ostrzeżenie.
         string? similar = null;
@@ -445,7 +480,7 @@ public class WriteVideoJobHandler(IDbContextFactory<PortalDbContext> dbFactory, 
                 .Where(x => x.Score >= AdRules.SimilarThreshold * 0.8).OrderByDescending(x => x.Score).Take(3)
                 .Select(x => $"„{x.Film.Title}” (hak: {AdRules.Cut(x.Film.Hook, 80)})");
             draft = await writer.WriteAsync(v.Brief, v.Garmin, null,
-                $"Za podobny do: {string.Join("; ", close)}. Zrób wyraźnie inną bolączkę trenera, inną funkcję Hantly, inny hak i inny układ ujęć — nie parafrazuj tamtych.", ct, existing);
+                $"Za podobny do: {string.Join("; ", close)}. Zrób wyraźnie inną bolączkę trenera, inną funkcję Hantly, inny hak i inny układ ujęć — nie parafrazuj tamtych.", ct, existing, Live);
         }
         if (checkRepeats && AdRules.MostSimilar(AdRules.Summary(draft), existing) is { Score: >= AdRules.SimilarThreshold } again)
             similar = $"#{again.Film.Id} „{again.Film.Title}” — {again.Score:P0}";
@@ -471,6 +506,7 @@ public class WriteVideoJobHandler(IDbContextFactory<PortalDbContext> dbFactory, 
         v.PinnedComment = draft.PinnedComment;
         v.Music ??= draft.Music; // własny wybór w filmie ma pierwszeństwo przed propozycją scenarzysty
         v.Similar = previous is null ? similar : v.Similar;
+        if (draft.Crew is { } minutes) v.CrewJson = CrewRules.ToJson(minutes);
         v.ReviewComment = null;
         v.LastError = null;
         v.Status = StudioVideoStatus.ScriptReview;
@@ -499,6 +535,50 @@ public class WriteVideoJobHandler(IDbContextFactory<PortalDbContext> dbFactory, 
     };
 }
 
+/// <summary>
+/// „crew”: ekipa AI pisze tekst lektora do gotowej reklamy (narada na żywo) → akceptacja tekstu przez właściciela.
+/// Gdy ekipa nie może się zebrać (AI wyłączone, brak modelu), zostaje sprawdzony tekst z katalogu — film i tak da się nagrać.
+/// </summary>
+public class CrewJobHandler(IDbContextFactory<PortalDbContext> dbFactory, StudioCrew crew, StudioService studio, StudioMedia media, AiService ai,
+    StudioNotifier notifier) : IStudioJobHandler
+{
+    public const string JobType = "crew";
+    public string Type => JobType;
+
+    public async Task HandleAsync(StudioJob job, CancellationToken ct)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var v = await db.StudioVideos.Include(x => x.Scenes).FirstOrDefaultAsync(x => x.Id == job.VideoId, ct)
+            ?? throw new StudioJobFatalException("Film został usunięty.");
+        if (SpotCatalog.FromOrigin(v.Origin) is not { Voice: true } spot) throw new StudioJobFatalException("Ten film nie ma lektora.");
+
+        CrewRules.Minutes minutes = new();
+        var scenes = v.Scenes.OrderBy(s => s.Order).ToList();
+        if (await ai.UnavailableReasonAsync() is { } off) minutes.Note = $"Ekipa się nie zebrała ({off}) — został sprawdzony tekst z katalogu.";
+        else
+        {
+            var meeting = (await crew.OpenAsync(m => StudioVideos.SaveCrewAsync(dbFactory, v.Id, m), force: true))!;
+            var k = await studio.KnowledgeAsync();
+            var text = await crew.NarrationAsync(meeting, spot.Spot, spot.Signup, k is null ? null : StudioService.ForPrompt(k, false), v.ReviewComment,
+                v.ReviewComment is null ? null : scenes.Select(s => s.Text).ToList(), StudioMedia.Expressive(await media.VoiceAsync()), ct);
+            for (var i = 0; i < scenes.Count && i < text.Lines.Count; i++)
+            {
+                // ten sam tekst w tym samym miejscu = głos zostaje
+                if (scenes[i].Text == text.Lines[i] && !scenes[i].NeedsVoice) continue;
+                (scenes[i].Text, scenes[i].SpeechText, scenes[i].NeedsVoice) = (text.Lines[i], text.Speech[i], true);
+            }
+            minutes = meeting.Minutes;
+        }
+        v.CrewJson = CrewRules.ToJson(minutes);
+        v.ReviewComment = null;
+        v.LastError = null;
+        v.Status = StudioVideoStatus.ScriptReview;
+        v.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+        await notifier.NotifyAsync("Studio reklam: ekipa napisała lektora", $"„{v.Title}” — przeczytaj tekst i kliknij „Nagraj”.", v.Id);
+    }
+}
+
 /// <summary>„voice”: tekst dla lektora (liczby słownie) + nagranie scen ze zmienionym tekstem → render.</summary>
 public class VoiceJobHandler(IDbContextFactory<PortalDbContext> dbFactory, AdWriter writer, StudioMedia media, RendererClient renderer,
     StudioVideos videos, StudioJobs jobs) : IStudioJobHandler
@@ -518,7 +598,10 @@ public class VoiceJobHandler(IDbContextFactory<PortalDbContext> dbFactory, AdWri
         var missing = scenes.Where(s => string.IsNullOrWhiteSpace(s.SpeechText)).ToList();
         if (missing.Count > 0)
         {
-            var speech = await writer.SpeechAsync(missing.Select(s => (s.Order, s.Text)).ToList(), ct, StudioMedia.Expressive(chosenVoice));
+            Dictionary<int, string> speech;
+            try { speech = await writer.SpeechAsync(missing.Select(s => (s.Order, s.Text)).ToList(), ct, StudioMedia.Expressive(chosenVoice)); }
+            // Gotowa reklama ma tekst „pod ucho” — bez podpowiedzi emocji lektor po prostu czyta go tak, jak jest.
+            catch (InvalidOperationException) when (SpotCatalog.IsSpot(v) && missing.All(s => !s.Text.Any(char.IsDigit))) { speech = missing.ToDictionary(s => s.Order, s => s.Text); }
             foreach (var s in missing) s.SpeechText = speech[s.Order];
             await db.SaveChangesAsync(ct);
         }
@@ -577,6 +660,9 @@ public class RenderJobHandler(IDbContextFactory<PortalDbContext> dbFactory, Stud
         RendererClient.RenderResult r;
         try { r = await renderer.RenderAsync(v.Slug, ct); }
         catch (RendererException ex) when (spot is not null && IsOldRenderer(ex.Message)) { throw new StudioJobFatalException(OldRenderer); }
+        // Za długa linia nie skróci się od ponawiania — film wraca z informacją, którą poprawić.
+        catch (RendererException ex) when (spot is not null && ex.Message.Contains("Lektor", StringComparison.Ordinal)) { throw new StudioJobFatalException(ex.Message); }
+        if (spot is { Voice: true } && !r.Voice) throw new StudioJobFatalException(OldRenderer);
 
         // Gotowe reklamy były obejrzane klatka po klatce przy tworzeniu — kontrola AI tylko dla filmów ze scenariusza.
         var qa = spot is null && (await media.SoundOptionsAsync()).Qa && await ai.UnavailableReasonAsync() is null;

@@ -71,6 +71,7 @@
 @media (max-width: 900px) {
     .fm-layout { grid-template-columns: minmax(0, 1fr); }
     .fm-side { position: static; order: -1; }
+    .fm-layout.is-crew .fm-side { order: 0; } /* w trakcie narady najpierw stół */
     .fm-phone { max-width: 260px; margin: 0 auto; width: 100%; }
 }
 @media (max-width: 560px) {
@@ -84,3 +85,8 @@
     .fm-phone-empty { aspect-ratio: auto; flex-direction: row; padding: .9rem; border-radius: .7rem; }
     .fm-phone-empty i { font-size: 1.3rem; }
 }
+
+/* Lektor w gotowej reklamie: sekunda startu i krótkie zdanie */
+.fm-line { display: grid; grid-template-columns: 3.4rem minmax(0, 1fr); gap: .6rem; align-items: center; margin-bottom: .45rem; }
+.fm-line-at { font-variant-numeric: tabular-nums; font-weight: 700; font-size: .8rem; color: var(--bs-secondary-color); text-align: right; }
+.fm-line textarea { resize: vertical; min-height: 2.3rem; }

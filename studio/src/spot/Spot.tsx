@@ -5,6 +5,7 @@ import { Hantelek, HantelekMood, MOODS } from "../ad/Hantelek";
 import { nbspPl } from "../ad/AdShort";
 import { Aspect, BEAT, Msg, SpotDef, SpotScene, Tone, Ui, spotFrames } from "./types";
 import { SPOTS } from "./spots";
+import { Placed, VoiceWord, musicGain } from "./voice.mjs";
 
 /**
  * Spot Hantly: płaskie, mocne kolory marki, wielka typografia i prawdziwe elementy aplikacji w dużym powiększeniu.
@@ -39,7 +40,7 @@ const BRANDS = [
 const ui = (name: string) => staticFile(`spots/ui/${name}.webp`);
 const mood = (m: string | undefined, d: HantelekMood) => (MOODS.includes(m as HantelekMood) ? (m as HantelekMood) : d);
 
-type Box = { top: number; H: number };
+type Box = { top: number; H: number; talk: (frame: number) => number };
 type SceneProps<K extends SpotScene["kind"]> = { s: Extract<SpotScene, { kind: K }>; f: number; box: Box };
 
 /* ---------------- klocki ---------------- */
@@ -201,7 +202,7 @@ const Lift: React.FC<SceneProps<"lift">> = ({ s, f, box }) => {
       {/* cień na podłodze */}
       <div style={{ position: "absolute", left: W / 2 - 240, top: floor - 20, width: 480, height: 40, borderRadius: "50%", background: "#000", opacity: 0.3 }} />
       <div style={{ position: "absolute", left: W / 2 - size / 2 + shiver, top: floor - (size * 102) / 120 - lift, transform: `scale(${1 + (1 - sq) * 0.55}, ${sq})`, transformOrigin: `50% ${(102 / 120) * 100}%` }}>
-        <Hantelek mood={face} frame={f} size={size} id="spot-lift" grounded={false} />
+        <Hantelek mood={face} frame={f} talk={fly < 0 ? box.talk(f) : 0} size={size} id="spot-lift" grounded={false} />
       </div>
       {/* krople potu, gdy robi się ciężko */}
       {weight >= 3 && fly < 0 && [0, 1, 2].map((k) => {
@@ -360,7 +361,7 @@ const Feature: React.FC<SceneProps<"feature"> & { index: number }> = ({ s, f, bo
       <Headline text={s.headline} f={f} tone={s.tone} top={head} />
       {H - under > 300 && (
         <div style={{ position: "absolute", left: index % 2 ? W - PAD - 330 : PAD - 10, top: under + (1 - peek) * 420 }}>
-          <Hantelek mood={index % 3 === 0 ? "celebrate" : "happy"} frame={f} size={330} jump={interpolate(f, [30, 52], [0, 1], clamp)} id={`spot-f${index}`} />
+          <Hantelek mood={index % 3 === 0 ? "celebrate" : "happy"} frame={f} talk={box.talk(f)} size={330} jump={interpolate(f, [30, 52], [0, 1], clamp)} id={`spot-f${index}`} />
         </div>
       )}
       <div style={{ position: "absolute", left: (W - (s.ui === "push" ? 900 : 930)) / 2, top: y + (1 - inn) * 900, transform: `rotate(${dir * (1 - inn) * 9 + dir * 0.8}deg) scale(${1 + interpolate(f, [0, s.frames], [0, 0.025])})` }}>
@@ -410,7 +411,7 @@ const Problem: React.FC<SceneProps<"problem">> = ({ s, f, box }) => {
     <AbsoluteFill>
       {/* Hantelek pod wiadomościami; w 4:5 wystaje zza dolnej krawędzi */}
       <div style={{ position: "absolute", right: 40, top: Math.min(end, H - 235), transform: `translateY(${jolt * 16}px) scale(1, ${1 - jolt * 0.08})`, transformOrigin: "50% 85%" }}>
-        <Hantelek mood={mood(s.mood, "remind")} frame={f} size={340} id="spot-prob" />
+        <Hantelek mood={mood(s.mood, "remind")} frame={f} talk={box.talk(f)} size={340} id="spot-prob" />
       </div>
       {s.big && <div style={{ position: "absolute", left: PAD - 14, top: top + 84, fontFamily: display, fontWeight: 800, fontSize: 330, lineHeight: 1, letterSpacing: "-0.07em", color: "#fff", transform: `scale(${1 + beat(f) * 0.012})`, transformOrigin: "0 100%" }}>{s.big}</div>}
       <Headline text={s.headline} f={f} tone={s.tone} top={s.big ? y0 : top + 104} still />
@@ -448,7 +449,7 @@ const Cta: React.FC<SceneProps<"cta">> = ({ s, f, box }) => {
         {s.note && <div style={{ fontFamily: body, fontWeight: 600, fontSize: 28, color: c.text, opacity: 0.8, marginTop: 16 }}>{nbspPl(s.note)}</div>}
       </div>
       <div style={{ position: "absolute", right: 16, top: top + 660 }}>
-        <Hantelek mood="celebrate" frame={f} size={500} jump={jump} id="spot-cta" />
+        <Hantelek mood="celebrate" frame={f} talk={box.talk(f)} size={500} jump={jump} id="spot-cta" />
       </div>
     </AbsoluteFill>
   );
@@ -484,7 +485,19 @@ const Shell: React.FC<{ s: SpotScene; i: number; box: Box; audience: string }> =
   );
 };
 
-export type SpotProps = { spot: string; aspect: Aspect; silent?: boolean };
+/** Linia lektora: nagranie z adresu `file`, ustawione przez placeVoice (serwer liczy to przed renderem). */
+export type SpotVoice = Placed & { file: string; words: VoiceWord[] };
+export type SpotProps = { spot: string; aspect: Aspect; silent?: boolean; voice?: SpotVoice[] };
+
+/** Usta Hantelka: otwarte w trakcie słów (klatka filmu → 0..1). */
+const mouth = (voice: SpotVoice[]) => (f: number) => {
+  for (const v of voice) {
+    if (f < v.from || f > v.from + v.frames) continue;
+    const ms = (((f - v.from) * v.rate + v.skip + 1) / 30) * 1000;
+    if (v.words.some((w) => ms >= w.startMs - 20 && ms <= w.endMs)) return 0.35 + 0.5 * Math.abs(Math.sin(f * 1.05));
+  }
+  return 0;
+};
 export const spotOf = (id: string): SpotDef => {
   const s = SPOTS.find((x) => x.id === id);
   if (!s) throw new Error(`Nie ma spotu „${id}”.`);
@@ -492,21 +505,28 @@ export const spotOf = (id: string): SpotDef => {
 };
 export const spotSize = (aspect: Aspect) => ({ width: W, height: aspect === "4x5" ? 1350 : 1920 });
 
-export const Spot: React.FC<SpotProps> = ({ spot, aspect, silent }) => {
+const NO_VOICE: SpotVoice[] = [];
+export const Spot: React.FC<SpotProps> = ({ spot, aspect, silent, voice = NO_VOICE }) => {
   const def = spotOf(spot);
   const { height } = useVideoConfig();
-  const box = useMemo<Box>(() => ({ H: height, top: aspect === "4x5" ? 66 : 290 }), [height, aspect]);
+  const top = aspect === "4x5" ? 66 : 290;
+  const talk = useMemo(() => mouth(voice), [voice]);
   let from = 0;
   return (
     <AbsoluteFill style={{ background: INK }}>
-      {!silent && <Audio src={staticFile(`spots/audio/${def.audio ?? def.id}.mp3`)} />}
+      {!silent && <Audio src={staticFile(`spots/audio/${def.audio ?? def.id}.mp3`)} volume={(f) => musicGain(f, voice)} />}
+      {voice.map((v, i) => (
+        <Sequence key={i} from={v.from} durationInFrames={v.frames + 4} layout="none" name={`lektor ${i + 1}`}>
+          <Audio src={v.file} trimBefore={v.skip} playbackRate={v.rate} />
+        </Sequence>
+      ))}
       {def.scenes.map((s, i) => {
         const start = from;
         from += s.frames;
         const last = i === def.scenes.length - 1;
         return (
           <Sequence key={i} from={start} durationInFrames={s.frames + (last ? 0 : IN)} name={`${i} ${s.kind}`}>
-            <Shell s={s} i={i} box={box} audience={def.audience} />
+            <Shell s={s} i={i} box={{ H: height, top, talk: (f) => talk(f + start) }} audience={def.audience} />
           </Sequence>
         );
       })}

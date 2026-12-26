@@ -65,15 +65,39 @@ else
         </div>
     }
 
-    <div class="fm-layout">
+    <div class="fm-layout @(_v.Status == StudioVideoStatus.Writing && _crewOn && _v.TipKey is null ? "is-crew" : "")">
         <div class="fm-main">
+            @if (_v.Status == StudioVideoStatus.Writing && _crewOn && _v.TipKey is null || _v.CrewJson is not null)
+            {
+                <CrewTable VideoId="_v.Id" Minutes="CrewRules.FromJson(_v.CrewJson)" Live="_v.Status == StudioVideoStatus.Writing" Compact="_v.Status is not (StudioVideoStatus.Writing or StudioVideoStatus.ScriptReview)" @key="_v.Id" />
+            }
             @if (SpotCatalog.FromOrigin(_v.Origin) is { } spot)
             {
+                @if (_scenes.Count > 0)
+                {
+                    <div class="pp-card mb-3">
+                        <h2 class="pp-card-title mb-1">Lektor</h2>
+                        <p class="pp-card-sub mb-3">Linie zaczynają się w podanej sekundzie. Trzymaj się podobnej długości — montaż jest stały, więc za długie zdanie się nie zmieści (powiemy, które skrócić).</p>
+                        @foreach (var s in _scenes)
+                        {
+                            var line = s;
+                            <div class="fm-line" @key="line.Id">
+                                <span class="fm-line-at">@((Story(line, "at") / 30.0).ToString("0.0")) s</span>
+                                <textarea class="form-control form-control-sm" rows="1" maxlength="120" @bind="line.Text" @bind:event="oninput" disabled="@(!Editable)" aria-label="Lektor, @((Story(line, "at") / 30.0).ToString("0.0")) s"></textarea>
+                            </div>
+                        }
+                        @if (Editable && _v.Status != StudioVideoStatus.ScriptReview)
+                        {
+                            <button class="btn btn-primary btn-sm mt-2" @onclick="() => SaveAsync(true)" disabled="@_busy"><i class="bi bi-mic me-1"></i>Nagraj i złóż ponownie</button>
+                            <span class="small text-muted ms-2">Nowy głos dostaną tylko zmienione linie.</span>
+                        }
+                    </div>
+                }
                 <div class="pp-card">
                     <h2 class="pp-card-title mb-1">Gotowa reklama</h2>
                     <p class="pp-card-sub mb-2">@spot.Spot.Who · @SpotCatalog.AspectLabel(spot.Aspect) · @spot.Spot.Seconds.ToString("0") s · zakończenie: @(spot.Signup ? "Zacznij za darmo" : "Zobacz demo")</p>
                     <p class="mb-2">@spot.Spot.Text</p>
-                    <p class="small text-muted mb-0">Bez lektora i bez AI. Ekrany pochodzą z konta demo, muzyka jest własna. Inny format albo zakończenie zamówisz w „Utwórz → Gotowa reklama”.</p>
+                    <p class="small text-muted mb-0">Ekrany pochodzą z konta demo, muzyka jest własna. Inny format, zakończenie albo wersję @(spot.Voice ? "bez lektora" : "z lektorem") zamówisz w „Utwórz → Gotowa reklama”.</p>
                 </div>
             }
             else if (_v.Scenes.Count == 0)
@@ -220,7 +244,7 @@ else
                 {
                     <div class="fm-phone-empty">
                         <i class="bi @(Working ? "bi-hourglass-split" : "bi-film")"></i>
-                        <span>@(Working ? WorkingShort : "Film powstanie po akceptacji scenariusza.")</span>
+                        <span>@(Working ? WorkingShort : (SpotCatalog.IsSpot(_v) ? "Film powstanie po akceptacji tekstu." : "Film powstanie po akceptacji scenariusza."))</span>
                     </div>
                 }
             </div>
@@ -241,8 +265,10 @@ else
                 }
                 else if (_v.Status == StudioVideoStatus.ScriptReview)
                 {
-                    <div class="fm-action-title">Przeczytaj scenorys</div>
-                    <p class="small mb-2">@(Tip is not null
+                    <div class="fm-action-title">@(SpotCatalog.IsSpot(_v) ? "Przeczytaj lektora" : "Przeczytaj scenorys")</div>
+                    <p class="small mb-2">@(SpotCatalog.IsSpot(_v)
+                        ? "Popraw linie po swojemu albo zwołaj ekipę jeszcze raz. Po akceptacji nagramy głos i złożymy film (ok. 3–5 min)."
+                        : Tip is not null
                         ? "Sprawdź zrzuty kroków i tekst lektora. Po akceptacji Hantelek nagra głos i powstanie film (ok. 5 min)."
                         : "Popraw tekst w scenach albo poproś AI o zmianę. Po akceptacji Hantelek nagra głos i powstanie film (ok. 6–8 min).")</p>
                     <button class="btn btn-success w-100 mb-2" @onclick="ApproveScriptAsync" disabled="@_busy"><i class="bi bi-check-lg me-1"></i>Akceptuję — nagraj film</button>
@@ -253,7 +279,11 @@ else
                 {
                     <div class="fm-action-title">Obejrzyj film</div>
                     <button class="btn btn-success w-100 mb-2" @onclick="ApproveVideoAsync" disabled="@_busy"><i class="bi bi-check-lg me-1"></i>Akceptuję film</button>
-                    @if (!SpotCatalog.IsSpot(_v))
+                    @if (SpotCatalog.FromOrigin(_v.Origin) is { Voice: true })
+                    {
+                        @FixBox()
+                    }
+                    else if (!SpotCatalog.IsSpot(_v))
                     {
                         @FixBox()
                         <p class="small text-muted mt-2 mb-0">Drobne zmiany zrobisz samodzielnie w scenach — „Zapisz i wyrenderuj ponownie”, bez nowego głosu dla reszty.</p>
@@ -365,6 +395,8 @@ else
         public JsonObject? Story() { try { return JsonNode.Parse(StoryJson) as JsonObject; } catch (JsonException) { return null; } }
     }
 
+    private static int Story(EditScene s, string key) => s.Story()?[key] is JsonValue v && v.TryGetValue<int>(out var n) ? n : 0;
+
     private sealed record QaIssue(int Scene, string Severity, string Problem, string Fix);
     private sealed record Qa(bool Ok, string Summary, List<QaIssue> Issues);
 
@@ -379,7 +411,8 @@ else
     private List<string> _hooks = [];
     private string _title = "", _description = "", _pinned = "", _comment = "";
     private string? _flash, _aiOff, _voiceOff;
-    private bool _flashOk, _busy, _hasVideo, _confirmDelete;
+    private bool _flashOk, _busy, _hasVideo, _confirmDelete, _crewOn;
+    [Inject] private StudioCrew Crew { get; set; } = default!;
     private Qa? _qa;
     private StudioJob? _job;
     private Timer? _timer;
@@ -400,8 +433,9 @@ else
         if (_v is null) return;
         _hasVideo = Videos.HasVideo(_v);
         _voiceOff = _v.Status == StudioVideoStatus.ScriptReview ? await ScopedVoiceOffAsync() : null;
-        _job = Working ? await Jobs.LastAsync(_v.Status switch { StudioVideoStatus.Writing => _v.TipKey is null ? "write" : TipVideos.JobType, StudioVideoStatus.Voicing => "voice", _ => _v.QaJson is null && _v.RenderedAt is not null ? "qa" : "render" }, _v.Id) : null;
+        _job = Working ? await Jobs.LastAsync(_v.Status switch { StudioVideoStatus.Writing => SpotCatalog.IsSpot(_v) ? CrewJobHandler.JobType : _v.TipKey is null ? "write" : TipVideos.JobType, StudioVideoStatus.Voicing => "voice", _ => _v.QaJson is null && _v.RenderedAt is not null ? "qa" : "render" }, _v.Id) : null;
         _qa = ParseQa(_v.QaJson);
+        _crewOn = SpotCatalog.IsSpot(_v) || (await Crew.OptionsAsync()).Enabled;
         if (!full) return;
         await LoadSocialAsync();
         (_title, _description, _pinned) = (_v.Title, _v.Description, _v.PinnedComment);
@@ -439,7 +473,7 @@ else
 
     private string StatusLabel => _v?.Status switch
     {
-        StudioVideoStatus.Writing => _v.TipKey is null ? "AI pisze" : "Robot zbiera kroki",
+        StudioVideoStatus.Writing => _v.TipKey is not null ? "Robot zbiera kroki" : _crewOn ? "Ekipa się naradza" : "AI pisze",
         StudioVideoStatus.ScriptReview => "Czeka na akceptację tekstu",
         StudioVideoStatus.Voicing => "Nagrywam głos",
         StudioVideoStatus.Rendering => _v.RenderedAt is not null && _v.QaJson is null && _job?.Type == "qa" ? "Kontrola klatek" : "Renderuję",
@@ -461,8 +495,10 @@ else
 
     private string WorkingText => _v?.Status switch
     {
-        StudioVideoStatus.Writing => _v.TipKey is null
-            ? "AI pisze scenariusz, sprawdza fakty i redaguje polszczyznę — zwykle 2–4 minuty."
+        StudioVideoStatus.Writing => SpotCatalog.IsSpot(_v) ? "Ekipa pisze lektora: trzy wersje, głosy, szlif — zwykle 1–3 minuty."
+            : _v.TipKey is null ? _crewOn
+            ? "Ekipa wybiera pomysł, pisze scenariusz i go poprawia, potem sprawdzamy fakty i polszczyznę — zwykle 4–8 minut."
+            : "AI pisze scenariusz, sprawdza fakty i redaguje polszczyznę — zwykle 2–4 minuty."
             : "Robot przechodzi kroki poradnika na koncie demo i robi zrzuty telefonem — około minuty.",
         StudioVideoStatus.Voicing => "Hantelek nagrywa głos — kilkadziesiąt sekund.",
         _ => _job?.Type == "qa" ? "AI ogląda klatki filmu i szuka usterek — ok. minuty." : "Renderer składa film — około 5–8 minut (jeden film naraz).",
@@ -473,7 +509,7 @@ else
     /// <summary>Krótko pod podglądem telefonu, gdy filmu jeszcze nie ma.</summary>
     private string WorkingShort => _v?.Status switch
     {
-        StudioVideoStatus.Writing => _v.TipKey is null ? "AI pisze scenariusz…" : "Robot zbiera kroki…",
+        StudioVideoStatus.Writing => _v.TipKey is not null ? "Robot zbiera kroki…" : _crewOn ? "Ekipa się naradza…" : "AI pisze scenariusz…",
         StudioVideoStatus.Voicing => "Hantelek nagrywa głos…",
         _ => "Składam film…",
     };
@@ -507,9 +543,9 @@ else
     private RenderFragment FixBox() => Tip is null
         ? @<details class="fm-fix">
               <summary>Popraw z uwagą</summary>
-              <textarea class="form-control form-control-sm mt-2 mb-2" rows="2" placeholder="Co zmienić? np. „mocniejszy hak”, „scena 3 za długa” — AI zmieni tylko to"
+              <textarea class="form-control form-control-sm mt-2 mb-2" rows="2" placeholder="@(_v is not null && SpotCatalog.IsSpot(_v) ? "Co powiedzieć ekipie? np. „więcej humoru”, „krócej na początku”" : "Co zmienić? np. „mocniejszy hak”, „scena 3 za długa” — AI zmieni tylko to")"
                         @bind="_comment" @bind:event="oninput" aria-label="Uwaga do poprawki"></textarea>
-              <button class="btn btn-outline-primary btn-sm w-100" @onclick="RewriteAsync" disabled="@(_busy || string.IsNullOrWhiteSpace(_comment) || _aiOff is not null)"><i class="bi bi-magic me-1"></i>Popraw scenariusz z AI</button>
+              <button class="btn btn-outline-primary btn-sm w-100" @onclick="RewriteAsync" disabled="@(_busy || string.IsNullOrWhiteSpace(_comment) || _aiOff is not null)"><i class="bi bi-magic me-1"></i>@(_v is not null && SpotCatalog.IsSpot(_v) ? "Zwołaj ekipę jeszcze raz" : "Popraw scenariusz z AI")</button>
           </details>
         : @<button class="btn btn-outline-secondary btn-sm w-100" @onclick="RecaptureAsync" disabled="@_busy"><i class="bi bi-camera me-1"></i>Nowe zrzuty kroków</button>;
 

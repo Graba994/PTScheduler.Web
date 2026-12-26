@@ -11,7 +11,7 @@ namespace PTScheduler.Portal.Services.Studio;
 /// wiedzy o produkcie, redaguje polszczyznę, przygotowuje tekst dla lektora i ogląda klatki gotowego filmu.
 /// Schemat odpowiedzi jest w promptcie, a pilnuje go kod (AdRules) — bez structured outputs.
 /// </summary>
-public class AdWriter(AiService ai, StudioService studio, StudioScreens screens, StudioMedia media, SiteSettingsService settings, ILogger<AdWriter> logger)
+public class AdWriter(AiService ai, StudioService studio, StudioScreens screens, StudioMedia media, SiteSettingsService settings, StudioCrew crew, ILogger<AdWriter> logger)
 {
     private const int Timeout = 240;
 
@@ -30,7 +30,7 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
 
     /// <summary>Pisze (albo poprawia z uwagą) reklamę. Zwraca szkic po walidacji, sprawdzeniu faktów i redakcji.</summary>
     public async Task<AdRules.Draft> WriteAsync(string brief, bool garmin, AdRules.Draft? previous, string? comment, CancellationToken ct,
-        IReadOnlyList<AdRules.FilmSummary>? existing = null)
+        IReadOnlyList<AdRules.FilmSummary>? existing = null, Func<CrewRules.Minutes, Task>? onMinutes = null)
     {
         var knowledge = await studio.KnowledgeAsync()
             ?? throw new StudioJobFatalException("Najpierw zbuduj wiedzę o Hantly (Studio reklam → Wiedza o Hantly).");
@@ -46,7 +46,11 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
         // Nowy film: najpierw reżyser wybiera najmocniejszą z kilku koncepcji (różne formaty opowieści).
         var intro = AdStory.IsIntro(brief);
         // Przedstawienie marki ma stały format — reżyser nie wybiera innego.
-        var concept = previous is null && !intro ? await DirectAsync(system, briefText, comment, existing, k, ct) : "";
+        // Nowy film robi ekipa: narada nad pomysłami i kolaudacja scenariusza. Poprawka z uwagą właściciela — bez narady, tylko to, o co prosi.
+        var meeting = previous is null ? await crew.OpenAsync(onMinutes) : null;
+        var concept = previous is not null || intro ? ""
+            : meeting is not null ? await crew.ConceptAsync(meeting, system, ConceptAsk(briefText, comment, existing), k, ct)
+            : await DirectAsync(system, briefText, comment, existing, k, ct);
         var user = previous is null
             ? $"Zrób reklamę.\nBrief: {briefText}"
               + (string.IsNullOrWhiteSpace(comment) ? "" : $"\n\nUwagi właściciela: {comment}")
@@ -64,37 +68,70 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
         if (previous is null && demoCta) user += "\n\n" + Marketing.DemoCta.PromptRule;
         user += $"\n\nOdpowiedz JSON-em wg schematu:\n{Schema}";
 
-        var text = await AskAsync(system, user, 7000, ct);
+        string text;
+        if (meeting is null) text = await AskAsync(system, user, 7000, ct);
+        else
+        {
+            await StudioCrew.ThinkAsync(meeting, "Scenariusz", CrewRules.Writer);
+            var a = await crew.AskAsync(meeting, CrewRules.Writer, system, user, 14000, ct, "medium");
+            text = a.Text ?? await AskAsync(system, user, 7000, ct); // limit narady albo milczący model — pisze dotychczasowy
+            if (a.Text is not null) await StudioCrew.SayAsync(meeting, CrewRules.Writer, "Scenariusz gotowy, czytajcie.", a);
+        }
         var draft = AdRules.ParseDraft(text) ?? throw new InvalidOperationException("AI zwróciło scenariusz w złym formacie.");
         var cta = k.Cta.Length is > 0 and <= 50 ? k.Cta : shortUrl;
         draft = AdRules.Sanitize(draft, usable.Select(s => s.File).ToList(), cta, sounds);
 
         // Krytyk ocenia wg kryteriów; gdy coś wypada poniżej progu — jedna poprawka scenarzysty.
-        if (previous is null) draft = AdRules.Sanitize(await CritiqueAsync(system, draft, k, ct, intro), usable.Select(s => s.File).ToList(), cta, sounds);
+        if (meeting is not null)
+            draft = AdRules.Sanitize(await crew.ReviewAsync(meeting, draft, DraftJson, k, intro, (d, fixes) => ReviseAsync(meeting, system, d, fixes, ct), ct),
+                usable.Select(s => s.File).ToList(), cta, sounds);
+        else if (previous is null) draft = AdRules.Sanitize(await CritiqueAsync(system, draft, k, ct, intro), usable.Select(s => s.File).ToList(), cta, sounds);
 
         draft = await CheckAndEditAsync(draft, k, garmin, ct);
         draft = AdRules.Sanitize(draft, usable.Select(s => s.File).ToList(), cta, sounds);
         if (demoCta) draft.PinnedComment = Marketing.DemoCta.AddToPinned(draft.PinnedComment);
+        draft.Crew = meeting?.Minutes;
         return draft;
+    }
+
+    /// <summary>Scenarzysta poprawia scenariusz wg głosów ekipy i mówi, co z nich bierze.</summary>
+    private async Task<(AdRules.Draft? Draft, string Say, StudioCrew.Answer Answer)> ReviseAsync(StudioCrew.Meeting meeting, string system, AdRules.Draft draft, string fixes, CancellationToken ct)
+    {
+        var a = await crew.AskAsync(meeting, CrewRules.Writer, system, $"""
+            Ekipa przeczytała reklamę. Popraw ją wg tych głosów; zachowaj to, co dobre (koncepcję, długość, układ ujęć, o ile uwaga go nie dotyczy).
+            Gdy uwagi się wykluczają, słuchaj reżysera; faktów nie naciągaj.
+            {fixes}
+
+            Obecna wersja:
+            {DraftJson(draft)}
+
+            Odpowiedz JSON-em wg schematu i dołóż pole "say": 1–2 zdania do ekipy, co bierzesz z uwag, a czego nie i dlaczego:
+            {Schema}
+            """, 14000, ct, "medium");
+        var revised = AdRules.ParseDraft(a.Text);
+        if (revised is { Scenes.Count: > 0 }) revised.Music ??= draft.Music;
+        return (revised is { Scenes.Count: > 0 } ? revised : null, CrewRules.Say(a.Text), a);
     }
 
     // ── Reżyser i krytyk ─────────────────────────────────────────────
 
-    /// <summary>4 koncepcje w różnych formatach → dyrektor kreatywny wybiera jedną. Błąd = pusto (scenarzysta pisze sam).</summary>
+    private static string ConceptAsk(string brief, string? comment, IReadOnlyList<AdRules.FilmSummary>? existing) => $"""
+        Zanim napiszesz scenariusz, zaproponuj 4 WYRAŹNIE RÓŻNE koncepcje tej reklamy — każdą w innym formacie z listy:
+        {AdStory.Formats}
+        Brief: {brief}
+        {(string.IsNullOrWhiteSpace(comment) ? "" : "Uwagi właściciela: " + comment)}
+        {(existing is { Count: > 0 } ? AdRules.ExistingForPrompt(existing) : "")}
+        Hak ma być konkretną sytuacją z życia trenera, nie hasłem. Odpowiedz JSON-em:
+        {AdStory.ConceptSchema}
+        """;
+
+    /// <summary>Bez ekipy: 4 koncepcje w różnych formatach → dyrektor kreatywny wybiera jedną. Błąd = pusto (scenarzysta pisze sam).</summary>
     private async Task<string> DirectAsync(string system, string brief, string? comment, IReadOnlyList<AdRules.FilmSummary>? existing,
         R.Knowledge k, CancellationToken ct)
     {
         try
         {
-            var ask = $"""
-                Zanim napiszesz scenariusz, zaproponuj 4 WYRAŹNIE RÓŻNE koncepcje tej reklamy — każdą w innym formacie z listy:
-                {AdStory.Formats}
-                Brief: {brief}
-                {(string.IsNullOrWhiteSpace(comment) ? "" : "Uwagi właściciela: " + comment)}
-                {(existing is { Count: > 0 } ? AdRules.ExistingForPrompt(existing) : "")}
-                Hak ma być konkretną sytuacją z życia trenera, nie hasłem. Odpowiedz JSON-em:
-                {AdStory.ConceptSchema}
-                """;
+            var ask = ConceptAsk(brief, comment, existing);
             var concepts = AdStory.ParseConcepts(await AskAsync(system, ask, 2500, ct));
             if (concepts.Count == 0) return "";
             var judgeSystem = $"""
@@ -117,7 +154,7 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
         }
     }
 
-    /// <summary>Krytyk ocenia scenariusz (hak, historia, produkt, obraz, polszczyzna, wezwanie); poniżej progu — jedna poprawka.</summary>
+    /// <summary>Bez ekipy: krytyk ocenia scenariusz (hak, historia, produkt, obraz, polszczyzna, wezwanie); poniżej progu — jedna poprawka.</summary>
     private async Task<AdRules.Draft> CritiqueAsync(string writerSystem, AdRules.Draft draft, R.Knowledge k, CancellationToken ct, bool intro = false)
     {
         try
@@ -328,7 +365,9 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
             Oszczędnie: ton ma brzmieć jak naturalny, energiczny spot radiowy, nie teatr. Poza tagami zasady jak wyżej.
             """ : "");
         var user = "Tekst dla lektora każdej sceny (te same indeksy):\n" + string.Join("\n", scenes.Select(s => $"[{s.Index}] {s.Text}"));
-        var json = InstagramRules.JsonPart(await AskAsync(system, user, 3000, ct, edit: true)) ?? throw new InvalidOperationException("Tekst dla lektora: zły format.");
+        // Reżyser głosu z ekipy (własny model) — a bez ekipy dotychczasowy model korekty.
+        var spoken = expressive && await crew.OpenAsync() is { } m ? (await crew.AskAsync(m, CrewRules.VoiceDirector, system, user, 5000, ct)).Text : null;
+        var json = InstagramRules.JsonPart(spoken ?? await AskAsync(system, user, 3000, ct, edit: true)) ?? throw new InvalidOperationException("Tekst dla lektora: zły format.");
         var result = new Dictionary<int, string>();
         foreach (var n in (JsonNode.Parse(json) as JsonObject)?["scenes"] as JsonArray ?? [])
             if (n?["index"] is JsonValue iv && iv.TryGetValue<int>(out var i) && AudioTags.Clean(AdRules.Str(n["speech"]), expressive).Trim() is { Length: > 0 } sp)
