@@ -46,6 +46,12 @@ BROWSER=/ścieżka/do/chrome node stills-preview.mjs out/klatki 0.15,0.7   # po 
 Demo (`public/episodes/ad-demo`) ma ciszę zamiast lektora; zrzut `public/sources/hantly/screens/dzis.png` to przykładowy
 ekran z fikcyjnymi danymi (tylko do podglądu).
 
+## Napisy w filmie
+
+Napis pokazuje zatwierdzony tekst sceny (`text` w `episode.json`), a z nagrania bierze tylko czasy słów (`server/captions.mjs`).
+Lektor mówi „osiemnasta”, widz czyta „18:00”; znaczniki emocji dla ElevenLabs (`[confident]`) nie mogą trafić na ekran, nawet gdy model głosu je odda albo przeczyta.
+Film sprzed tej zmiany poprawia sam ponowny render.
+
 ## Gotowe reklamy (spoty)
 
 Krótkie filmy zmontowane w rytm muzyki (120 BPM, uderzenie = 15 klatek), na prawdziwych ekranach konta demo. Z lektorem albo z samą muzyką.

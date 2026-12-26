@@ -70,7 +70,7 @@ public class StudioCrew(AiService ai, StudioService studio, SiteSettingsService 
         // Model, który nie przyjmuje poziomu namysłu, dostaje to samo pytanie bez niego.
         if (r.Text is null && r.Error?.StartsWith("HTTP 400", StringComparison.Ordinal) == true)
             r = await ai.CompleteAsync(StudioService.Feature, null, system, user, maxTokens: maxTokens, ct: ct, modelOverride: model, timeoutSeconds: 280);
-        lock (m) m.Spent += r.CostUsd;
+        lock (m) m.Minutes.SpentUsd = m.Spent += r.CostUsd;
         if (r.Text is null) logger.LogWarning("Studio, ekipa: {Role} ({Model}) milczy — {Error}", role, r.Model, r.Error);
         return new(r.Text, r.Model, r.CostUsd, r.Error);
     }
@@ -200,6 +200,7 @@ public class StudioCrew(AiService ai, StudioService studio, SiteSettingsService 
             - W pierwszych dwóch liniach ma być jasne, dla kogo to jest i czym jest Hantly.
             - Lektor dopowiada obraz, nie czyta napisów słowo w słowo. Całość ma się układać w jedną wypowiedź.
             - Obiecujcie tylko to, co stoi w „widać”. Samych słów, bez cyfr, nawiasów i cudzysłowów.
+            - Tylko po polsku, bez angielskich słów i bez uwag dla lektora w tekście (ton ustawi później reżyser głosu).
             - Zakończenie: {(signup ? "zaproszenie do założenia darmowego konta" : "zaproszenie do demo; demo działa bez zakładania konta, więc nie zapraszajcie do rejestracji")}.
             {(string.IsNullOrWhiteSpace(note) ? "" : "Uwaga właściciela (najważniejsza): " + note)}
             {(current is { Count: > 0 } ? "Obecna wersja:\n" + string.Join("\n", current.Select((l, i) => $"[{i}] {l}")) : "")}
@@ -235,9 +236,11 @@ public class StudioCrew(AiService ai, StudioService studio, SiteSettingsService 
                 $"{film}\n\nWersja końcowa:\n{string.Join("\n", lines.Select((l, i) => $"[{i}] {l}"))}", 0, ct);
         }
 
-        // Ostatnie słowo ma kod: linia za długa albo niepełna wraca do sprawdzonego tekstu.
+        lines = await ProofreadAsync(m, film, lines, slots, signup, ct);
+
+        // Ostatnie słowo ma kod: linia za długa, niepełna albo z obcym słowem wraca do sprawdzonego tekstu.
         for (var i = 0; i < lines.Count; i++)
-            if (lines[i].Length > slots[i].MaxChars || lines[i].Length == 0 || lines[i].Any(char.IsDigit) || lines[i].IndexOfAny(['[', ']', '#', '*', '(', '"', '„']) >= 0) lines[i] = slots[i].Draft;
+            if (lines[i].Length > slots[i].MaxChars || lines[i].Length == 0 || lines[i].Any(char.IsDigit) || PolishText.ForeignWords(lines[i]).Count > 0 || lines[i].IndexOfAny(['[', ']', '#', '*', '(', '"', '„']) >= 0) lines[i] = slots[i].Draft;
         if (C.Problems(lines, slots, signup).Count > 0) { lines[^1] = slots[^1].Draft; if (C.Problems(lines, slots, signup).Count > 0) lines = [.. slots.Select(x => x.Draft)]; }
 
         var speech = lines.ToList();
@@ -246,7 +249,8 @@ public class StudioCrew(AiService ai, StudioService studio, SiteSettingsService 
             await ThinkAsync(m, "Głos", C.VoiceDirector);
             var v = await AskAsync(m, C.VoiceDirector, System(C.VoiceDirector, $$"""
                 Ustaw lektora. Dodaj na początku zdań tagi emocji w nawiasach kwadratowych — 0–2 na linię, tylko z listy: {{string.Join(", ", AudioTags.Allowed)}}.
-                Słów, kolejności i interpunkcji nie zmieniaj. W „say” opisz jednym–dwoma zdaniami, jak ma to zabrzmieć.
+                Tagi są tylko dla syntezatora: zawsze w nawiasach kwadratowych, nigdy jako zwykłe słowo w tekście.
+                Słów, kolejności i interpunkcji nie zmieniaj. W „say” opisz po polsku, jednym–dwoma zdaniami, jak ma to zabrzmieć — bez nazw tagów.
                 Odpowiedź: {"say":"…","speech":["[tag] linia 0","…"]}
                 """), string.Join("\n", lines.Select((l, i) => FormattableString.Invariant($"[{i}] ({slots[i].At:0.0} s) {l}"))), 3000, ct);
             speech = C.ParseSpeech(v.Text, lines);
@@ -254,6 +258,29 @@ public class StudioCrew(AiService ai, StudioService studio, SiteSettingsService 
         }
         await CloseAsync(m);
         return new(lines, speech);
+    }
+
+    /// <summary>
+    /// Końcowa korekta: krytyk czyta gotowy tekst jak korektor (literówki, odmiana, przecinki, obce słowa, brzmienie) i poprawia tylko błędy.
+    /// Poprawkę linii przyjmujemy, gdy mieści się w oknie i spełnia zasady — inaczej zostaje poprzednia.
+    /// </summary>
+    private async Task<List<string>> ProofreadAsync(Meeting m, string film, List<string> lines, List<C.Slot> slots, bool signup, CancellationToken ct)
+    {
+        if (m.OverBudget) return lines;
+        await ThinkAsync(m, "Korekta", C.Critic);
+        var a = await AskAsync(m, C.Critic, System(C.Critic, $$"""
+            Teraz jesteś korektorem. Przeczytaj tekst powoli, na głos, linia po linii, i popraw WYŁĄCZNIE błędy:
+            literówki, odmianę, zgodność rodzaju i liczby, przecinki, polskie znaki, kalki, angielskie słowa i zdania, których Polak by tak nie powiedział.
+            Pomysłu, żartów i kolejności nie zmieniaj; linia bez błędu wraca identyczna.
+            {{PolishText.Rule}}
+            W „say” powiedz krótko, co poprawiasz (albo że tekst jest czysty). Odpowiedź: {"say":"…","lines":["…"]}
+            """), $"{film}\n\nTekst do korekty:\n{string.Join("\n", lines.Select((l, i) => $"[{i}] {l}"))}", 4000, ct);
+        var next = C.ParseLines(a.Text);
+        if (next.Count != lines.Count) { m.Minutes.Thinking.Remove(C.Critic); return lines; }
+        var accepted = lines.Select((old, i) => next[i].Length > 0 && next[i].Length <= slots[i].MaxChars && PolishText.ForeignWords(next[i]).Count == 0 ? next[i] : old).ToList();
+        if (C.Problems(accepted, slots, signup).Count > C.Problems(lines, slots, signup).Count) accepted = lines;
+        await SayAsync(m, C.Critic, C.Say(a.Text) is { Length: > 0 } s ? s : "Korekta zrobiona.", a);
+        return accepted;
     }
 
     private static Narration Fallback(List<C.Slot> slots) => new([.. slots.Select(s => s.Draft)], [.. slots.Select(s => s.Draft)]);

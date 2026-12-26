@@ -24,6 +24,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import path from "node:path";
 import { synthesize, displayWords } from "./tts.mjs";
+import { withCaptions } from "./captions.mjs";
 import { evenLoudness } from "./audio-check.mjs";
 import { placeVoice } from "../src/spot/voice.mjs";
 import { captureScreens } from "./screens.mjs";
@@ -214,7 +215,7 @@ async function adProps(slug, dir, episode) {
     if (!/^scene-\d+\.mp3$/.test(take?.file ?? "")) throw httpError(409, "Niepoprawna nazwa nagrania.");
     await checkAudio(path.join(dir, take.file), `Scena ${i+1}`);
   }
-  return { episodeId: slug, timeline: { ...episode, audio: timeline.audio }, assetBase: `${SELF}/files/episodes/${slug}/` };
+  return { episodeId: slug, timeline: { ...episode, audio: withCaptions(timeline.audio, episode.scenes) }, assetBase: `${SELF}/files/episodes/${slug}/` };
 }
 
 async function render(slug) {
@@ -290,12 +291,13 @@ async function stills(slug) {
   const timeline = JSON.parse(await fs.readFile(path.join(dir, "timeline.json"), "utf8"));
   const { selectComposition, renderStill } = await import("@remotion/renderer");
   const serveUrl = await getBundle();
-  const inputProps = { episodeId: slug, timeline: { ...episode, audio: timeline.audio }, assetBase: `${SELF}/files/episodes/${slug}/` };
+  const audio = withCaptions(timeline.audio, episode.scenes);
+  const inputProps = { episodeId: slug, timeline: { ...episode, audio }, assetBase: `${SELF}/files/episodes/${slug}/` };
   const id = compositionOf(episode);
   const composition = await selectComposition({ serveUrl, id, inputProps });
   const out = [];
   const tmp = path.join(dir, "_still.jpg");
-  for (const [i, s] of sceneFrames(timeline.audio).entries()) {
+  for (const [i, s] of sceneFrames(audio).entries()) {
     for (const ratio of [0.35, 0.8]) {
       const frame = Math.min(composition.durationInFrames - 1, s.from + Math.round(s.frames * ratio));
       await renderStill({ composition, serveUrl, inputProps, frame, output: tmp, imageFormat: "jpeg", jpegQuality: 78, scale: 0.5 });

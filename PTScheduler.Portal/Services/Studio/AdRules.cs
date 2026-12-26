@@ -127,6 +127,7 @@ public static class AdRules
     public static Draft Sanitize(Draft d, IReadOnlyList<string> usableScreens, string ctaNote, IReadOnlySet<string>? sounds = null)
     {
         SanitizeSound(d, sounds ?? new HashSet<string>());
+        StripTags(d);
         d.Scenes = d.Scenes.Where(s => !string.IsNullOrWhiteSpace(s.Text) || s.Story.Count > 0).Take(10).ToList();
         var used = new HashSet<string>();
         foreach (var s in d.Scenes)
@@ -171,6 +172,45 @@ public static class AdRules
         d.Tags = d.Tags.Select(t => t.Trim()).Where(t => t.Length > 0).Distinct().Take(15).ToList();
         d.Hooks = d.Hooks.Select(t => t.Trim()).Where(t => t.Length > 0).Take(3).ToList();
         return d;
+    }
+
+    /// <summary>Znaczniki emocji dla lektora („[confident]”) wpisane w tekst sceny, napisy albo opis — widz nie może ich zobaczyć.</summary>
+    private static void StripTags(Draft d)
+    {
+        (d.Title, d.Description, d.PinnedComment) = (AudioTags.Strip(d.Title), AudioTags.Strip(d.Description), AudioTags.Strip(d.PinnedComment));
+        d.Hooks = [.. d.Hooks.Select(AudioTags.Strip)];
+        foreach (var s in d.Scenes)
+        {
+            (s.Headline, s.Text) = (AudioTags.Strip(s.Headline), AudioTags.Strip(s.Text));
+            s.Story = (JsonObject)Texts(s.Story, AudioTags.Strip)!;
+        }
+    }
+
+    /// <summary>Pola ujęcia, które sterują obrazem albo są opisem po angielsku dla modelu grafiki — nie są tekstem dla widza.</summary>
+    private static readonly HashSet<string> NotText = ["template", "screen", "mood", "side", "from", "y", "scroll", "shot", "box", "sfx", "art", "hantelek", "align", "image", "time", "mode", "color", "cue", "pace"];
+
+    private static JsonNode? Texts(JsonNode? node, Func<string, string> map) => node switch
+    {
+        JsonObject o => new JsonObject(o.Select(p => KeyValuePair.Create(p.Key, NotText.Contains(p.Key) ? p.Value?.DeepClone() : Texts(p.Value, map)))),
+        JsonArray a => new JsonArray([.. a.Select(x => Texts(x, map))]),
+        JsonValue v when v.TryGetValue<string>(out var s) => map(s),
+        _ => node?.DeepClone(),
+    };
+
+    /// <summary>Angielskie słowa w tekstach, które zobaczy widz: „scena 2: confident”. Puste = w porządku.</summary>
+    public static List<string> ForeignWords(Draft d)
+    {
+        var found = new List<string>();
+        void Check(string where, IEnumerable<string> texts) { if (texts.SelectMany(PolishText.ForeignWords).Distinct().ToList() is { Count: > 0 } w) found.Add($"{where}: {string.Join(", ", w)}"); }
+        Check("tytuł", [d.Title]);
+        Check("opis", [d.Description]);
+        for (var i = 0; i < d.Scenes.Count; i++)
+        {
+            var texts = new List<string> { d.Scenes[i].Headline, d.Scenes[i].Text };
+            Texts(d.Scenes[i].Story, s => { texts.Add(s); return s; });
+            Check($"scena {i}", texts);
+        }
+        return found;
     }
 
     /// <summary>
@@ -384,7 +424,8 @@ public static class AdRules
         IReadOnlyDictionary<string, (int W, int H)> screenSizes, object sound, IReadOnlyDictionary<string, (int W, int H)>? tipShots = null,
         IReadOnlySet<string>? arts = null)
     {
-        var stories = scenes.Select(s => StoryOf(JsonNode.Parse(string.IsNullOrWhiteSpace(s.StoryJson) ? "{}" : s.StoryJson))).ToList();
+        // Strip: starsze scenariusze mogły mieć znacznik emocji w tekście — napisy w filmie powstają właśnie z „text”.
+        var stories = scenes.Select(s => (JsonObject)Texts(StoryOf(JsonNode.Parse(string.IsNullOrWhiteSpace(s.StoryJson) ? "{}" : s.StoryJson)), AudioTags.Strip)!).ToList();
         // Ilustracja AI sceny ad-scene: tylko gdy plik już leży w katalogu filmu (inaczej renderer pokaże tło).
         var artUsed = new List<string>();
         for (var i = 0; i < stories.Count; i++)
@@ -412,8 +453,8 @@ public static class AdRules
             art = artUsed,
             scenes = scenes.Select((s, i) => new
             {
-                kind = s.Kind, number = s.Number, headline = s.Headline, keyline = "", icon = s.Icon,
-                expression = "happy", gesture = "point", text = s.Text, story = stories[i],
+                kind = s.Kind, number = s.Number, headline = AudioTags.Strip(s.Headline), keyline = "", icon = s.Icon,
+                expression = "happy", gesture = "point", text = AudioTags.Strip(s.Text), story = stories[i],
             }),
         };
         return JsonSerializer.Serialize(root, StudioRules.Json);

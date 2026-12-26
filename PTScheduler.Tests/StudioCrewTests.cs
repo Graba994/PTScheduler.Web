@@ -186,10 +186,35 @@ public class StudioCrewTests
 
         draft.Scenes[0].Text.Should().StartWith("Zwolniła ci się czwarta.");
         router.Calls.Single(c => c.User.StartsWith("Zrób reklamę.")).User.Should().Contain("Hak 2", "scenarzysta pisze to, co wybrała ekipa");
-        draft.Crew!.Remarks.Select(r => r.Phase).Distinct().Should().Equal("Pomysły", "Scenariusz", "Czytamy scenariusz", "Poprawki", "Czytamy poprawki");
+        draft.Crew!.Remarks.Select(r => r.Phase).Distinct().Should().Equal("Pomysły", "Scenariusz", "Czytamy scenariusz", "Poprawki", "Czytamy poprawki", "Korekta");
         draft.Crew.Remarks.Should().Contain(r => r.Say == "Wchodzę w to.");
         live.Should().BeGreaterThan(draft.Crew.Remarks.Count);
         router.Calls.Where(c => c.User.StartsWith("Scenariusz:")).Select(c => c.Model).Distinct().Should().BeEquivalentTo(["test/baza", "b/oko", "c/lupa"], "każdy ocenia własnym modelem");
+        router.Calls.Single(c => c.User.StartsWith("Sprawdź fakty")).Model.Should().Be("c/lupa", "ostatnią korektę robi krytyk na mocnym modelu");
+    }
+
+    [Fact]
+    public async Task Critic_proofreads_the_final_lines_and_code_guards_the_fixes()
+    {
+        var typo = new[] { "Klient odwołuje trenning?", "W Hantly ktoś inny może już wziąć ten termin.", "Zobacz demo, zajrzyj od razu." };
+        var fixedLines = new[] { "Klient odwołuje trening?", "Your termin w Hantly może wziąć ktoś inny.", new string('a', 200) };
+        var (crew, _) = await Build((_, s, _) => s.Contains("Teraz jesteś korektorem") ? new { say = "Literówka w pierwszej linii.", lines = fixedLines } : Table(s, typo));
+        var m = (await crew.OpenAsync())!;
+        var text = await crew.NarrationAsync(m, Film, false, null, null, null, false, default);
+        text.Lines.Should().Equal(fixedLines[0], typo[1], typo[2]);
+        m.Minutes.Remarks[^1].Should().BeEquivalentTo(new { Role = C.Critic, Phase = "Korekta", Say = "Literówka w pierwszej linii." });
+    }
+
+    [Fact]
+    public async Task Emotion_tags_never_reach_the_written_text()
+    {
+        var tagged = new[] { "[confident] Klient odwołuje trening?", "Confident: W Hantly ktoś inny może już wziąć ten termin.", "(warmly) Zobacz demo, zajrzyj od razu." };
+        var (crew, _) = await Build((_, s, _) => s.Contains("Ustaw lektora") ? new { say = "Zaczynam [playful], potem confident.", speech = tagged } : Table(s, tagged));
+        var m = (await crew.OpenAsync())!;
+        var text = await crew.NarrationAsync(m, Film, false, null, null, null, true, default);
+        text.Lines.Should().Equal(Good);
+        text.Speech.Should().Equal("[confident] " + Good[0], "[confident] " + Good[1], "[warmly] " + Good[2]);
+        C.FromJson(C.ToJson(m.Minutes))!.Remarks[^1].Say.Should().Be("Zaczynam żartobliwie, potem pewnie.");
     }
 
     [Fact]
@@ -198,6 +223,15 @@ public class StudioCrewTests
         var (crew, _) = await Build((_, _, _) => null, extra: v => v[K.StudioCrew] = "false");
         (await crew.OpenAsync()).Should().BeNull();
         (await crew.OpenAsync(force: true)).Should().NotBeNull("„Lektor od ekipy” to świadomy wybór");
+    }
+
+    [Fact]
+    public void English_word_in_a_line_is_a_problem()
+    {
+        var slots = C.Slots(Film, false);
+        var lines = slots.Select(x => x.Draft).ToList();
+        lines[0] = "Your klient odwołuje?";
+        C.Problems(lines, slots, false).Should().ContainSingle().Which.Should().Contain("your");
     }
 
     public static TheoryData<string, bool> Endings => new() { { "glowny", false }, { "glowny", true }, { "grupowe", false }, { "online", true }, { "odwolanie", true }, { "pakiet", false }, { "grafik", true } };

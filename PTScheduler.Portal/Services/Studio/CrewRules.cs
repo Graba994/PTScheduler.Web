@@ -45,7 +45,9 @@ public static class CrewRules
         /// <summary>Kto teraz myśli (role) — na stronie filmu widać go przy stole na żywo; po naradzie pusto.</summary>
         public List<string> Thinking { get; set; } = [];
         public string? Phase { get; set; }
-        public decimal CostUsd => Remarks.Sum(r => r.CostUsd);
+        /// <summary>Wszystkie zapytania narady, także te, po których nikt się nie odezwał (starsze zapisy tego nie mają).</summary>
+        public decimal SpentUsd { get; set; }
+        public decimal CostUsd => Math.Max(SpentUsd, Remarks.Sum(r => r.CostUsd));
     }
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -53,13 +55,21 @@ public static class CrewRules
     public static Minutes? FromJson(string? json)
     {
         if (string.IsNullOrWhiteSpace(json)) return null;
-        try { return JsonSerializer.Deserialize<Minutes>(json, Json); } catch (JsonException) { return null; }
+        try
+        {
+            if (JsonSerializer.Deserialize<Minutes>(json, Json) is not { } m) return null;
+            // reżyser głosu myśli angielskimi nazwami emocji — na stronie filmu rozmowa jest po polsku
+            m.Remarks = [.. m.Remarks.Select(r => r with { Say = AudioTags.InPolish(r.Say), Fixes = [.. r.Fixes.Select(AudioTags.InPolish)] })];
+            return m;
+        }
+        catch (JsonException) { return null; }
     }
 
     /// <summary>Wspólny ton rozmowy — dopisek do każdej roli.</summary>
     public const string Table = """
         Siedzicie całą ekipą przy jednym stole i robicie reklamę Hantly — polskiej aplikacji dla trenerów personalnych.
         W polu "say" mówisz do ekipy po ludzku, po polsku, 1–3 zdania: konkretnie, bez kurtuazji i bez powtarzania kolegów. Możesz się nie zgadzać — powiedz dlaczego.
+        Emocje i ton głosu też nazywasz po polsku („pewnie”, „z uśmiechem”), nigdy angielskim słowem.
         Odpowiadasz wyłącznie poprawnym JSON-em, bez komentarzy i bez ```.
         """;
 
@@ -124,6 +134,7 @@ public static class CrewRules
             if (l.Length == 0) p.Add($"linia {i}: pusta");
             else if (l.Length > slots[i].MaxChars) p.Add($"linia {i}: {l.Length} znaków, zmieści się {slots[i].MaxChars}");
             if (l.Any(char.IsDigit)) p.Add($"linia {i}: liczby zapisz słownie");
+            if (PolishText.ForeignWords(l) is { Count: > 0 } foreign) p.Add($"linia {i}: obce słowo „{string.Join("”, „", foreign)}” — napisz po polsku");
             if (l.IndexOfAny(['[', ']', '#', '*', '"', '„', '(']) >= 0) p.Add($"linia {i}: same słowa, bez znaczników, nawiasów i cudzysłowów");
         }
         var all = string.Join(" ", lines);
@@ -153,13 +164,13 @@ public static class CrewRules
         return lines.Select((l, i) =>
         {
             if (i >= speech.Count) return l;
-            var tagged = AudioTags.Clean(speech[i], true).Trim();
+            var tagged = AudioTags.Repair(speech[i], true, l);
             return Words(AudioTags.Clean(tagged, false)) == Words(l) ? tagged : l;
         }).ToList();
     }
 
     private static string Words(string s) => string.Join(" ", new string(s.Select(c => char.IsLetterOrDigit(c) ? char.ToLowerInvariant(c) : ' ').ToArray()).Split(' ', StringSplitOptions.RemoveEmptyEntries));
-    private static string Clean(string s) => string.Join(" ", s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    private static string Clean(string s) => string.Join(" ", AudioTags.Strip(s).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     private static string Cut(string s, int max) => s.Length <= max ? s : s[..max].TrimEnd() + "…";
     private static int? Int(JsonNode? n) => n is JsonValue v && v.TryGetValue<double>(out var d) && double.IsFinite(d) ? (int)Math.Round(d) : null;
     private static List<string> Strings(JsonNode? n) => (n as JsonArray ?? []).Select(x => AdRules.Str(x).Trim()).Where(x => x.Length > 0).ToList();

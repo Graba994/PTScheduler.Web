@@ -249,6 +249,10 @@ public class StudioVideos(
         return null;
     }
 
+    /// <summary>Znacznik emocji zapisany jako zwykłe słowo („(confident) Masz…”) — lektor przeczytał go na głos, więc scena wymaga nowego nagrania.</summary>
+    public static bool ReadsTagAloud(StudioScene s) =>
+        s.SpeechText.Length > 0 && AudioTags.Repair(s.SpeechText, true, s.Text) != AudioTags.Clean(s.SpeechText, true);
+
     /// <summary>Gotowa reklama bez lektora: nie ma głosu do nagrania, więc od razu render.</summary>
     private static bool IsSilentSpot(StudioVideo v) => SpotCatalog.FromOrigin(v.Origin) is { Voice: false };
 
@@ -257,7 +261,7 @@ public class StudioVideos(
     {
         var v = await GetAsync(id);
         if (v is null) return "Nie ma takiego filmu.";
-        if (!IsSilentSpot(v) && (v.Scenes.Any(s => s.NeedsVoice) || !File.Exists(Path.Combine(Dir(v), "timeline.json")))) return await ApproveScriptAsync(id);
+        if (!IsSilentSpot(v) && (v.Scenes.Any(s => s.NeedsVoice || ReadsTagAloud(s)) || !File.Exists(Path.Combine(Dir(v), "timeline.json")))) return await ApproveScriptAsync(id);
         if (await SetStatusAsync(id, StudioVideoStatus.Rendering, [StudioVideoStatus.ScriptReview, StudioVideoStatus.VideoReview, StudioVideoStatus.ReadyToPublish, StudioVideoStatus.Failed]) is { } err) return err;
         await jobs.EnqueueAsync("render", id);
         return null;
@@ -595,6 +599,11 @@ public class VoiceJobHandler(IDbContextFactory<PortalDbContext> dbFactory, AdWri
         if (scenes.Count == 0) throw new StudioJobFatalException("Film nie ma scen.");
 
         var chosenVoice = await media.VoiceAsync();
+        foreach (var s in scenes)
+        {
+            s.Text = AudioTags.Strip(s.Text);
+            if (StudioVideos.ReadsTagAloud(s)) (s.SpeechText, s.NeedsVoice) = (AudioTags.Repair(s.SpeechText, true, s.Text), true);
+        }
         var missing = scenes.Where(s => string.IsNullOrWhiteSpace(s.SpeechText)).ToList();
         if (missing.Count > 0)
         {

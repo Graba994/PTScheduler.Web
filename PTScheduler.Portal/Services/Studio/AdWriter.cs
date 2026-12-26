@@ -87,8 +87,14 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
                 usable.Select(s => s.File).ToList(), cta, sounds);
         else if (previous is null) draft = AdRules.Sanitize(await CritiqueAsync(system, draft, k, ct, intro), usable.Select(s => s.File).ToList(), cta, sounds);
 
-        draft = await CheckAndEditAsync(draft, k, garmin, ct);
+        draft = await CheckAndEditAsync(draft, k, garmin, ct, meeting);
         draft = AdRules.Sanitize(draft, usable.Select(s => s.File).ToList(), cta, sounds);
+        // Korekta przepuściła angielskie słowo — jeszcze jedno podejście ze wskazaniem, gdzie ono jest.
+        if (AdRules.ForeignWords(draft) is { Count: > 0 } foreign)
+        {
+            logger.LogInformation("Studio: obce słowa po korekcie — {Words}", string.Join("; ", foreign));
+            draft = AdRules.Sanitize(await CheckAndEditAsync(draft, k, garmin, ct), usable.Select(s => s.File).ToList(), cta, sounds);
+        }
         if (demoCta) draft.PinnedComment = Marketing.DemoCta.AddToPinned(draft.PinnedComment);
         draft.Crew = meeting?.Minutes;
         return draft;
@@ -280,14 +286,19 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
 
     // ── Fakty i polszczyzna (jedno wywołanie) ─────────────────────────
 
-    private async Task<AdRules.Draft> CheckAndEditAsync(AdRules.Draft d, R.Knowledge k, bool garmin, CancellationToken ct)
+    /// <summary>Ostatnia korekta: fakty i polszczyzna. Z naradą robi ją krytyk (mocny model) i mówi ekipie, co poprawił; bez niej — model korekty.</summary>
+    private async Task<AdRules.Draft> CheckAndEditAsync(AdRules.Draft d, R.Knowledge k, bool garmin, CancellationToken ct, StudioCrew.Meeting? meeting = null)
     {
+        var foreign = AdRules.ForeignWords(d);
         var system = $"""
             Jesteś jednocześnie weryfikatorem faktów i doświadczonym polskim redaktorem tekstów reklamowych (radio, social media).
             1. FAKTY — tylko względem WIEDZY O PRODUKCIE (bez internetu): każda funkcja, liczba, cena i obietnica w lektorze i napisach
                musi z niej wynikać; zmyślone albo przesadzone popraw.
             2. POLSZCZYZNA — tekst ma brzmieć jak napisany od razu po polsku przez świetnego copywritera, nie jak tłumaczenie.
             Przeczytaj spot jak do mikrofonu. Usuń kalki, sztuczne pytania, rymy na siłę i zbędne powtórzenia nazwy marki.
+            Potem przeczytaj wszystko drugi raz jak korektor: literówki, odmiana, zgodność rodzaju i liczby, przecinki, polskie znaki —
+            także w etykietach, dymkach, napisach na ekranie, tytule i opisie.
+            {PolishText.Rule}
             Sprawdź odmianę godzin i liczebników, zgodność imion oraz ciągłość historii. Zachowaj słowo cue w lektorze sceny ad-story.
             Nie zmieniaj kolejności scen ani sensu; długość każdej sceny podobna (±15%).
             Zmieniaj wyłącznie polskie teksty: lektor, etykiety, napisy i dymki w ujęciach. Nigdy szablonu, nazw plików, liczb sterujących
@@ -301,13 +312,26 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
             """;
         var user = $$$"""
             Sprawdź fakty i zredaguj tę reklamę. Zwróć WSZYSTKIE sceny (także bez zmian) z tymi samymi indeksami oraz tytuł i opis:
-            {"summary":"krótko, co poprawiono","title":"…","description":"…","scenes":[{"index":0,"headline":"…","text":"…","story":{…}}]}
+            {{{(foreign.Count > 0 ? "NA PEWNO do poprawy, bo zostały angielskie słowa — " + string.Join("; ", foreign) + ". Zastąp je polskimi albo usuń." : "")}}}
+            {"summary":"krótko, po polsku, co poprawiono","title":"…","description":"…","scenes":[{"index":0,"headline":"…","text":"…","story":{…}}]}
 
             {{{DraftJson(d)}}}
             """;
-        var json = InstagramRules.JsonPart(await AskAsync(system, user, 7000, ct, edit: true)) ?? throw new InvalidOperationException("Fakty i redakcja: zły format.");
-        var root = JsonNode.Parse(json) as JsonObject;
-        ValidateReview(root, d.Scenes.Count);
+        JsonObject? root = null;
+        if (meeting is { OverBudget: false })
+        {
+            await StudioCrew.ThinkAsync(meeting, "Korekta", CrewRules.Critic);
+            var a = await crew.AskAsync(meeting, CrewRules.Critic, system, user, 12000, ct);
+            root = Reviewed(a.Text, d.Scenes.Count);
+            if (root is not null) await StudioCrew.SayAsync(meeting, CrewRules.Critic, AdRules.Str(root["summary"]) is { Length: > 0 } s ? s : "Korekta zrobiona.", a);
+            await StudioCrew.CloseAsync(meeting);
+        }
+        if (root is null)
+        {
+            var json = InstagramRules.JsonPart(await AskAsync(system, user, 7000, ct, edit: true)) ?? throw new InvalidOperationException("Fakty i redakcja: zły format.");
+            root = JsonNode.Parse(json) as JsonObject;
+            ValidateReview(root, d.Scenes.Count);
+        }
         if (AdRules.Str(root?["title"]) is { Length: > 0 } title) d.Title = title;
         if (AdRules.Str(root?["description"]) is { Length: > 0 } desc) d.Description = desc;
         foreach (var s in root?["scenes"] as JsonArray ?? [])
@@ -319,6 +343,18 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
         }
         logger.LogInformation("Studio: fakty i redakcja — {Summary}", AdRules.Str(root?["summary"]));
         return d;
+    }
+
+    /// <summary>Korekta krytyka, o ile jest kompletna; niepełną powtórzy model korekty.</summary>
+    private static JsonObject? Reviewed(string? text, int count)
+    {
+        try
+        {
+            var root = InstagramRules.JsonPart(text) is { } json ? JsonNode.Parse(json) as JsonObject : null;
+            ValidateReview(root, count);
+            return root;
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException) { return null; }
     }
 
     public static void ValidateReview(JsonObject? review, int count)
@@ -362,6 +398,7 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
             Lektor gra emocje tagami w nawiasach kwadratowych (po angielsku, nie są wypowiadane ani nie trafiają do napisów).
             Dodaj w każdej scenie 0–2 tagi tam, gdzie zmienia się emocja, np. na początku zdania: [excited], [warmly], [confident],
             [playful], [curious], [surprised], [calm], [whispers], [laughs softly], [sighs], [short pause].
+            Tag zawsze w nawiasach kwadratowych i tylko z tej listy — zapisany inaczej lektor przeczyta na głos.
             Oszczędnie: ton ma brzmieć jak naturalny, energiczny spot radiowy, nie teatr. Poza tagami zasady jak wyżej.
             """ : "");
         var user = "Tekst dla lektora każdej sceny (te same indeksy):\n" + string.Join("\n", scenes.Select(s => $"[{s.Index}] {s.Text}"));
@@ -370,7 +407,7 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
         var json = InstagramRules.JsonPart(spoken ?? await AskAsync(system, user, 3000, ct, edit: true)) ?? throw new InvalidOperationException("Tekst dla lektora: zły format.");
         var result = new Dictionary<int, string>();
         foreach (var n in (JsonNode.Parse(json) as JsonObject)?["scenes"] as JsonArray ?? [])
-            if (n?["index"] is JsonValue iv && iv.TryGetValue<int>(out var i) && AudioTags.Clean(AdRules.Str(n["speech"]), expressive).Trim() is { Length: > 0 } sp)
+            if (n?["index"] is JsonValue iv && iv.TryGetValue<int>(out var i) && AudioTags.Repair(AdRules.Str(n["speech"]), expressive, scenes.FirstOrDefault(s => s.Index == i).Text) is { Length: > 0 } sp)
                 if (!result.TryAdd(i, sp)) throw new InvalidOperationException("Powtórzony numer sceny lektora.");
         if (result.Count != scenes.Count || scenes.Any(s => !result.ContainsKey(s.Index)))
             throw new InvalidOperationException("Brakuje tekstu dla lektora. Ponów przygotowanie głosu.");
@@ -386,7 +423,8 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
             Jesteś redaktorem wideo krótkich reklam (pion 9:16). Oceniasz klatki z gotowego filmu.
             Zgłaszaj tylko realne problemy widoczne na klatkach: elementy nachodzące na siebie, ucięte albo nieczytelne napisy,
             tekst wychodzący poza dymek lub kadr, napisy zasłonięte przez telefon albo maskotkę, pusty telefon, scena niepasująca do treści,
-            literówki i błędy językowe w napisach. Nie zgłaszaj kwestii gustu. Pisz po polsku, krótko.
+            literówki, błędy językowe i angielskie słowa w napisach (np. „confident” — wszystko ma być po polsku; pole „art” w scenariuszu to
+            opis dla grafika, nie napis). Nie zgłaszaj kwestii gustu. Pisz po polsku, krótko.
             Odpowiadasz wyłącznie poprawnym JSON-em:
             {"ok":true,"summary":"1–2 zdania","issues":[{"scene":0,"severity":"wysoka|średnia|niska","problem":"co jest nie tak","fix":"jak poprawić (np. krótszy tekst w dymku, inne ujęcie)"}]}
             """;
