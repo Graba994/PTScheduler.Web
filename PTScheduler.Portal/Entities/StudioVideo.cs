@@ -72,6 +72,8 @@ public class StudioVideo
     /// <summary>Wynik kontroli klatek przez AI: {ok, summary, issues[]}.</summary>
     public string? QaJson { get; set; }
 
+    /// <summary>Narada ekipy AI nad filmem (CrewRules.Minutes): kto co powiedział, na jakim modelu i za ile; null — bez narady.</summary>
+    public string? CrewJson { get; set; }
     public double? VideoSeconds { get; set; }
     public DateTime? RenderedAt { get; set; }
     /// <summary>

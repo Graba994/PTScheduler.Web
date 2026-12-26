@@ -48,7 +48,7 @@ ekran z fikcyjnymi danymi (tylko do podglądu).
 
 ## Gotowe reklamy (spoty)
 
-Krótkie filmy bez lektora, zmontowane w rytm muzyki (120 BPM, uderzenie = 15 klatek), na prawdziwych ekranach konta demo.
+Krótkie filmy zmontowane w rytm muzyki (120 BPM, uderzenie = 15 klatek), na prawdziwych ekranach konta demo. Z lektorem albo z samą muzyką.
 W Portalu: **Marketing → Utwórz → Gotowa reklama** (katalog z opisami, tekstem posta i odbiorcami: `Services/Studio/Spots.cs`).
 
 | Co | Gdzie |
@@ -63,4 +63,8 @@ W Portalu: **Marketing → Utwórz → Gotowa reklama** (katalog z opisami, teks
 - **Strefa bezpieczna:** wszystko do przeczytania leży w pasie 965 px od `top`, więc 9:16 działa w Rolkach, Relacjach i po przycięciu do 4:5 w aktualnościach.
 - **Zakończenia:** każdy spot ma wersję `<id>-start` („Zacznij za darmo” zamiast „Zobacz demo”).
 - **Podgląd:** `npm run studio` → kompozycja `Spot`. **Render:** `npx remotion render src/index.ts Spot out.mp4 --props='{"spot":"glowny","aspect":"9x16"}'`.
+- **Lektor:** linie z sekundą startu są w `Services/Studio/Spots.cs` (`Spot.Voice`). Obraz się nie zmienia, więc nagrania układa `src/spot/voice.mjs`:
+  linia może się lekko opóźnić i przyspieszyć najwyżej o 15%; gdy mimo to się nie mieści, render zatrzymuje się z podaną linią do skrócenia. Muzyka ścisza się pod głos, a Hantelek rusza ustami.
+- **Tekst od ekipy AI:** w Portalu scenarzysta, reżyser, trener z sali, krytyk i reżyser głosu (każdy na własnym modelu z OpenRouter) piszą lektora podczas narady
+  (`Services/Studio/StudioCrew.cs`, zasady w `CrewRules.cs`). Długość, cyfry i zakończenie sprawdza kod; za długa linia wraca do sprawdzonego tekstu. Tekst zatwierdza człowiek.
 - Obietnice w filmie muszą być prawdziwe: treść powiadomienia jest porównywana z `SlotWatchNotifier.cs` (test `SpotsTests`).

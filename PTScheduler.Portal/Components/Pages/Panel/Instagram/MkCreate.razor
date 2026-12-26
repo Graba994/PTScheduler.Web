@@ -116,7 +116,7 @@
     private static readonly Kind[] Kinds =
     [
         new("film", "Film", "bi-film", "Rolka 9:16 z Hantelkiem, 20–40 s"),
-        new("gotowe", "Gotowa reklama", "bi-badge-ad", $"{SpotCatalog.All.Length} filmów bez lektora, do kampanii od razu"),
+        new("gotowe", "Gotowa reklama", "bi-badge-ad", $"{SpotCatalog.All.Length} filmów z muzyką albo lektorem, do kampanii"),
         new("seria", "Seria „Cześć, jestem Hantly”", "bi-collection-play", $"{AdStory.IntroSeries.Length} filmy przedstawiające naraz"),
         new("poradnik", "Poradnik", "bi-mortarboard", "„Jak to kliknąć” na ekranach demo"),
         new("post", "Post lub karuzela", "bi-image", "Grafika 4:5 i opis — od razu w edytorze"),
@@ -132,7 +132,7 @@
     private string Summary => _kind switch
     {
         "film" => $"Film{(_topic.Length > 0 ? $" · {_topic}" : "")} · {_direction.ToLowerInvariant()}{(_allowSimilar ? " · może być podobny" : "")}. Scenariusz za 1–2 minuty trafi do „Dziś” do akceptacji.",
-        "gotowe" => "Reklama montuje się bez AI i bez kosztów — wybierz format przy filmie. Gotową obejrzysz i zaakceptujesz w „Dziś”.",
+        "gotowe" => "Wybierz format przy filmie. Montaż jest gotowy, płacisz tylko za głos lektora (ok. 300 znaków). Film obejrzysz i zaakceptujesz w „Dziś”.",
         "seria" => $"{AdStory.IntroSeries.Length} scenariusze trafią do „Dziś” za kilka minut — każdy zatwierdzasz osobno.",
         "poradnik" => "Nagram ekrany na koncie demo i złożę film — gotowy trafi do „Dziś”.",
         "post" => "Otworzy się edytor posta: grafika z szablonu marki albo własne zdjęcie, opis z AI.",

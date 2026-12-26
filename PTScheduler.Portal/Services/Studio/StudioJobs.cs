@@ -136,6 +136,7 @@ public class StudioJobs(
     public static string JobLabel(string type) => type switch
     {
         "write" => "Scenariusz",
+        "crew" => "Narada ekipy",
         "voice" => "Głos",
         "render" => "Render",
         "qa" => "Kontrola klatek",

@@ -1,0 +1,96 @@
+.ct { overflow: hidden; margin-bottom: 1rem; }
+.ct-head { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; margin-bottom: .75rem; }
+.ct-phase { font-size: .85rem; color: var(--bs-secondary-color); margin-right: auto; }
+.ct-stage { position: relative; border-radius: 1rem; padding: .75rem .75rem 0; background: linear-gradient(180deg, #2A1A57 0%, #3B2476 62%, #4C2F93 100%); overflow: hidden; }
+.ct-svg { display: block; width: 100%; height: auto; max-height: 300px; overflow: visible; }
+
+/* dymek nad mówiącym */
+.ct-bubble-row { min-height: 0; display: flex; align-items: flex-end; transition: min-height .5s ease; position: relative; z-index: 2; }
+.is-live .ct-bubble-row { min-height: 6.6rem; }
+.ct-bubble { position: relative; width: min(100%, 30rem); margin-left: clamp(0%, calc(var(--x) - 15rem), calc(100% - 30rem)); background: #fff; color: #1E1B4B; border-radius: 1rem; padding: .6rem .85rem .7rem; box-shadow: 0 10px 26px rgba(0, 0, 0, .28); border-top: 4px solid var(--c, #06D6A0); animation: ct-pop .32s cubic-bezier(.2, 1.4, .4, 1) both; }
+.ct-bubble p { margin: 0; font-size: .92rem; line-height: 1.4; }
+.ct-bubble-who { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .5rem; font-size: .78rem; margin-bottom: .15rem; }
+.ct-bubble-who b { color: var(--c); font-size: .86rem; }
+.ct-bubble-who span { color: #6B6585; }
+.ct-bubble-who em, .ct-log-who em { font-style: normal; font-weight: 800; padding: 0 .45rem; border-radius: 99px; background: #FEF3C7; color: #92400E; }
+.ct-bubble-who em.good, .ct-log-who em.good { background: #D1FAE5; color: #065F46; }
+.ct-bubble-end { width: auto; margin: 0 auto; text-align: center; font-weight: 800; }
+.ct-stage::before { content: ""; position: absolute; left: clamp(1.6rem, var(--x), calc(100% - 1.6rem)); top: 7.1rem; width: 16px; height: 16px; margin-left: -8px; background: #fff; transform: rotate(45deg); opacity: 0; transition: left .35s ease; z-index: 3; }
+.ct-stage.is-talk::before { opacity: 1; }
+
+/* wejście: marsz z podskokami, siad z ugięciem */
+.ct-seat { transform: translate(var(--px), var(--py)); }
+.ct-walk { animation: ct-in-left 1.5s calc(var(--i) * .28s) cubic-bezier(.3, .7, .3, 1) both; }
+.from-right .ct-walk { animation-name: ct-in-right; }
+.from-top .ct-walk { animation-name: ct-in-top; }
+@keyframes ct-in-left { 0% { transform: translate(-460px, 24px); } 18% { transform: translate(-360px, 4px); } 34% { transform: translate(-265px, 24px); } 50% { transform: translate(-165px, 4px); } 66% { transform: translate(-60px, 22px); } 82% { transform: translate(0, -16px); } 92% { transform: translate(0, 9px) scale(1.06, .92); } 100% { transform: none; } }
+@keyframes ct-in-right { 0% { transform: translate(460px, 24px); } 18% { transform: translate(360px, 4px); } 34% { transform: translate(265px, 24px); } 50% { transform: translate(165px, 4px); } 66% { transform: translate(60px, 22px); } 82% { transform: translate(0, -16px); } 92% { transform: translate(0, 9px) scale(1.06, .92); } 100% { transform: none; } }
+@keyframes ct-in-top { 0% { transform: translate(0, 120px) scale(.7); opacity: 0; } 55% { transform: translate(0, -22px); opacity: 1; } 85% { transform: translate(0, 9px) scale(1.06, .92); } 100% { transform: none; } }
+
+/* życie przy stole */
+.ct-body { transform-box: fill-box; transform-origin: 50% 100%; animation: ct-breathe 3.4s calc(var(--i) * -.7s) ease-in-out infinite; transition: filter .3s; }
+@keyframes ct-breathe { 50% { transform: scaleY(1.025) translateY(-1px); } }
+.ct-eyes { transform-box: fill-box; transform-origin: center; animation: ct-blink 4.6s calc(var(--i) * -.9s) infinite; }
+@keyframes ct-blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
+.ct-pupils { transform: translateX(var(--look)); transition: transform .35s ease; }
+.ct-mouth, .ct-dots, .ct-spot { opacity: 0; }
+.ct-spot { transition: opacity .3s; }
+
+/* mówi */
+.is-speaking .ct-body { animation: ct-speak .62s ease-in-out infinite; }
+.is-speaking .ct-mouth { opacity: 1; transform-box: fill-box; transform-origin: center; animation: ct-talk .24s ease-in-out infinite alternate; }
+.is-speaking .ct-smile { opacity: 0; }
+.is-speaking .ct-spot { opacity: .75; }
+.is-speaking .ct-prop { transform-box: fill-box; }
+.is-listening:not(.is-speaking) .ct-body { filter: brightness(.82); }
+@keyframes ct-speak { 0%, 100% { transform: translateY(0) rotate(-1.6deg); } 50% { transform: translateY(-7px) rotate(1.8deg) scale(1.04); } }
+@keyframes ct-talk { from { transform: scaleY(.35); } to { transform: scaleY(1.15); } }
+
+/* myśli */
+.is-thinking .ct-pupils { transform: translate(2px, -4px); }
+.is-thinking .ct-dots { opacity: 1; }
+.ct-dots circle { fill: #fff; animation: ct-dot 1.2s ease-in-out infinite; }
+.ct-dots circle:nth-child(2) { animation-delay: .18s; }
+.ct-dots circle:nth-child(3) { animation-delay: .36s; }
+@keyframes ct-dot { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+
+/* rekwizyty */
+.ct-lamp { transform-origin: 380px 0; animation: ct-swing 6s ease-in-out infinite; }
+@keyframes ct-swing { 0%, 100% { transform: rotate(-1.6deg); } 50% { transform: rotate(1.6deg); } }
+.ct-steam path { animation: ct-steam 2.6s ease-in-out infinite; }
+.ct-steam path + path { animation-delay: -1.2s; }
+@keyframes ct-steam { 0% { transform: translateY(4px); opacity: 0; } 40% { opacity: .9; } 100% { transform: translateY(-9px); opacity: 0; } }
+.ct-clap { transform-origin: 2px 10px; }
+
+/* koniec narady: podskok, klaps i konfetti */
+.is-finale .ct-body { animation: ct-cheer .55s calc(var(--i) * .07s) ease-in-out 5; }
+@keyframes ct-cheer { 50% { transform: translateY(-26px) rotate(calc((var(--i) - 2) * 3deg)); } }
+.is-finale .ct-clap { animation: ct-clap .7s ease-in 2; }
+@keyframes ct-clap { 0%, 100% { transform: rotate(0); } 55% { transform: rotate(-28deg); } }
+.ct-confetti { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.ct-confetti i { position: absolute; top: -12px; left: calc(var(--h) * .275%); width: 8px; height: 13px; border-radius: 2px; background: hsl(calc(var(--h) * 1deg) 85% 62%); animation: ct-fall calc(1.7s + var(--n) * .05s) calc(var(--n) * .055s) linear both; }
+@keyframes ct-fall { to { transform: translateY(420px) rotate(620deg); opacity: .2; } }
+@keyframes ct-pop { from { transform: translateY(14px) scale(.9); opacity: 0; } }
+
+/* zapis */
+.ct-log { margin-top: .75rem; }
+.ct-log summary { cursor: pointer; font-size: .85rem; font-weight: 600; }
+.ct-log ol { list-style: none; margin: .6rem 0 0; padding: 0; display: grid; gap: .55rem; }
+.ct-log > ol > li { border-left: 3px solid var(--c); padding-left: .75rem; }
+.ct-log-who { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .55rem; font-size: .84rem; }
+.ct-log-who span, .ct-log-who small { color: var(--bs-secondary-color); font-size: .76rem; }
+.ct-log-who small { margin-left: auto; }
+.ct-log p { margin: .1rem 0 0; font-size: .88rem; }
+.ct-log ul { margin: .2rem 0 0; padding-left: 1.1rem; font-size: .83rem; color: var(--bs-secondary-color); }
+
+@media (max-width: 575.98px) {
+    .ct-stage { padding: .6rem .5rem 0; }
+    .ct-bubble { width: 100%; margin-left: 0; }
+    .is-live .ct-bubble-row { min-height: 9.2rem; }
+    .ct-stage::before { top: 9.45rem; }
+    .ct-svg { width: 118%; margin-left: -9%; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .ct *, .ct-stage::before { animation: none !important; transition: none !important; }
+    .is-speaking .ct-mouth { opacity: 1; }
+}

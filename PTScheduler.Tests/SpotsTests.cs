@@ -98,7 +98,7 @@ public class SpotsTests
         (r.Spot.Key, r.Aspect, r.Signup, r.RendererKey).Should().Be(("glowny", "4x5", true, "glowny-start"));
         SpotCatalog.FromOrigin(SpotCatalog.OriginOf("pakiet", "cokolwiek", false))!.Aspect.Should().Be("9x16");
         foreach (var o in new[] { null, "", "agent:tip", "intro:grafik", "spot:nieznany:9x16:demo", "spot:glowny" }) SpotCatalog.FromOrigin(o).Should().BeNull();
-        SpotCatalog.All.Should().OnlyContain(s => SpotCatalog.OriginOf(s.Key, "9x16", true).Length <= 40, "kolumna Origin ma 40 znaków");
+        SpotCatalog.All.Should().OnlyContain(s => SpotCatalog.OriginOf(s.Key, "9x16", true, true).Length <= 40, "kolumna Origin ma 40 znaków");
         var json = JsonDocument.Parse(SpotCatalog.EpisodeJson(new StudioVideo { Slug = "reklama-1" }, r)).RootElement;
         (json.GetProperty("format").GetString(), json.GetProperty("spot").GetString(), json.GetProperty("aspect").GetString()).Should().Be(("spot", "glowny-start", "4x5"));
     }
@@ -113,7 +113,7 @@ public class SpotsTests
     public async Task Ordering_goes_straight_to_render_and_does_not_repeat_the_same_version()
     {
         var db = new Db();
-        var spots = new SpotVideos(db, new StudioJobs(db, null!, null!, Microsoft.Extensions.Logging.Abstractions.NullLogger<StudioJobs>.Instance));
+        var spots = new SpotVideos(db, new StudioJobs(db, null!, null!, Microsoft.Extensions.Logging.Abstractions.NullLogger<StudioJobs>.Instance), null!, null!);
         var (a, err) = await spots.CreateAsync("glowny", "9x16", false);
         err.Should().BeNull();
         (await spots.CreateAsync("glowny", "9x16", false)).VideoId.Should().Be(a, "ta sama wersja nie renderuje się dwa razy");
@@ -133,9 +133,52 @@ public class SpotsTests
     public async Task Signup_ending_changes_the_caption()
     {
         var db = new Db();
-        var (id, _) = await new SpotVideos(db, new StudioJobs(db, null!, null!, Microsoft.Extensions.Logging.Abstractions.NullLogger<StudioJobs>.Instance)).CreateAsync("online", "9x16", true);
+        var (id, _) = await new SpotVideos(db, new StudioJobs(db, null!, null!, Microsoft.Extensions.Logging.Abstractions.NullLogger<StudioJobs>.Instance), null!, null!).CreateAsync("online", "9x16", true);
         await using var ctx = db.CreateDbContext();
         (await ctx.StudioVideos.FirstAsync(x => x.Id == id)).Description.Should().Contain("Zacznij za darmo: hantly.pl").And.NotContain("demo");
+    }
+
+    /// <summary>
+    /// Tekst lektora mieści się w montażu przy spokojnym tempie (ok. 15 znaków na sekundę) — te same zasady co placeVoice w rendererze:
+    /// linia może wejść 0,7 s w następną, a renderer przyspiesza najwyżej o 15%.
+    /// </summary>
+    [Theory, MemberData(nameof(Keys))]
+    public void Narration_fits_the_edit_and_reads_well(string key)
+    {
+        var spot = SpotCatalog.Find(key)!;
+        foreach (var signup in new[] { false, true })
+        {
+            var lines = SpotCatalog.VoiceScenes(spot, signup);
+            double free = 0;
+            for (var i = 0; i < lines.Count; i++)
+            {
+                var from = Math.Max(SpotCatalog.At(lines[i]) / 30.0, free);
+                var room = (i + 1 < lines.Count ? SpotCatalog.At(lines[i + 1]) / 30.0 + 0.7 : spot.Seconds - 0.3) - from;
+                var need = lines[i].Text.Length / 15.0;
+                (need / 1.15).Should().BeLessThan(room, $"„{lines[i].Text}” ma {room:0.0} s");
+                free = from + Math.Min(need, room) + 4 / 30.0;
+            }
+            lines.Should().OnlyContain(l => !l.Text.Any(char.IsDigit) && l.SpeechText == l.Text && l.NeedsVoice, "liczby i skróty lektor czyta różnie, a gotowy tekst nie przechodzi przez AI");
+            string.Join(" ", lines.Select(l => l.Text)).Should().Contain("Hantly").And.NotContainAny("(a)", "łeś ", "łaś ");
+            (lines[^1].Text.Contains("demo") || lines[^1].Text.Contains("działa")).Should().Be(!signup);
+        }
+    }
+
+    [Fact]
+    public void Voice_version_sends_its_lines_to_the_renderer()
+    {
+        var origin = SpotCatalog.OriginOf("odwolanie", "4x5", true, voice: true);
+        origin.Length.Should().BeLessThanOrEqualTo(40);
+        var r = SpotCatalog.FromOrigin(origin)!;
+        (r.Voice, r.Signup, r.Aspect).Should().Be((true, true, "4x5"));
+        SpotCatalog.FromOrigin(SpotCatalog.OriginOf("odwolanie", "4x5", true))!.Voice.Should().BeFalse();
+        var v = new StudioVideo { Slug = "reklama-1", Scenes = SpotCatalog.VoiceScenes(r.Spot, true) };
+        v.Scenes.Reverse(); // kolejność z bazy nie ma znaczenia — nagrania idą wg Order
+        var voice = JsonDocument.Parse(SpotCatalog.EpisodeJson(v, r)).RootElement.GetProperty("voice");
+        voice.EnumerateArray().Select(x => x.GetProperty("at").GetInt32()).Should().Equal(3, 78, 168);
+        voice[2].GetProperty("text").GetString().Should().Be("Hantly. Zacznij za darmo.");
+        var silent = JsonDocument.Parse(SpotCatalog.EpisodeJson(v, r with { Voice = false })).RootElement;
+        (silent.TryGetProperty("voice", out var none) && none.ValueKind == JsonValueKind.Array).Should().BeFalse();
     }
 
     [Theory]

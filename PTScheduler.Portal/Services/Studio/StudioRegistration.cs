@@ -18,6 +18,8 @@ public static class StudioRegistration
         services.AddScoped<StudioNotifier>();
         services.AddScoped<StudioJobs>();
         services.AddScoped<StudioScreens>();
+        services.AddScoped<AiModels>();
+        services.AddScoped<StudioCrew>();
         services.AddScoped<AdWriter>();
         services.AddScoped<StudioArt>();
         services.AddScoped<StudioSimilar>();
@@ -29,6 +31,7 @@ public static class StudioRegistration
         services.AddScoped<IStudioJobHandler, SoundsJobHandler>();
         services.AddScoped<IStudioJobHandler, ScreensJobHandler>();
         services.AddScoped<IStudioJobHandler, WriteVideoJobHandler>();
+        services.AddScoped<IStudioJobHandler, CrewJobHandler>();
         services.AddScoped<IStudioJobHandler, VoiceJobHandler>();
         services.AddScoped<IStudioJobHandler, RenderJobHandler>();
         services.AddScoped<IStudioJobHandler, QaJobHandler>();

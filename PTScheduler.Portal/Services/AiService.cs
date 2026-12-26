@@ -98,6 +98,27 @@ public class AiService(
     }
 
     /// <summary>
+    /// Treść zapytania do OpenRouter. <paramref name="effort"/> („low”, „medium”, „high”) — ile model ma się zastanowić;
+    /// podajemy tylko, gdy ktoś o to prosi, bo namysł zużywa limit odpowiedzi.
+    /// </summary>
+    internal static Dictionary<string, object> Payload(string model, string system, object userContent, int maxTokens, string? effort)
+    {
+        var body = new Dictionary<string, object>
+        {
+            ["model"] = model,
+            ["messages"] = new object[] { new { role = "system", content = system }, new { role = "user", content = userContent } },
+            ["max_tokens"] = maxTokens,
+            ["temperature"] = 0.7,
+            ["usage"] = new { include = true },
+        };
+        if (!string.IsNullOrWhiteSpace(effort)) body["reasoning"] = new { effort };
+        return body;
+    }
+
+    /// <summary>Lista modeli dostawcy — ten sam serwer co zapytania (/chat/completions → /models).</summary>
+    public string ModelsUrl => Endpoint.Replace("/chat/completions", "/models", StringComparison.Ordinal);
+
+    /// <summary>
     /// Jedno krótkie zapytanie do modelu. Zwraca tekst albo błąd (nigdy wyjątek) — wywołujący
     /// ma zawsze gotowy tekst zapasowy. <paramref name="ignoreSwitch"/> = test z Panelu przy wyłączonym AI.
     /// </summary>
@@ -105,7 +126,7 @@ public class AiService(
     /// (np. opis zrzutów ekranu, kontrola klatek filmu). Bez obrazów wiadomość jest zwykłym tekstem.</param>
     public async Task<Result> CompleteAsync(string feature, int? tenantId, string system, string user,
         int maxTokens = 220, bool ignoreSwitch = false, CancellationToken ct = default, string? modelOverride = null, int timeoutSeconds = 25,
-        IReadOnlyList<string>? imagesJpegBase64 = null)
+        IReadOnlyList<string>? imagesJpegBase64 = null, string? reasoningEffort = null)
     {
         object userContent = imagesJpegBase64 is not { Count: > 0 } images ? user
             : new object[] { new { type = "text", text = user } }
@@ -128,14 +149,7 @@ public class AiService(
         {
             using var req = new HttpRequestMessage(HttpMethod.Post, Endpoint)
             {
-                Content = JsonContent.Create(new
-                {
-                    model,
-                    messages = new object[] { new { role = "system", content = system }, new { role = "user", content = userContent } },
-                    max_tokens = maxTokens,
-                    temperature = 0.7,
-                    usage = new { include = true }
-                })
+                Content = JsonContent.Create(Payload(model, system, userContent, maxTokens, reasoningEffort))
             };
             req.Headers.Authorization = new("Bearer", key);
             if (config.GetValue<string>("Portal:PublicUrl") is { Length: > 0 } site) req.Headers.TryAddWithoutValidation("HTTP-Referer", site);

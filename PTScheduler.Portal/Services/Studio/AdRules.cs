@@ -72,6 +72,8 @@ public static class AdRules
         /// <summary>Muzyka wybrana przez scenarzystę (klucz z biblioteki) — gdy film nie ma własnego wyboru.</summary>
         public string? Music { get; set; }
         public List<DraftScene> Scenes { get; set; } = [];
+        /// <summary>Narada ekipy, z której powstał scenariusz (null — bez narady).</summary>
+        public CrewRules.Minutes? Crew { get; set; }
     }
 
     public sealed class DraftScene

@@ -24,6 +24,8 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import path from "node:path";
 import { synthesize, displayWords } from "./tts.mjs";
+import { evenLoudness } from "./audio-check.mjs";
+import { placeVoice } from "../src/spot/voice.mjs";
 import { captureScreens } from "./screens.mjs";
 import { captureTip } from "./tips.mjs";
 
@@ -182,10 +184,26 @@ function enqueue(name, fn) {
   return job;
 }
 
-const spotProps = (episode) => {
+/** Gotowa reklama: który film, format i — jeśli Portal podał tekst lektora — nagrania ustawione pod montaż. */
+async function spotProps(slug, dir, episode) {
   if (!/^[a-z0-9-]{1,40}$/.test(episode.spot ?? "")) throw httpError(400, "Niepoprawna nazwa gotowej reklamy.");
-  return { spot: episode.spot, aspect: episode.aspect === "4x5" ? "4x5" : "9x16" };
-};
+  const props = { spot: episode.spot, aspect: episode.aspect === "4x5" ? "4x5" : "9x16" };
+  const lines = Array.isArray(episode.voice) ? episode.voice : [];
+  if (lines.length === 0) return props;
+  const { audio: takes = [] } = JSON.parse(await fs.readFile(path.join(dir, "timeline.json"), "utf8"));
+  const script = path.resolve(import.meta.dirname, "../src/spot/spots", `${episode.spot.replace(/-start$/, "")}.json`);
+  const total = JSON.parse(await fs.readFile(script, "utf8")).scenes.reduce((a, x) => a + x.frames, 0);
+  const placed = placeVoice(lines, takes, total);
+  const voice = [];
+  for (const [i, take] of takes.entries()) {
+    if (!/^scene-\d+\.mp3$/.test(take?.file ?? "")) throw httpError(409, "Niepoprawna nazwa nagrania.");
+    await checkAudio(path.join(dir, take.file), `Lektor, linia ${i + 1}`);
+    // każda linia tak samo głośna, niezależnie od głosu i dostawcy (plik roboczy „_”, nie wraca do Portalu)
+    await evenLoudness(path.join(dir, take.file), path.join(dir, `_say-${i}.mp3`));
+    voice.push({ ...placed[i], file: `${SELF}/files/episodes/${slug}/_say-${i}.mp3`, words: take.words ?? [] });
+  }
+  return { ...props, voice };
+}
 
 /** Film z lektorem: głos musi pasować do scen i nie może być pusty. */
 async function adProps(slug, dir, episode) {
@@ -203,7 +221,7 @@ async function render(slug) {
   const dir = episodeDir(slug);
   const episode = JSON.parse(await fs.readFile(path.join(dir, "episode.json"), "utf8"));
   // Gotowa reklama (spot): treść i dźwięk są w paczce renderera, z Portalu przychodzi tylko który film i w jakim formacie
-  const inputProps = isSpot(episode) ? spotProps(episode) : await adProps(slug, dir, episode);
+  const inputProps = isSpot(episode) ? await spotProps(slug, dir, episode) : await adProps(slug, dir, episode);
   const { selectComposition, renderMedia } = await import("@remotion/renderer");
   const serveUrl = await getBundle();
   const compositionId = compositionOf(episode);
@@ -247,7 +265,8 @@ async function render(slug) {
   }
   const seconds = composition.durationInFrames / composition.fps;
   log(`render ${slug} gotowy: ${seconds.toFixed(1)} s filmu w ${((Date.now() - started) / 1000).toFixed(0)} s`);
-  return { durationSeconds: seconds, renderSeconds: (Date.now() - started) / 1000 };
+  // voice: Portal poznaje po tym, że renderer umie lektora w gotowych reklamach (starszy po cichu by go pominął)
+  return { durationSeconds: seconds, renderSeconds: (Date.now() - started) / 1000, voice: !isSpot(episode) || (inputProps.voice?.length ?? 0) > 0 };
 }
 
 

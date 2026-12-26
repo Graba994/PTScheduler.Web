@@ -61,6 +61,8 @@
 
         <StudioRendererCard Flash="FlashAsync" />
 
+        <StudioCrewCard Flash="FlashAsync" />
+
         <StudioVoiceCard Flash="FlashAsync" />
 
         <PanelCard Title="Serwer pod filmy" Icon="bi-cpu" IconClass="@($"pp-tone-{_server?.Tone ?? "muted"}")" Subtitle="ocena z ostatniego pomiaru serwera">
@@ -346,7 +348,7 @@
             }
         </PanelCard>
 
-        <PanelCard Title="Gotowe reklamy" Icon="bi-badge-ad" IconClass="pp-tone-ok" Subtitle="bez lektora, w rytm muzyki, na prawdziwych ekranach">
+        <PanelCard Title="Gotowe reklamy" Icon="bi-badge-ad" IconClass="pp-tone-ok" Subtitle="w rytm muzyki, na prawdziwych ekranach, z lektorem albo bez">
             <SpotPicker />
         </PanelCard>
 
