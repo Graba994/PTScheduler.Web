@@ -136,9 +136,13 @@ else
                             {
                                 <p class="fm-shot-text is-read">@scene.Text</p>
                             }
-                            @if (scene.SpeechText.Length > 0 && scene.SpeechText != scene.Text)
+                            @if (AudioTags.Clean(scene.SpeechText, false) is { Length: > 0 } spokenText && spokenText != scene.Text.Trim())
                             {
-                                <div class="fm-shot-note">Lektor czyta: „@scene.SpeechText”</div>
+                                <div class="fm-shot-note">Lektor czyta: „@spokenText”</div>
+                            }
+                            @if (AudioTags.Tones(scene.SpeechText) is { Count: > 0 } tones)
+                            {
+                                <div class="fm-shot-note">Ton głosu: @string.Join(", ", tones)</div>
                             }
                             @foreach (var i in issues)
                             {
