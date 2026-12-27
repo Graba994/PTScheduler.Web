@@ -320,6 +320,8 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
         public const string StudioCrew = "studio_crew";
         public const string StudioCrewModels = "studio_crew_models";
         public const string StudioCrewMaxUsd = "studio_crew_max_usd";
+        /// <summary>„false” = Grafik nie maluje przed akceptacją scenariusza (obrazki powstają dopiero przy składaniu filmu).</summary>
+        public const string StudioCrewArt = "studio_crew_art";
         public const string StudioMusic = "studio_music";
         public const string StudioMusicVolume = "studio_music_volume";
         /// <summary>„true” — efekty dźwiękowe (whoosh, pop, ding…) w filmach.</summary>

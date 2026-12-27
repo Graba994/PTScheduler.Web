@@ -118,7 +118,8 @@ public class StudioJobs(
             j.Error = Cut(error, 2000);
             j.Status = error is null ? StudioJobStatus.Done : retry is null ? StudioJobStatus.Failed : StudioJobStatus.Pending;
             j.RunAfter = error is not null ? retry : j.RunAfter;
-            if (j.Status == StudioJobStatus.Failed && j.VideoId is { } videoId
+            // nieudany obrazek nie przekreśla filmu — renderer pokaże w tej scenie tło
+            if (j.Status == StudioJobStatus.Failed && j.Type != ArtJobHandler.JobType && j.VideoId is { } videoId
                 && await db.StudioVideos.FirstOrDefaultAsync(v => v.Id == videoId, CancellationToken.None) is { } video)
             {
                 video.Status = StudioVideoStatus.Failed;
@@ -138,6 +139,7 @@ public class StudioJobs(
         "write" => "Scenariusz",
         "crew" => "Narada ekipy",
         "voice" => "Głos",
+        "art" => "Obrazki",
         "render" => "Render",
         "qa" => "Kontrola klatek",
         "screens" => "Zrzuty aplikacji",

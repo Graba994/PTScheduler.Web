@@ -274,13 +274,21 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
         {JsonSerializer.Serialize(k, R.Json)}
         """;
 
+    /// <summary>Pola Grafika (styl, podejścia) zostają w kodzie — scenarzysta i korekta ich nie widzą i nie ruszają.</summary>
+    private static JsonObject WithoutTechnical(JsonObject story)
+    {
+        var o = (JsonObject)story.DeepClone();
+        foreach (var key in StudioArt.Technical) o.Remove(key);
+        return o;
+    }
+
     public static string DraftJson(AdRules.Draft d) => new JsonObject
     {
         ["title"] = d.Title, ["description"] = d.Description, ["tags"] = new JsonArray([.. d.Tags.Select(t => (JsonNode)t)]),
         ["hooks"] = new JsonArray([.. d.Hooks.Select(t => (JsonNode)t)]), ["pinnedComment"] = d.PinnedComment,
         ["scenes"] = new JsonArray([.. d.Scenes.Select((s, i) => (JsonNode)new JsonObject
         {
-            ["index"] = i, ["kind"] = s.Kind, ["headline"] = s.Headline, ["icon"] = s.Icon, ["text"] = s.Text, ["story"] = s.Story.DeepClone(),
+            ["index"] = i, ["kind"] = s.Kind, ["headline"] = s.Headline, ["icon"] = s.Icon, ["text"] = s.Text, ["story"] = WithoutTechnical(s.Story),
         })]),
     }.ToJsonString(R.Json);
 

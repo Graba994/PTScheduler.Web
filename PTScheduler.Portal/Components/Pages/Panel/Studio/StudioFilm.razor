@@ -69,7 +69,7 @@ else
         <div class="fm-main">
             @if (_v.Status == StudioVideoStatus.Writing && _crewOn && _v.TipKey is null || _v.CrewJson is not null)
             {
-                <CrewTable VideoId="_v.Id" Minutes="CrewRules.FromJson(_v.CrewJson)" Live="_v.Status == StudioVideoStatus.Writing" Compact="_v.Status is not (StudioVideoStatus.Writing or StudioVideoStatus.ScriptReview)" @key="_v.Id" />
+                <CrewTable VideoId="_v.Id" Minutes="CrewRules.FromJson(_v.CrewJson)" Live="_v.Status == StudioVideoStatus.Writing" Compact="_v.Status is not (StudioVideoStatus.Writing or StudioVideoStatus.ScriptReview)" Artist="WithArtist" @key="@($"ekipa-{_v.Id}")" />
             }
             @if (SpotCatalog.FromOrigin(_v.Origin) is { } spot)
             {
@@ -148,6 +148,7 @@ else
                             {
                                 <div class="fm-shot-issue"><i class="bi bi-exclamation-triangle"></i><span>@i.Problem <span class="text-muted">→ @i.Fix</span></span></div>
                             }
+                            @if (scene.Template == StudioArt.Template) { @ArtTools(scene) }
                             <details class="fm-shot-more">
                                 <summary>Zmień ujęcie</summary>
                                 <div class="fm-shot-fields">
@@ -223,6 +224,13 @@ else
                     }
                     <div class="small text-muted mt-2">Zmiany zapiszesz przyciskiem „Zapisz zmiany” pod scenorysem.</div>
                 </details>
+            }
+            @if (_zoom is { } zoomed)
+            {
+                <div class="fm-zoom" role="dialog" aria-modal="true" aria-label="Obrazek w dużym rozmiarze" @onclick="() => _zoom = null">
+                    <img src="/api/panel/studio/film/@_v.Id/tip/@zoomed?w=1400" alt="Ilustracja sceny" />
+                    <button type="button" class="btn btn-light btn-sm" @onclick="() => _zoom = null"><i class="bi bi-x-lg me-1"></i>Zamknij</button>
+                </div>
             }
             <div class="fm-delete">
                 @if (_confirmDelete)
@@ -399,6 +407,82 @@ else
         public JsonObject? Story() { try { return JsonNode.Parse(StoryJson) as JsonObject; } catch (JsonException) { return null; } }
     }
 
+    // ── Obrazki Grafika ──────────────────────────────────────────────
+
+    [Inject] private StudioArtist Artist { get; set; } = default!;
+    private bool _painting;
+    private string? _zoom;
+    private readonly Dictionary<int, string> _artNote = [];
+
+    /// <summary>Grafik siedzi przy stole w filmach ze scenariusza; w starszych naradach, w których go nie było, nie zajmuje miejsca.</summary>
+    private bool WithArtist => _v is not null && !SpotCatalog.IsSpot(_v)
+        && (_v.Status == StudioVideoStatus.Writing || CrewRules.FromJson(_v.CrewJson)?.Remarks.Any(r => r.Role == CrewRules.Artist) == true);
+
+    private string? ArtFile(EditScene scene) =>
+        scene.Story() is { } story && StudioArt.FileFor(scene.Order, story) is { } art && Videos.TipShotPath(_v!, art) is not null ? art : null;
+
+    private RenderFragment ArtTools(EditScene scene) => @<div class="fm-art">
+        @if (AdRules.Str(scene.Story()?["artError"]) is { Length: > 0 } artError) { <div class="fm-shot-issue"><i class="bi bi-exclamation-triangle"></i><span>Obrazek się nie udał: @artError</span></div> }
+        @if (_painting && ArtFile(scene) is null)
+        {
+            <div class="fm-shot-note"><span class="spinner-border spinner-border-sm me-1" style="width:.75rem;height:.75rem"></span>Grafik maluje — zwykle do minuty, możesz w tym czasie poprawiać teksty.</div>
+        }
+        else if (Editable)
+        {
+            <div class="fm-art-row">
+                <input class="form-control form-control-sm" maxlength="200" placeholder="Uwaga dla Grafika (opcjonalnie), np. „jaśniej, bez telefonu”" aria-label="Uwaga dla Grafika, scena @(scene.Order + 1)"
+                       value="@_artNote.GetValueOrDefault(scene.Id)" @oninput="e => _artNote[scene.Id] = e.Value?.ToString() ?? string.Empty" />
+                <button type="button" class="btn btn-outline-primary btn-sm" disabled="@_busy" @onclick="() => RepaintAsync(scene)"><i class="bi bi-palette me-1"></i>@(ArtFile(scene) is null ? "Namaluj obrazek" : "Inny obrazek")</button>
+                @if (scene.Story() is { } st && StudioArt.PreviousFile(scene.Order, st) is { } back && Videos.TipShotPath(_v!, back) is not null)
+                {
+                    <button type="button" class="btn btn-link btn-sm" disabled="@_busy" @onclick="() => UndoArtAsync(scene)">Wróć do poprzedniego</button>
+                }
+            </div>
+        }
+    </div>;
+
+    private async Task RepaintAsync(EditScene scene)
+    {
+        _busy = true;
+        try
+        {
+            if (!await SaveCoreAsync()) return; // opis obrazka i teksty z ekranu, żeby nic nie zginęło
+            var error = await Artist.RepaintAsync(Id, scene.Id, _artNote.GetValueOrDefault(scene.Id));
+            if (error is null) _artNote.Remove(scene.Id);
+            Flash(error, _hasVideo ? "Grafik maluje. Gdy obrazek będzie dobry, kliknij „Zapisz i wyrenderuj ponownie”." : "Grafik maluje nowy obrazek.");
+            await LoadAsync(full: true);
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task UndoArtAsync(EditScene scene)
+    {
+        _busy = true;
+        try
+        {
+            if (!await SaveCoreAsync()) return;
+            Flash(await Artist.UndoAsync(Id, scene.Id), "Wrócił poprzedni obrazek.");
+            await LoadAsync(full: true);
+        }
+        finally { _busy = false; }
+    }
+
+    /// <summary>Koniec malowania: z bazy bierzemy tylko pola Grafika — niezapisane poprawki tekstów na ekranie zostają.</summary>
+    private async Task RefreshArtAsync()
+    {
+        if (await Jobs.IsQueuedAsync(ArtJobHandler.JobType, Id)) { StateHasChanged(); return; }
+        _painting = false;
+        var fresh = await Videos.GetAsync(Id);
+        foreach (var scene in _scenes.Where(s => s.Template == StudioArt.Template))
+            if (fresh?.Scenes.FirstOrDefault(s => s.Id == scene.Id) is { } saved && scene.Story() is { } story)
+            {
+                var from = AdRules.StoryOf(JsonNode.Parse(saved.StoryJson));
+                foreach (var key in StudioArt.Technical) { story.Remove(key); if (from[key] is { } value) story[key] = value.DeepClone(); }
+                scene.StoryJson = Pretty(story.ToJsonString());
+            }
+        StateHasChanged();
+    }
+
     private static int Story(EditScene s, string key) => s.Story()?[key] is JsonValue v && v.TryGetValue<int>(out var n) ? n : 0;
 
     private sealed record QaIssue(int Scene, string Severity, string Problem, string Fix);
@@ -441,6 +525,7 @@ else
         _qa = ParseQa(_v.QaJson);
         _crewOn = SpotCatalog.IsSpot(_v) || (await Crew.OptionsAsync()).Enabled;
         if (!full) return;
+        _painting = await Jobs.IsQueuedAsync(ArtJobHandler.JobType, Id);
         await LoadSocialAsync();
         (_title, _description, _pinned) = (_v.Title, _v.Description, _v.PinnedComment);
         _provider = (await Media.VoiceAsync()).Provider;
@@ -461,7 +546,9 @@ else
 
     private async Task TickAsync()
     {
-        if (_v is null || !Working) return;
+        if (_v is null) return;
+        if (_painting && !Working) await RefreshArtAsync();
+        if (!Working) return;
         var before = _v.Status;
         await LoadAsync(full: false);
         if (_v is not null && _v.Status != before) await LoadAsync(full: true); // nowy etap = nowy scenariusz albo film
@@ -501,7 +588,7 @@ else
     {
         StudioVideoStatus.Writing => SpotCatalog.IsSpot(_v) ? "Ekipa pisze lektora: trzy wersje, głosy, szlif — zwykle 1–3 minuty."
             : _v.TipKey is null ? _crewOn
-            ? "Ekipa wybiera pomysł, pisze scenariusz i go poprawia, potem sprawdzamy fakty i polszczyznę — zwykle 4–8 minut."
+            ? "Ekipa wybiera pomysł, pisze i poprawia scenariusz, robi korektę, a Grafik maluje obrazki — zwykle 6–12 minut."
             : "AI pisze scenariusz, sprawdza fakty i redaguje polszczyznę — zwykle 2–4 minuty."
             : "Robot przechodzi kroki poradnika na koncie demo i robi zrzuty telefonem — około minuty.",
         StudioVideoStatus.Voicing => "Hantelek nagrywa głos — kilkadziesiąt sekund.",
@@ -522,13 +609,17 @@ else
     private RenderFragment SceneThumb(EditScene scene)
     {
         var story = scene.Story();
-        string? src = null;
+        string? src = null, zoom = null;
         if (scene.Template == "tip-step" && scene.Shot is { } shot) src = $"/api/panel/studio/film/{_v!.Id}/tip/{shot}?v={_v.UpdatedAt.Ticks}";
-        else if (story is not null && StudioArt.FileFor(scene.Order, story) is { } art && Videos.TipShotPath(_v!, art) is not null) src = $"/api/panel/studio/film/{_v!.Id}/tip/{art}";
+        else if (story is not null && ArtFile(scene) is { } art) (src, zoom) = ($"/api/panel/studio/film/{_v!.Id}/tip/{art}?w=360", art);
         else if (story is not null && AdRules.Str(story["screen"]) is { Length: > 0 } screen) src = $"/api/panel/studio/screens/{Uri.EscapeDataString(screen)}";
         var box = scene.Template == "tip-step" ? scene.Box : null;
-        return @<div class="fm-shot-thumb">
-            @if (src is not null)
+        return @<div class="fm-shot-thumb @(zoom is null ? "" : "is-art") @(_painting && scene.Template == StudioArt.Template && zoom is null ? "is-painting" : "")">
+            @if (zoom is not null)
+            {
+                <button type="button" title="Powiększ" aria-label="Powiększ obrazek sceny @(scene.Order + 1)" @onclick="() => _zoom = zoom"><img src="@src" alt="" loading="lazy" /></button>
+            }
+            else if (src is not null)
             {
                 <img src="@src" alt="" loading="lazy" />
                 @if (box is { } b)

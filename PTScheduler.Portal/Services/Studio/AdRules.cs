@@ -187,7 +187,7 @@ public static class AdRules
     }
 
     /// <summary>Pola ujęcia, które sterują obrazem albo są opisem po angielsku dla modelu grafiki — nie są tekstem dla widza.</summary>
-    private static readonly HashSet<string> NotText = ["template", "screen", "mood", "side", "from", "y", "scroll", "shot", "box", "sfx", "art", "hantelek", "align", "image", "time", "mode", "color", "cue", "pace"];
+    private static readonly HashSet<string> NotText = ["template", "screen", "mood", "side", "from", "y", "scroll", "shot", "box", "sfx", "art", "hantelek", "align", "image", "time", "mode", "color", "cue", "pace", .. StudioArt.Technical];
 
     private static JsonNode? Texts(JsonNode? node, Func<string, string> map) => node switch
     {
@@ -394,7 +394,7 @@ public static class AdRules
         if (edited is null) return result;
         foreach (var (key, value) in original)
         {
-            if (key is "template" or "screen" or "mood" or "side" or "from" or "y" or "scroll" or "shot" or "box" or "sfx" or "art" or "hantelek" or "align" or "image" or "time") continue;
+            if (key is "template" or "screen" or "mood" or "side" or "from" or "y" or "scroll" or "shot" or "box" or "sfx" or "art" or "hantelek" or "align" or "image" or "time" || StudioArt.Technical.Contains(key)) continue;
             var e = edited[key];
             switch (value)
             {

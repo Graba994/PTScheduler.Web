@@ -455,7 +455,8 @@ public class StudioVideos(
 // ── Zadania kolejki ──────────────────────────────────────────────────
 
 /// <summary>„write”: scenariusz od AI (albo poprawka z uwagą) → ScriptReview.</summary>
-public class WriteVideoJobHandler(IDbContextFactory<PortalDbContext> dbFactory, AdWriter writer, StudioNotifier notifier) : IStudioJobHandler
+public class WriteVideoJobHandler(IDbContextFactory<PortalDbContext> dbFactory, AdWriter writer, StudioNotifier notifier,
+    StudioVideos videos, StudioArtist artist, StudioArt art, StudioCrew crew) : IStudioJobHandler
 {
     public string Type => "write";
 
@@ -490,6 +491,11 @@ public class WriteVideoJobHandler(IDbContextFactory<PortalDbContext> dbFactory, 
             similar = $"#{again.Film.Id} „{again.Film.Title}” — {again.Score:P0}";
 
         var old = v.Scenes.OrderBy(s => s.Order).ToList();
+        // Obrazki przed akceptacją: nowy film — Grafik z ekipą; poprawka z uwagą — tylko sceny ze zmienionym opisem, w tym samym stylu.
+        StudioArt.Carry([.. old.Select(s => AdRules.StoryOf(JsonNode.Parse(s.StoryJson)))], [.. draft.Scenes.Select(s => s.Story)]);
+        if (draft.Crew is not null) await artist.IllustrateAsync(videos.Dir(v), draft, Live, ct);
+        else if (previous is not null && await crew.OptionsAsync() is { Enabled: true, Paint: true })
+            await art.EnsureAsync(videos.Dir(v), [.. draft.Scenes.Select((s, i) => (i, s.Story))], ct);
         db.StudioScenes.RemoveRange(v.Scenes);
         v.Scenes = draft.Scenes.Select((s, i) =>
         {
