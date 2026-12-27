@@ -78,7 +78,7 @@ W Portalu: **Marketing → Utwórz → Gotowa reklama** (katalog z opisami, teks
 - **Zakończenia:** każdy spot ma wersję `<id>-start` („Zacznij za darmo” zamiast „Zobacz demo”).
 - **Podgląd:** `npm run studio` → kompozycja `Spot`. **Render:** `npx remotion render src/index.ts Spot out.mp4 --props='{"spot":"glowny","aspect":"9x16"}'`.
 - **Lektor:** linie z sekundą startu są w `Services/Studio/Spots.cs` (`Spot.Voice`). Obraz się nie zmienia, więc nagrania układa `src/spot/voice.mjs`:
-  linia może się lekko opóźnić i przyspieszyć najwyżej o 15%; gdy mimo to się nie mieści, render zatrzymuje się z podaną linią do skrócenia. Muzyka ścisza się pod głos, a Hantelek rusza ustami.
+  liczy cały film naraz, linia może się lekko opóźnić i przyspieszyć (zwykle do 15%, w ostateczności do 30%); gdy mimo to się nie mieści, render zatrzymuje się z podaną linią do skrócenia. Muzyka ścisza się pod głos, a Hantelek rusza ustami.
 - **Tekst od ekipy AI:** w Portalu scenarzysta, reżyser, trener z sali, krytyk i reżyser głosu (każdy na własnym modelu z OpenRouter) piszą lektora podczas narady
   (`Services/Studio/StudioCrew.cs`, zasady w `CrewRules.cs`). Długość, cyfry i zakończenie sprawdza kod; za długa linia wraca do sprawdzonego tekstu. Tekst zatwierdza człowiek.
 - Obietnice w filmie muszą być prawdziwe: treść powiadomienia jest porównywana z `SlotWatchNotifier.cs` (test `SpotsTests`).
