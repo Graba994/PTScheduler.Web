@@ -2,6 +2,7 @@
 @layout AdminLayout
 @attribute [Authorize(Roles = "Admin")]
 @inject UpdateService UpdateSvc
+@inject PTScheduler.Portal.Services.Studio.RendererClient HomeRenderer
 @implements IDisposable
 @rendermode InteractiveServer
 
@@ -19,7 +20,7 @@
 </div>
 
 @* ── Stan ogólny ─────────────────────────────────────────── *@
-<section class="upd-hero upd-tone-@HeroTone" aria-live="polite">
+<section class="upd-hero upd-tone-@(HeroTone == "home" ? "pending" : HeroTone)" aria-live="polite">
     <div class="upd-hero-icon"><i class="bi @HeroIcon"></i></div>
     <div class="flex-grow-1 min-w-0">
         <div class="upd-hero-title">@HeroTitle</div>
@@ -110,6 +111,17 @@
                     break;
             }
             <div class="upd-node-meta">@RendererMeta</div>
+        </div>
+    }
+    @if (_homeConfigured)
+    {
+        <div class="upd-node">
+            <div class="upd-node-label"><i class="bi bi-house-gear"></i>Renderer w domu</div>
+            <div class="upd-node-commit">@(_homeHealth?.Commit is { Length: > 0 } hc ? hc : "—")</div>
+            @if (_homeHealth is null) { <span class="upd-chip upd-chip-muted">nie odpowiada</span> }
+            else if (HomePending) { <span class="upd-chip upd-chip-warn">do aktualizacji</span> }
+            else { <span class="upd-chip upd-chip-ok">aktualny</span> }
+            <div class="upd-node-meta">@if (HomePending) { <a href="@PTScheduler.Portal.Services.Studio.RendererClient.CardUrl">Pokaż polecenie</a> } else { <text>aktualizuje się go w domu</text> }</div>
         </div>
     }
 </section>
@@ -566,6 +578,10 @@
         _remote = await UpdateSvc.CheckRemoteAsync();
         _rendererStudioChanged = TargetCommit is { } target && _renderer?.Health?.Commit is { Length: > 0 } rc
             ? await UpdateSvc.StudioChangedAsync(rc, target) : null;
+        var home = await HomeRenderer.HomeAsync();
+        _homeConfigured = home.Configured;
+        _homeHealth = await HomeRenderer.HomeHealthAsync(home, fresh: true);
+        _homeStudioChanged = TargetCommit is { } wanted && _homeHealth?.Commit is { Length: > 0 } hc ? await UpdateSvc.StudioChangedAsync(hc, wanted) : null;
         _tenantBehindRepo = UpdateSvc.IsTenantBehindRepo(_tenant, _repoHead);
         _repoBehindRemote = UpdateSvc.IsRepoBehindRemote(_repoHead, _remote);
         _portalBehind = _repoHead is not null
@@ -821,6 +837,12 @@
     /// <summary>Czy od wersji renderera zmienił się kod w studio/ (null = nie wiadomo — wtedy porównanie samych wersji).</summary>
     private bool? _rendererStudioChanged;
 
+    /// <summary>Renderer w domu stoi poza serwerem — Guardian go nie widzi, więc pytamy go wprost.</summary>
+    private bool _homeConfigured;
+    private bool? _homeStudioChanged;
+    private PTScheduler.Portal.Services.Studio.RendererClient.Health? _homeHealth;
+    private bool HomePending => _homeHealth is not null && (PTScheduler.Portal.Services.Studio.RendererClient.Outdated(_homeHealth) || _homeStudioChanged == true);
+
     private bool RendererPending => _renderer is not { Exists: true }
         || (TargetCommit is not null && _renderer.Health?.Commit is { Length: > 0 } rc && (_rendererStudioChanged ?? !Same(rc, TargetCommit)));
 
@@ -877,6 +899,7 @@
     private string HeroTone =>
         Busy ? "running"
         : PortalPending || TenantPending ? "pending"
+        : HomePending ? "home"
         : _repoHead is null && _remote is null ? "muted"
         : "ok";
 
@@ -884,6 +907,7 @@
     {
         "running" => "bi-arrow-repeat upd-spin",
         "pending" => "bi-stars",
+        "home" => "bi-house-gear",
         "muted" => "bi-question-circle",
         _ => "bi-check-circle-fill"
     };
@@ -892,6 +916,7 @@
     {
         "running" => _activeGuardianJob is { } j ? $"Trwa: {TargetLabel(j.Target).ToLowerInvariant()}" : "Trwa aktualizacja",
         "pending" => "Jest nowa wersja",
+        "home" => "Został renderer w domu",
         "muted" => "Nie da się sprawdzić wersji",
         _ => "Wszystko aktualne"
     };
@@ -902,6 +927,7 @@
             ? "Możesz zamknąć tę stronę — Guardian dokończy sam, a wynik zobaczysz w historii."
             : "Nie zamykaj tej strony do końca aktualizacji.",
         "pending" => _remote is { } r ? $"Najnowsza zmiana na GitHubie: „{Truncate(r.Message, 80)}”." : "Na serwerze jest nowsza wersja kodu.",
+        "home" => "Portal i aplikacje trenerów są aktualne. Renderer filmów w domu aktualizujesz poleceniem na domowym serwerze — do tego czasu filmy składa serwer, jeśli włączony jest zapas.",
         "muted" => "Portal nie widzi ani GitHuba, ani repozytorium na serwerze. Sprawdź ustawienia GitHub i wolumen z kodem.",
         _ => "Portal i aplikacje trenerów działają na najnowszej wersji."
     };

@@ -712,7 +712,7 @@ public class RenderJobHandler(IDbContextFactory<PortalDbContext> dbFactory, Stud
         message.Contains("Cannot read properties of", StringComparison.Ordinal) || message.Contains("is not a function", StringComparison.Ordinal) || message.Contains("is not iterable", StringComparison.Ordinal);
 
     public const string OldRenderer =
-        "Renderer filmów jest starszy niż Portal i nie umie złożyć tego filmu. Zaktualizuj go: na serwerze w Aktualizacje → Renderer filmów, w domu tym samym poleceniem co przy instalacji (Studio → Ustawienia → Renderer filmów). Potem kliknij „Ponów” — nagrany głos zostaje.";
+        "Renderer filmów jest starszy niż Portal i nie umie złożyć tego filmu. Zaktualizuj go: na serwerze w Aktualizacje → Renderer filmów, w domu poleceniem z karty Studio → Ustawienia → Renderer filmów. Potem kliknij „Ponów” — nagrany głos zostaje.";
 }
 
 /// <summary>„qa”: AI ogląda klatki kontrolne i zgłasza usterki. Błąd kontroli nie blokuje filmu.</summary>
