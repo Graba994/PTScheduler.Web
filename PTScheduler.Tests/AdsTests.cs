@@ -2,8 +2,15 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using FluentAssertions;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
+using PTScheduler.Portal.Data;
+using PTScheduler.Portal.Services;
 using PTScheduler.Portal.Services.Social;
 using Xunit;
+using K = PTScheduler.Portal.Services.SiteSettingsService.Keys;
 
 namespace PTScheduler.Tests;
 
@@ -80,6 +87,53 @@ public class AdsTests
         fake.Calls[3].Body.Should().Contain("\"type\":\"SIGN_UP\"").And.Contain("\"link\":\"https://hantly.pl/go/abc\"").And.Contain("\"instagram_user_id\":\"1784\"");
         fake.Calls[4].Body.Should().Contain("status=PAUSED").And.Contain("{\"creative_id\":\"cr1\"}");
         fake.Calls.Should().OnlyContain(c => !c.Body.Contains("status=ACTIVE"), "nic nie startuje bez decyzji człowieka");
+    }
+
+    /// <summary>UE (DSA): bez beneficjenta i płatnika Meta odrzuca zestaw reklam („Określ osobę lub organizację promowaną w reklamie”).</summary>
+    [Fact]
+    public async Task Ad_set_says_who_is_promoted_and_who_pays()
+    {
+        var fake = new Fake((req, _) => req.RequestUri!.AbsolutePath.EndsWith("/adsets") ? "{\"id\":\"s1\"}"
+            : "{\"default_dsa_beneficiary\":\"Studio Forma\",\"id\":\"act_1\"}");
+        var ads = new AdsClient(new Factory(fake));
+        await ads.AdSetAsync("act_1", "T", "c1", "Hantly", true, 20m, DateTime.UtcNow, DateTime.UtcNow.AddDays(7), "{}", disclosure: new("Firma Testowa", "Jan Testowy"));
+        fake.Calls[0].Body.Should().Contain("dsa_beneficiary=Firma Testowa").And.Contain("dsa_payor=Jan Testowy");
+        await ads.AdSetAsync("act_1", "T", "c1", "Hantly", true, 20m, DateTime.UtcNow, DateTime.UtcNow.AddDays(7), "{}", disclosure: new("Firma Testowa", ""));
+        fake.Calls[1].Body.Should().NotContain("dsa_", "połowa danych to błąd, nie wysyłamy jej");
+        (await ads.DefaultDisclosureAsync("act_1", "T")).Should().Be(new AdsClient.Disclosure("Studio Forma", ""));
+        AdsService.CleanName("  Firma \n Testowa  sp. z o.o. ").Should().Be("Firma Testowa sp. z o.o.");
+    }
+
+    private sealed class Db : IDbContextFactory<PortalDbContext>
+    {
+        private readonly DbContextOptions<PortalDbContext> _o = new DbContextOptionsBuilder<PortalDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        public PortalDbContext CreateDbContext() => new(_o);
+    }
+
+    [Fact]
+    public async Task Missing_advertiser_stops_the_campaign_before_anything_reaches_Meta()
+    {
+        var fake = new Fake((_, _) => "{\"id\":\"act_1\",\"name\":\"Konto\",\"currency\":\"PLN\",\"account_status\":1}");
+        var db = new Db();
+        var settings = new SiteSettingsService(db);
+        var protection = new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider();
+        var social = new SocialService(db, settings, null!, null!, null!, null!, protection, new ConfigurationBuilder().Build(), null!, null!, NullLogger<SocialService>.Instance);
+        await settings.SetManyAsync(new Dictionary<string, string>
+        {
+            [K.MetaAdAccount] = "act_1", [K.MetaUserTokenExpires] = DateTime.UtcNow.AddDays(30).ToString("O"),
+            [K.MetaUserToken] = protection.CreateProtector("instagram").Protect("TOKEN"),
+        });
+        var ads = new AdsService(db, new AdsClient(new Factory(fake)), social, null!, null!, settings, null!, new ConfigurationBuilder().Build(), NullLogger<AdsService>.Instance);
+
+        var (ok, message, id) = await ads.CreateAsync(new AdsService.Form(1, "traffic", 20, 1, 22, 45, [], true, true));
+        (ok, message, id).Should().Be((false, AdsService.DisclosureMissing, null));
+        fake.Calls.Should().NotBeEmpty().And.OnlyContain(c => c.Body == "", "sprawdzamy konto, ale nic nie tworzymy");
+
+        // firma z dokumentów prawnych podpowiada obie wartości, a wpis w panelu ma pierwszeństwo
+        await settings.SetAsync(K.LegalCompany, " Firma  Testowa ");
+        (await ads.DisclosureAsync()).Should().Be(new AdsClient.Disclosure("Firma Testowa", "Firma Testowa"));
+        await ads.SaveDisclosureAsync("Hantly", "Jan Testowy");
+        (await ads.DisclosureAsync()).Should().Be(new AdsClient.Disclosure("Hantly", "Jan Testowy"));
     }
 
     [Fact]

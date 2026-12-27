@@ -65,6 +65,24 @@ public class AdsClient(IHttpClientFactory httpFactory, IConfiguration? config = 
             spent, j.TryGetProperty("funding_source_details", out var f) && f.ValueKind == JsonValueKind.Object);
     }
 
+    /// <summary>
+    /// Informacja o reklamodawcy wymagana w UE (rozporządzenie DSA): kogo promuje reklama i kto za nią płaci.
+    /// Meta pokazuje ją publicznie przy reklamie, a bez niej odrzuca zestaw reklam kierowany do Polski.
+    /// </summary>
+    public sealed record Disclosure(string Beneficiary, string Payor)
+    {
+        /// <summary>Najdłuższa nazwa, jaką wysyłamy.</summary>
+        public const int MaxLength = 200;
+        public bool Complete => Beneficiary.Length > 0 && Payor.Length > 0;
+    }
+
+    /// <summary>Domyślny beneficjent i płatnik ustawieni na koncie reklamowym w Menedżerze reklam (puste, gdy ich nie ma).</summary>
+    public async Task<Disclosure> DefaultDisclosureAsync(string act, string token, CancellationToken ct = default)
+    {
+        var j = await Get(act, "fields=default_dsa_beneficiary,default_dsa_payor", token, ct);
+        return new(Str(j, "default_dsa_beneficiary")?.Trim() ?? "", Str(j, "default_dsa_payor")?.Trim() ?? "");
+    }
+
     /// <summary>Konta reklamowe widoczne dla tokenu (do wyboru w panelu).</summary>
     public async Task<List<(string Id, string Name, string Currency)>> AccountsAsync(string token, CancellationToken ct = default)
     {
@@ -252,7 +270,8 @@ public class AdsClient(IHttpClientFactory httpFactory, IConfiguration? config = 
 
     /// <summary>Zestaw reklam (wstrzymany): dzienny budżet, termin, grupa odbiorców.</summary>
     public async Task<string> AdSetAsync(string act, string token, string campaignId, string name, bool traffic, decimal dailyBudget,
-        DateTime startUtc, DateTime endUtc, string targetingJson, CancellationToken ct = default, string? leadPageId = null)
+        DateTime startUtc, DateTime endUtc, string targetingJson, CancellationToken ct = default, string? leadPageId = null,
+        Disclosure? disclosure = null)
     {
         var form = new Dictionary<string, string>
         {
@@ -267,6 +286,11 @@ public class AdsClient(IHttpClientFactory httpFactory, IConfiguration? config = 
             ["targeting"] = targetingJson,
             ["status"] = "PAUSED"
         };
+        if (disclosure is { Complete: true })
+        {
+            form["dsa_beneficiary"] = disclosure.Beneficiary;
+            form["dsa_payor"] = disclosure.Payor;
+        }
         if (leadPageId is { Length: > 0 })
         {
             // Formularz kontaktowy: Meta szuka osób, które go wypełnią, a formularz otwiera się w aplikacji (bez wejścia na stronę).

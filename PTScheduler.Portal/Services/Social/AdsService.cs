@@ -103,6 +103,44 @@ public class AdsService(
 
     public async Task SaveAccountAsync(string raw) => await settings.SetAsync(K.MetaAdAccount, AdsClient.ActId(raw));
 
+    // ── Informacja o reklamodawcy (UE) ───────────────────────────────
+
+    /// <summary>Czysta nazwa: jedna linia, bez zbędnych spacji, najwyżej <see cref="AdsClient.Disclosure.MaxLength"/> znaków.</summary>
+    public static string CleanName(string? s)
+    {
+        var one = string.Join(' ', (s ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return one.Length <= AdsClient.Disclosure.MaxLength ? one : one[..AdsClient.Disclosure.MaxLength].TrimEnd();
+    }
+
+    /// <summary>
+    /// Kogo promuje reklama i kto za nią płaci: wpisane w panelu → domyślne z konta reklamowego Meta → firma z dokumentów prawnych.
+    /// Panel pokazuje te same wartości przed utworzeniem kampanii, więc nic nie idzie do Meta bez wiedzy właściciela.
+    /// </summary>
+    public async Task<AdsClient.Disclosure> DisclosureAsync(CancellationToken ct = default)
+    {
+        var s = await settings.GetAllAsync(K.MetaAdBeneficiary, K.MetaAdPayor, K.LegalCompany);
+        var saved = new AdsClient.Disclosure(CleanName(s[K.MetaAdBeneficiary]), CleanName(s[K.MetaAdPayor]));
+        if (saved.Complete) return saved;
+        var company = CleanName(s[K.LegalCompany]);
+        var meta = new AdsClient.Disclosure("", "");
+        var act = await AccountIdAsync();
+        var (token, _) = await social.MetaUserTokenAsync();
+        if (act.Length > 0 && token is not null)
+            try { meta = await client.DefaultDisclosureAsync(act, token, ct); }
+            catch (InstagramApiException ex) { logger.LogInformation("Meta: konto nie podaje domyślnego beneficjenta: {Message}", ex.Message); }
+        string First(params string[] names) => names.FirstOrDefault(n => n.Length > 0) ?? "";
+        var beneficiary = First(saved.Beneficiary, CleanName(meta.Beneficiary), company);
+        return new(beneficiary, First(saved.Payor, CleanName(meta.Payor), company, beneficiary));
+    }
+
+    public Task SaveDisclosureAsync(string beneficiary, string payor) => settings.SetManyAsync(new Dictionary<string, string>
+    {
+        [K.MetaAdBeneficiary] = CleanName(beneficiary), [K.MetaAdPayor] = CleanName(payor),
+    });
+
+    public const string DisclosureMissing =
+        "Wpisz, kogo promuje reklama i kto za nią płaci (imię i nazwisko albo firma). W Unii Europejskiej Meta bez tego nie przyjmie reklamy. Nic nie zostało utworzone.";
+
     /// <summary>Stan: token, konto i jego status (do karty w panelu).</summary>
     public async Task<(AdsClient.Account? Account, string? Error)> CheckAsync(CancellationToken ct = default)
     {
@@ -188,6 +226,8 @@ public class AdsService(
         var (account, accountError) = await CheckAsync(ct);
         if (account is null) return (false, accountError ?? "Brak konta reklamowego.", null);
         var (token, _) = await social.MetaUserTokenAsync();
+        var disclosure = await DisclosureAsync(ct);
+        if (!disclosure.Complete) return (false, DisclosureMissing, null);
         var post = await ig.PostAsync(f.PostId);
         if (post is null) return (false, "Nie ma takiego posta.", null);
 
@@ -320,7 +360,7 @@ public class AdsService(
                 var setId = await client.AdSetAsync(account.Id, token!, promo.CampaignId, setName, traffic, daily, promo.StartAt, promo.EndAt,
                     // Własne grupy (ciepli, podobni): bez zainteresowań — zawężanie tylko zmniejsza grupę.
                     AdsClient.Targeting(f.AgeMin, f.AgeMax, plan.Audiences.Count > 0 ? [] : plan.Interests, f.OnInstagram, f.OnFacebook,
-                        null, cityKeys, plan.Audiences), ct, f.LeadForm ? page.ExternalId : null);
+                        null, cityKeys, plan.Audiences), ct, f.LeadForm ? page.ExternalId : null, disclosure);
                 int? setLink = null;
                 var creativeId = promo.CreativeId;
                 if (splitLinks)

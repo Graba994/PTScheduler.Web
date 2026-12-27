@@ -184,6 +184,8 @@
                 var x = acc;
                 <button class="btn btn-outline-secondary btn-sm w-100 text-start mb-1" @onclick="() => PickAccountAsync(x.Id)">@x.Name <span class="text-muted">· @x.Id · @x.Currency</span></button>
             }
+            <hr class="my-3" />
+            <AdDisclosure />
         </PanelCard>
         <div class="pp-callout pp-tone-muted small">
             <i class="bi bi-shield-check"></i>

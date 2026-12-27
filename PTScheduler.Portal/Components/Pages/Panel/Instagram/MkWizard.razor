@@ -255,6 +255,7 @@
                         @if (_c.TestSets) { <li><i class="bi bi-check2-circle"></i>Trzy zestawy testowe z tą samą reklamą i równym budżetem — wyniki zobaczysz osobno dla każdego.</li> }
                         @if (_platforms.Any(k => k != "meta")) { <li><i class="bi bi-check2-circle"></i>@string.Join(", ", _platforms.Where(k => k != "meta").Select(k => CampaignService.PlatformOf(k)!.Label)): paczka do wgrania (teksty, pliki, linki).</li> }
                     </ul>
+                    @if (_platforms.Contains("meta")) { <AdDisclosure Class="mt-3" /> }
                 </section>
             }
 
@@ -540,6 +541,7 @@
             @if (_c.Error is not null) { <p class="small text-danger">@_c.Error</p> }
             @if (_c.Status == AdCampaignStatus.Failed)
             {
+                @if (_platforms.Contains("meta")) { <AdDisclosure Class="mb-3" /> }
                 <div class="d-flex flex-wrap gap-2 mb-2">
                     <button class="btn btn-primary" disabled="@_busy" @onclick="RetryAsync"><i class="bi bi-arrow-repeat me-1"></i>@(_busy ? "Tworzę… (film: do kilku minut)" : "Utwórz ponownie")</button>
                     <button class="btn btn-outline-secondary" disabled="@_busy" @onclick="EditAsync"><i class="bi bi-pencil me-1"></i>Popraw kampanię</button>
