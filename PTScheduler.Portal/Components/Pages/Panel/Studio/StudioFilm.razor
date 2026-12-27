@@ -65,6 +65,7 @@ else
         </div>
     }
 
+    @if (_v.Status != StudioVideoStatus.Published) { <RendererNotice /> }
     <div class="fm-layout @(_v.Status == StudioVideoStatus.Writing && _crewOn && _v.TipKey is null ? "is-crew" : "")">
         <div class="fm-main">
             @if (_v.Status == StudioVideoStatus.Writing && _crewOn && _v.TipKey is null || _v.CrewJson is not null)

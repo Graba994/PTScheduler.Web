@@ -677,6 +677,12 @@ public class RenderJobHandler(IDbContextFactory<PortalDbContext> dbFactory, Stud
         catch (RendererException ex) when (spot is not null && IsOldRenderer(ex.Message)) { throw new StudioJobFatalException(OldRenderer); }
         // Za długa linia nie skróci się od ponawiania — film wraca z informacją, którą poprawić.
         catch (RendererException ex) when (spot is not null && ex.Message.Contains("Lektor", StringComparison.Ordinal)) { throw new StudioJobFatalException(ex.Message); }
+        // Błąd z wnętrza starszego renderera („Cannot read properties of undefined…”) — człowiek ma dostać przyczynę, nie zdanie z JavaScriptu.
+        catch (RendererException ex) when (IsScriptError(ex.Message))
+        {
+            if (RendererClient.Outdated(await renderer.HealthAsync(ct))) throw new StudioJobFatalException(OldRenderer);
+            throw;
+        }
         if (spot is { Voice: true } && !r.Voice) throw new StudioJobFatalException(OldRenderer);
 
         // Gotowe reklamy były obejrzane klatka po klatce przy tworzeniu — kontrola AI tylko dla filmów ze scenariusza.
@@ -698,10 +704,15 @@ public class RenderJobHandler(IDbContextFactory<PortalDbContext> dbFactory, Stud
 
     /// <summary>Starszy renderer nie zna formatu „spot”: „Nieznany format filmu” albo szuka głosu, którego ten film nie ma.</summary>
     public static bool IsOldRenderer(string message) =>
-        message.Contains("Nieznany format", StringComparison.Ordinal) || message.Contains("timeline.json", StringComparison.Ordinal) || message.Contains("Nie ma spotu", StringComparison.Ordinal);
+        message.Contains("Nieznany format", StringComparison.Ordinal) || message.Contains("timeline.json", StringComparison.Ordinal) || message.Contains("Nie ma spotu", StringComparison.Ordinal)
+        // z nagranym lektorem stary renderer przechodzi dalej i potyka się o brak scen w pliku gotowej reklamy
+        || IsScriptError(message) && message.Contains("'length'", StringComparison.Ordinal);
+
+    public static bool IsScriptError(string message) =>
+        message.Contains("Cannot read properties of", StringComparison.Ordinal) || message.Contains("is not a function", StringComparison.Ordinal) || message.Contains("is not iterable", StringComparison.Ordinal);
 
     public const string OldRenderer =
-        "Serwer renderujący filmy jest starszy niż Portal i nie zna gotowych reklam. Zaktualizuj go (deploy/update-renderer.sh albo skrypt domowy), potem kliknij „Ponów”.";
+        "Renderer filmów jest starszy niż Portal i nie umie złożyć tego filmu. Zaktualizuj go: na serwerze w Aktualizacje → Renderer filmów, w domu tym samym poleceniem co przy instalacji (Studio → Ustawienia → Renderer filmów). Potem kliknij „Ponów” — nagrany głos zostaje.";
 }
 
 /// <summary>„qa”: AI ogląda klatki kontrolne i zgłasza usterki. Błąd kontroli nie blokuje filmu.</summary>

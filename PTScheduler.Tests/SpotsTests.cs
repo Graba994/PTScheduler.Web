@@ -184,8 +184,21 @@ public class SpotsTests
     [Theory]
     [InlineData("Nieznany format filmu: spot", true)]
     [InlineData("ENOENT: no such file or directory, open '/data/episodes/x/timeline.json'", true)]
+    [InlineData("Cannot read properties of undefined (reading 'length')", true)]
     [InlineData("Renderer nie odpowiada", false)]
     public void Old_renderer_gets_a_clear_message(string message, bool old) => RenderJobHandler.IsOldRenderer(message).Should().Be(old);
+
+    /// <summary>Renderer aktualizuje się osobno; numer umiejętności musi się zgadzać po obu stronach, inaczej ostrzeżenie kłamie.</summary>
+    [Fact]
+    public void Portal_and_renderer_agree_on_the_api_number()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !Directory.Exists(Path.Combine(root.FullName, "studio", "server"))) root = root.Parent;
+        File.ReadAllText(Path.Combine(root!.FullName, "studio", "server", "server.mjs")).Should().Contain($"const API = {RendererClient.RequiredApi};");
+        RendererClient.Outdated(new(true, null, 0, null, 0, 0, "abc1234")).Should().BeTrue("wersja sprzed numerów");
+        RendererClient.Outdated(new(true, null, 0, null, 0, 0, "abc1234", RendererClient.RequiredApi)).Should().BeFalse();
+        RendererClient.Outdated(null).Should().BeFalse("brak odpowiedzi to inny problem");
+    }
 }
 
 /// <summary>Dobór odbiorców: trenerzy, a nie wszyscy, którzy ćwiczą.</summary>

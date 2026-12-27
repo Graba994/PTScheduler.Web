@@ -35,7 +35,14 @@ public class RendererClient(
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private IDataProtector Secrets => dataProtection.CreateProtector("studio-renderer-token");
 
-    public sealed record Health(bool Ok, string? Rendering, int Progress, string? Busy, int Queued, int Voicing, string? Commit);
+    /// <param name="Api">Umiejętności renderera (numer z server.mjs); null — wersja sprzed numerów.</param>
+    public sealed record Health(bool Ok, string? Rendering, int Progress, string? Busy, int Queued, int Voicing, string? Commit, int? Api = null);
+
+    /// <summary>Czego Portal potrzebuje od renderera — to samo co API w studio/server/server.mjs.</summary>
+    public const int RequiredApi = 3;
+
+    /// <summary>Renderer odpowiada, ale jest starszy niż Portal (aktualizuje się go osobno).</summary>
+    public static bool Outdated(Health? h) => h is not null && (h.Api ?? 0) < RequiredApi;
 
     // ── Który renderer ───────────────────────────────────────────────
 

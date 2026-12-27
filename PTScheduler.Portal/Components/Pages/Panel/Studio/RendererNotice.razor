@@ -1,0 +1,30 @@
+@using PTScheduler.Portal.Services.Studio
+@inject RendererClient Renderer
+
+@* Renderer aktualizuje się osobno od Portalu. Gdy jest starszy, filmy potrafią się nie złożyć albo mieć stare błędy — mówimy to, zanim ktoś zamówi film. *@
+
+@if (_outdated)
+{
+    <div class="alert alert-warning small d-flex flex-wrap align-items-center gap-2 mb-3" role="status">
+        <span><i class="bi bi-exclamation-triangle me-1"></i>Renderer filmów (@(_home ? "w domu" : "na serwerze")) jest starszy niż Portal. Do aktualizacji gotowe reklamy mogą się nie składać, a w napisach mogą wracać poprawione błędy.</span>
+        @if (_home) { <a class="btn btn-warning btn-sm ms-auto" href="/panel/marketing?t=studio">Polecenie aktualizacji</a> }
+        else { <a class="btn btn-warning btn-sm ms-auto" href="/panel/updates">Zaktualizuj renderer</a> }
+    </div>
+}
+
+@code {
+    private bool _outdated, _home;
+
+    // Po wyrenderowaniu strony: renderer w domu bywa wolny albo wyłączony i nie może wstrzymywać panelu.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            _home = (await Renderer.PickAsync()).Home;
+            _outdated = RendererClient.Outdated(await Renderer.HealthAsync());
+        }
+        catch (RendererException) { return; } // żaden nie odpowiada — o tym mówi karta „Renderer filmów”
+        if (_outdated) StateHasChanged();
+    }
+}
