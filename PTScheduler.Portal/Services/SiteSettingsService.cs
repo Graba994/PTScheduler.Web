@@ -253,6 +253,9 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
         public const string MetaUserToken = "meta_user_token";
         public const string MetaUserTokenExpires = "meta_user_token_expires";
         public const string MetaAdAccount = "meta_ad_account";
+        /// <summary>Kogo promuje reklama i kto za nią płaci — Meta wymaga tego w UE (DSA) i pokazuje publicznie przy reklamie.</summary>
+        public const string MetaAdBeneficiary = "meta_ad_beneficiary";
+        public const string MetaAdPayor = "meta_ad_payor";
         /// <summary>Wspólny limit miesięczny wszystkich kampanii (zł) — uruchomienie ponad limit jest blokowane.</summary>
         public const string AdsMonthlyLimit = "ads_monthly_limit";
         public const string TikTokClientKey = "tiktok_client_key";

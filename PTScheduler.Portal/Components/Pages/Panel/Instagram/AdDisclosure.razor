@@ -1,0 +1,48 @@
+@using PTScheduler.Portal.Services.Social
+@inject AdsService Ads
+
+@* Informacja o reklamodawcy wymagana w UE (DSA). Podpowiadamy ją z konta Meta albo z danych firmy; zapis od razu po zmianie pola.
+   Te same wartości bierze AdsService.CreateAsync, więc to, co tu widać, trafi do reklamy. *@
+
+<div class="@Class">
+    <div class="row g-2">
+        <div class="col-sm-6">
+            <label class="form-label small fw-semibold mb-1" for="@($"dsa-b-{_uid}")">Kogo promuje reklama</label>
+            <input id="@($"dsa-b-{_uid}")" class="form-control form-control-sm" maxlength="200" placeholder="imię i nazwisko albo firma" value="@_beneficiary" @onchange="e => SetAsync(e.Value?.ToString(), null)" />
+        </div>
+        <div class="col-sm-6">
+            <label class="form-label small fw-semibold mb-1" for="@($"dsa-p-{_uid}")">Kto za nią płaci</label>
+            <input id="@($"dsa-p-{_uid}")" class="form-control form-control-sm" maxlength="200" placeholder="@(_beneficiary.Length > 0 ? _beneficiary : "właściciel konta reklamowego")" value="@_payor" @onchange="e => SetAsync(null, e.Value?.ToString())" />
+        </div>
+    </div>
+    <div class="small @(Missing ? "text-warning" : "text-muted") mt-1">
+        @if (_loaded && Missing) { <text><i class="bi bi-exclamation-triangle me-1"></i>Uzupełnij, żeby utworzyć reklamę. </text> }
+        Wymóg w Unii Europejskiej. Meta pokazuje to publicznie przy reklamie, więc wpisz prawdziwe dane.@(_saved ? " Zapisano." : "")
+    </div>
+</div>
+
+@code {
+    [Parameter] public string Class { get; set; } = "";
+
+    private readonly string _uid = Guid.NewGuid().ToString("N")[..6];
+    private string _beneficiary = "", _payor = "";
+    private bool _loaded, _saved;
+    private bool Missing => _loaded && (_beneficiary.Length == 0 || _payor.Length == 0);
+
+    protected override async Task OnInitializedAsync()
+    {
+        (_beneficiary, _payor) = await Ads.DisclosureAsync();
+        _loaded = true;
+    }
+
+    private async Task SetAsync(string? beneficiary, string? payor)
+    {
+        var before = _beneficiary;
+        if (beneficiary is not null) _beneficiary = AdsService.CleanName(beneficiary);
+        if (payor is not null) _payor = AdsService.CleanName(payor);
+        // zwykle to ta sama osoba albo firma — płatnik idzie za zmianą, dopóki ktoś nie wpisze innego
+        if (beneficiary is not null && (_payor.Length == 0 || _payor == before)) _payor = _beneficiary;
+        await Ads.SaveDisclosureAsync(_beneficiary, _payor);
+        _saved = true;
+    }
+}
