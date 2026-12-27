@@ -91,7 +91,7 @@ public class StudioCrewTests
         text.Lines.Should().Equal(Good);
         text.Speech[0].Should().Be("[playful] " + Good[0]);
         text.Speech[1].Should().Be(Good[1], "reżyser głosu nie może zmieniać słów");
-        m.Minutes.Remarks.Select(r => r.Role).Distinct().Should().BeEquivalentTo(C.Roles.Select(r => r.Key), "przy stole odzywa się każdy");
+        m.Minutes.Remarks.Select(r => r.Role).Distinct().Should().BeEquivalentTo(C.Roles.Select(r => r.Key).Where(r => r != C.Artist), "przy stole odzywa się każdy; gotowa reklama nie ma ilustracji, więc bez Grafika");
         m.Minutes.Remarks[0].Role.Should().Be(C.Writer);
         snapshots.Should().BeInAscendingOrder().And.Contain(1, "wypowiedzi trafiają do bazy pojedynczo, żeby rozmowę było widać na żywo");
         thinking.Should().Contain([C.Writer, C.Director, C.Trainer, C.Critic, C.VoiceDirector]);

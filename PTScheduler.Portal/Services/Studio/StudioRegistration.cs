@@ -26,6 +26,7 @@ public static class StudioRegistration
         services.AddScoped<StudioVideos>();
         services.AddScoped<HomeVideoMover>();
         services.AddScoped<TipVideos>();
+        services.AddScoped<StudioArtist>();
         services.AddScoped<SpotVideos>();
 
         services.AddScoped<IStudioJobHandler, SoundsJobHandler>();
@@ -33,6 +34,7 @@ public static class StudioRegistration
         services.AddScoped<IStudioJobHandler, WriteVideoJobHandler>();
         services.AddScoped<IStudioJobHandler, CrewJobHandler>();
         services.AddScoped<IStudioJobHandler, VoiceJobHandler>();
+        services.AddScoped<IStudioJobHandler, ArtJobHandler>();
         services.AddScoped<IStudioJobHandler, RenderJobHandler>();
         services.AddScoped<IStudioJobHandler, QaJobHandler>();
         services.AddScoped<IStudioJobHandler, TipShotsJobHandler>();

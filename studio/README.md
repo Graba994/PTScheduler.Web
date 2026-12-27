@@ -46,6 +46,14 @@ BROWSER=/ścieżka/do/chrome node stills-preview.mjs out/klatki 0.15,0.7   # po 
 Demo (`public/episodes/ad-demo`) ma ciszę zamiast lektora; zrzut `public/sources/hantly/screens/dzis.png` to przykładowy
 ekran z fikcyjnymi danymi (tylko do podglądu).
 
+## Ilustracje (ujęcie `ad-scene`)
+
+Obrazki nowych filmów maluje Grafik z ekipy AI, zanim scenariusz trafi do akceptacji (`Services/Studio/StudioArtist.cs`, samo malowanie: `StudioArt.cs`):
+plan jednego stylu i jednej postaci na film → najwyżej 3 obrazki, następne na wzór pierwszego → ocena reżysera (model, który widzi obrazy) → najwyżej jedna poprawka każdego.
+Koszt wlicza się w limit narady. Prawdziwych ekranów aplikacji Grafik nie rusza, a nagłówki bierze z tekstu po korekcie.
+Plik `art-{scena}-{skrót}.png` zależy od opisu, więc ten sam opis nie jest malowany drugi raz; brakujące obrazki dorabia zadanie `render`.
+Na stronie filmu: „Inny obrazek” (z uwagą) i „Wróć do poprzedniego”. Wyłącznik: Studio → Ustawienia → Ekipa filmowa AI.
+
 ## Napisy w filmie
 
 Napis pokazuje zatwierdzony tekst sceny (`text` w `episode.json`), a z nagrania bierze tylko czasy słów (`server/captions.mjs`).

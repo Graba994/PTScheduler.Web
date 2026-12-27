@@ -3,16 +3,23 @@
 @inject StudioCrew Crew
 @inject AiModels Catalog
 @inject StudioMedia Media
+@inject StudioArt Art
 
 @* Ekipa filmowa AI: kto siedzi przy stole, na jakich modelach z OpenRouter i ile może kosztować jedna narada.
    Modele dobieramy z żywej listy OpenRouter (AiModels) — nazwy zmieniają się zbyt często, żeby trzymać je w kodzie. *@
 
-<PanelCard Title="Ekipa filmowa AI" Icon="bi-people" IconClass="@(_enabled ? "pp-tone-ok" : "pp-tone-muted")" Subtitle="scenarzysta, reżyser, trener z sali, krytyk i reżyser głosu">
+<PanelCard Title="Ekipa filmowa AI" Icon="bi-people" IconClass="@(_enabled ? "pp-tone-ok" : "pp-tone-muted")" Subtitle="scenarzysta, reżyser, trener z sali, krytyk, grafik i reżyser głosu">
     <div class="form-check form-switch mb-2">
         <input class="form-check-input" type="checkbox" id="cr-on" @bind="_enabled" />
         <label class="form-check-label small" for="cr-on">Ekipa naradza się nad każdym nowym filmem</label>
     </div>
     <p class="small text-muted mb-2">Scenarzysta proponuje, reszta ocenia niezależnie od siebie, a potem powstaje poprawka. Rozmowę obejrzysz na stronie filmu. Na końcu i tak decydujesz Ty.</p>
+
+    <div class="form-check form-switch mb-1">
+        <input class="form-check-input" type="checkbox" id="cr-art" @bind="_paint" disabled="@(!_enabled)" />
+        <label class="form-check-label small" for="cr-art">Grafik maluje obrazki przed akceptacją scenariusza</label>
+    </div>
+    <p class="small text-muted mb-2">@if (_artOff is null) { <text>Najwyżej @AdRules.MaxArtScenes w filmie, w jednym stylu; reżyser może każdy odesłać raz do poprawki. Płacisz za nie także wtedy, gdy odrzucisz scenariusz. Maluje model z <a href="/panel/marketing?t=marka">Marki i grafik</a>: @_artModel.</text> } else { <text>Teraz Grafik nie może malować: @_artOff</text> }</p>
 
     <div class="small fw-semibold mb-1">Dobierz modele za mnie</div>
     <div class="d-flex flex-wrap gap-2 mb-1">
@@ -38,7 +45,7 @@
             <label class="form-label small mb-1" for="cr-max">Limit jednej narady</label>
             <div class="input-group input-group-sm" style="max-width:130px"><input id="cr-max" type="number" min="0.1" max="20" step="0.1" class="form-control" @bind="_max" /><span class="input-group-text">$</span></div>
         </div>
-        @if (Estimate > 0) { <div class="small text-muted">Szacunek dla pełnego filmu: ok. <b>@Estimate.ToString("0.00") $</b>. Prawdziwy koszt zobaczysz przy naradzie.</div> }
+        @if (Estimate > 0) { <div class="small text-muted">Szacunek dla pełnego filmu: ok. <b>@Estimate.ToString("0.00") $</b>@(_paint ? " plus obrazki" : ""). Prawdziwy koszt zobaczysz przy naradzie.</div> }
     </div>
     <p class="small text-muted mb-2">Po przekroczeniu limitu film powstaje dalej, tylko bez dyskusji. Obowiązuje też miesięczny budżet AI.</p>
     <button class="btn btn-primary btn-sm" @onclick="SaveAsync" disabled="@_busy"><i class="bi bi-save me-1"></i>Zapisz ekipę</button>
@@ -54,7 +61,9 @@
 @code {
     [Parameter] public EventCallback<(bool Ok, string Message)> Flash { get; set; }
 
-    private bool _enabled, _busy, _voiceTip;
+    private bool _enabled, _paint, _busy, _voiceTip;
+    private string? _artOff;
+    private string _artModel = "";
     private decimal _max;
     private string? _error;
     private Dictionary<string, string> _models = [];
@@ -64,7 +73,8 @@
     protected override async Task OnInitializedAsync()
     {
         var o = await Crew.OptionsAsync();
-        (_enabled, _max, _models) = (o.Enabled, o.MaxUsd, new(o.Models));
+        (_enabled, _paint, _max, _models) = (o.Enabled, o.Paint, o.MaxUsd, new(o.Models));
+        (_artOff, _artModel) = (await Art.UnavailableAsync(), await Art.ModelAsync());
         var voice = await Media.VoiceAsync();
         _voiceTip = voice.Provider == "ElevenLabs" && !StudioMedia.Expressive(voice);
         if (_models.Count > 0) (_list, _) = await Catalog.ListAsync(); // ceny przy wybranych modelach
@@ -87,7 +97,7 @@
     private async Task SaveAsync()
     {
         _busy = true;
-        await Crew.SaveOptionsAsync(new(_enabled, _max, _models));
+        await Crew.SaveOptionsAsync(new(_enabled, _max, _models, _paint));
         _busy = false;
         await Flash.InvokeAsync((true, _enabled ? "Ekipa zapisana — zbierze się przy następnym filmie." : "Ekipa wyłączona — filmy pisze jeden scenarzysta."));
     }

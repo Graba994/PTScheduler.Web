@@ -1007,8 +1007,15 @@ app.MapGet("/api/panel/studio/film/{id:int}/video.mp4", async (int id, bool? dow
 app.MapGet("/api/panel/studio/library/{file}", (string file, PTScheduler.Portal.Services.Studio.StudioMedia media) =>
     media.LibraryFile(file) is { } path ? Results.File(path, "audio/mpeg", enableRangeProcessing: true) : Results.NotFound())
     .RequireAuthorization(p => p.RequireRole("Admin"));
-app.MapGet("/api/panel/studio/film/{id:int}/tip/{file}", async (int id, string file, PTScheduler.Portal.Services.Studio.StudioVideos videos) =>
-    await videos.GetAsync(id) is { } v && videos.TipShotPath(v, file) is { } path ? Results.File(path, "image/png") : Results.NotFound())
+app.MapGet("/api/panel/studio/film/{id:int}/tip/{file}", async (int id, string file, int? w, HttpContext ctx, PTScheduler.Portal.Services.Studio.StudioVideos videos) =>
+{
+    if (await videos.GetAsync(id) is not { } v || videos.TipShotPath(v, file) is not { } path) return Results.NotFound();
+    if (w is not int max) return Results.File(path, "image/png");
+    // miniatura: ilustracja AI ma kilka MB; nazwa pliku art-… zmienia się razem z treścią, więc może zostać w pamięci przeglądarki
+    if (PTScheduler.Portal.Services.Studio.StudioArt.IsArtFile(file)) ctx.Response.Headers.CacheControl = "private, max-age=86400";
+    var small = PTScheduler.Portal.Services.Studio.StudioArt.Small(await File.ReadAllBytesAsync(path), Math.Clamp(max, 64, 1600));
+    return Results.File(small, PTScheduler.Portal.Services.Social.LibraryService.ContentType(small));
+})
     .RequireAuthorization(p => p.RequireRole("Admin"));
 app.MapGet("/api/panel/studio/film/{id:int}/opis.txt", async (int id, PTScheduler.Portal.Services.Studio.StudioVideos videos, PTScheduler.Portal.Services.Studio.AdWriter writer) =>
     await videos.GetAsync(id) is { } v

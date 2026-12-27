@@ -14,30 +14,33 @@ namespace PTScheduler.Portal.Services.Studio;
 public class StudioCrew(AiService ai, StudioService studio, SiteSettingsService settings, ILogger<StudioCrew> logger)
 {
     public const decimal DefaultMaxUsd = 1.5m;
-    public sealed record Options(bool Enabled, decimal MaxUsd, Dictionary<string, string> Models);
+    /// <param name="Paint">Grafik maluje obrazki przed akceptacją scenariusza.</param>
+    public sealed record Options(bool Enabled, decimal MaxUsd, Dictionary<string, string> Models, bool Paint = true);
 
     public async Task<Options> OptionsAsync()
     {
-        var s = await settings.GetAllAsync(K.StudioCrew, K.StudioCrewModels, K.StudioCrewMaxUsd);
+        var s = await settings.GetAllAsync(K.StudioCrew, K.StudioCrewModels, K.StudioCrewMaxUsd, K.StudioCrewArt);
         Dictionary<string, string> models = [];
         try { models = JsonSerializer.Deserialize<Dictionary<string, string>>(s[K.StudioCrewModels] is { Length: > 0 } j ? j : "{}") ?? []; }
         catch (JsonException) { /* uszkodzony zapis = modele domyślne */ }
         return new(s[K.StudioCrew] != "false",
-            decimal.TryParse(s[K.StudioCrewMaxUsd], NumberStyles.Float, CultureInfo.InvariantCulture, out var m) ? Math.Clamp(m, 0.1m, 20m) : DefaultMaxUsd, models);
+            decimal.TryParse(s[K.StudioCrewMaxUsd], NumberStyles.Float, CultureInfo.InvariantCulture, out var m) ? Math.Clamp(m, 0.1m, 20m) : DefaultMaxUsd, models, s[K.StudioCrewArt] != "false");
     }
 
     public Task SaveOptionsAsync(Options o) => settings.SetManyAsync(new Dictionary<string, string>
     {
         [K.StudioCrew] = o.Enabled ? "true" : "false",
+        [K.StudioCrewArt] = o.Paint ? "true" : "false",
         [K.StudioCrewMaxUsd] = Math.Clamp(o.MaxUsd, 0.1m, 20m).ToString("0.##", CultureInfo.InvariantCulture),
         [K.StudioCrewModels] = JsonSerializer.Serialize(o.Models.Where(m => m.Value.Trim().Length > 0 && C.Roles.Any(r => r.Key == m.Key)).ToDictionary(m => m.Key, m => m.Value.Trim())),
     });
 
     /// <summary>Trwająca narada: zapis, limit i miejsce, do którego trafia każda nowa wypowiedź.</summary>
-    public sealed class Meeting(Options options, StudioService.Options studio, Func<C.Minutes, Task>? save)
+    public sealed class Meeting(Options options, StudioService.Options studio, Func<C.Minutes, Task>? save, C.Minutes? minutes = null)
     {
-        public C.Minutes Minutes { get; } = new();
-        public decimal Spent { get; set; }
+        public C.Minutes Minutes { get; } = minutes ?? new();
+        public decimal Spent { get; private set; } = minutes?.CostUsd ?? 0;
+        public void Pay(decimal usd) { lock (this) Minutes.SpentUsd = Spent += usd; }
         public bool OverBudget => Spent >= options.MaxUsd;
         public decimal MaxUsd => options.MaxUsd;
         public Task SaveAsync() => save?.Invoke(Minutes) ?? Task.CompletedTask;
@@ -55,10 +58,13 @@ public class StudioCrew(AiService ai, StudioService studio, SiteSettingsService 
         return o.Enabled || force ? new Meeting(o, await studio.OptionsAsync(), save) : null;
     }
 
+    /// <summary>Dalszy ciąg narady (np. Grafik po gotowym scenariuszu): ten sam zapis i ten sam limit kosztu.</summary>
+    public async Task<Meeting> ResumeAsync(C.Minutes minutes, Func<C.Minutes, Task>? save) => new(await OptionsAsync(), await studio.OptionsAsync(), save, minutes);
+
     public sealed record Answer(string? Text, string Model, decimal CostUsd, string? Error);
 
     /// <summary>Jedno pytanie do roli. Bez odpowiedzi (błąd, limit) narada idzie dalej — nikt nie jest niezbędny.</summary>
-    public async Task<Answer> AskAsync(Meeting m, string role, string system, string user, int maxTokens, CancellationToken ct, string effort = "low")
+    public async Task<Answer> AskAsync(Meeting m, string role, string system, string user, int maxTokens, CancellationToken ct, string effort = "low", IReadOnlyList<string>? imagesJpegBase64 = null)
     {
         var model = m.ModelOf(role);
         if (m.OverBudget)
@@ -66,11 +72,11 @@ public class StudioCrew(AiService ai, StudioService studio, SiteSettingsService 
             m.Minutes.Note = FormattableString.Invariant($"Narada doszła do limitu {m.MaxUsd:0.00} $ — dalej film powstał bez dyskusji.");
             return new(null, model, 0, "limit narady");
         }
-        var r = await ai.CompleteAsync(StudioService.Feature, null, system, user, maxTokens: maxTokens, ct: ct, modelOverride: model, timeoutSeconds: 280, reasoningEffort: effort);
+        var r = await ai.CompleteAsync(StudioService.Feature, null, system, user, maxTokens: maxTokens, ct: ct, modelOverride: model, timeoutSeconds: 280, imagesJpegBase64: imagesJpegBase64, reasoningEffort: effort);
         // Model, który nie przyjmuje poziomu namysłu, dostaje to samo pytanie bez niego.
         if (r.Text is null && r.Error?.StartsWith("HTTP 400", StringComparison.Ordinal) == true)
-            r = await ai.CompleteAsync(StudioService.Feature, null, system, user, maxTokens: maxTokens, ct: ct, modelOverride: model, timeoutSeconds: 280);
-        lock (m) m.Minutes.SpentUsd = m.Spent += r.CostUsd;
+            r = await ai.CompleteAsync(StudioService.Feature, null, system, user, maxTokens: maxTokens, ct: ct, modelOverride: model, timeoutSeconds: 280, imagesJpegBase64: imagesJpegBase64);
+        m.Pay(r.CostUsd);
         if (r.Text is null) logger.LogWarning("Studio, ekipa: {Role} ({Model}) milczy — {Error}", role, r.Model, r.Error);
         return new(r.Text, r.Model, r.CostUsd, r.Error);
     }
@@ -81,10 +87,10 @@ public class StudioCrew(AiService ai, StudioService studio, SiteSettingsService 
         await m.SaveAsync();
     }
 
-    public static async Task SayAsync(Meeting m, string role, string say, Answer a, int? score = null, List<string>? fixes = null)
+    public static async Task SayAsync(Meeting m, string role, string say, Answer a, int? score = null, List<string>? fixes = null, string? image = null)
     {
         m.Minutes.Thinking.Remove(role);
-        m.Minutes.Remarks.Add(new(role, m.Minutes.Phase ?? "", say, score, fixes ?? [], a.Model, a.CostUsd));
+        m.Minutes.Remarks.Add(new(role, m.Minutes.Phase ?? "", say, score, fixes ?? [], a.Model, a.CostUsd, image));
         await m.SaveAsync();
     }
 
@@ -95,7 +101,7 @@ public class StudioCrew(AiService ai, StudioService studio, SiteSettingsService 
         await m.SaveAsync();
     }
 
-    private static string System(string role, string extra = "") => $"{C.Find(role).Persona}\n{C.Table}\n{extra}";
+    public static string System(string role, string extra = "") => $"{C.Find(role).Persona}\n{C.Table}\n{extra}";
 
     /// <summary>Opinie kilku ról naraz, zapisane w stałej kolejności (reżyser na końcu, bo podsumowuje).</summary>
     private async Task<List<(string Role, C.Opinion Opinion)>> OpinionsAsync(Meeting m, string phase, IReadOnlyList<string> roles, Func<string, string> system, string user, int options, CancellationToken ct)

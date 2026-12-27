@@ -90,3 +90,15 @@
 .fm-line { display: grid; grid-template-columns: 3.4rem minmax(0, 1fr); gap: .6rem; align-items: center; margin-bottom: .45rem; }
 .fm-line-at { font-variant-numeric: tabular-nums; font-weight: 700; font-size: .8rem; color: var(--bs-secondary-color); text-align: right; }
 .fm-line textarea { resize: vertical; min-height: 2.3rem; }
+
+/* Obrazki Grafika */
+.fm-art { margin-top: .45rem; display: grid; gap: .35rem; }
+.fm-art-row { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.fm-art-row input { flex: 1 1 14rem; min-width: 0; }
+.fm-shot-thumb.is-art button { all: unset; display: block; width: 100%; height: 100%; cursor: zoom-in; }
+.fm-shot-thumb.is-art button:focus-visible { outline: 3px solid #a5b4fc; outline-offset: -3px; border-radius: .7rem; }
+.fm-shot-thumb.is-painting::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, .35) 50%, transparent 70%); background-size: 220% 100%; animation: fm-paint 1.4s linear infinite; }
+@keyframes fm-paint { from { background-position: 160% 0; } to { background-position: -60% 0; } }
+.fm-zoom { position: fixed; inset: 0; z-index: 2000; background: rgba(15, 13, 24, .88); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .8rem; padding: 1rem; cursor: zoom-out; }
+.fm-zoom img { max-width: 100%; max-height: calc(100dvh - 5.5rem); border-radius: 1rem; }
+@media (prefers-reduced-motion: reduce) { .fm-shot-thumb.is-painting::after { animation: none; } }

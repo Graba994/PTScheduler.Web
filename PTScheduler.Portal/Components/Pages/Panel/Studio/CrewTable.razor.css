@@ -15,8 +15,14 @@
 .ct-bubble-who em, .ct-log-who em { font-style: normal; font-weight: 800; padding: 0 .45rem; border-radius: 99px; background: #FEF3C7; color: #92400E; }
 .ct-bubble-who em.good, .ct-log-who em.good { background: #D1FAE5; color: #065F46; }
 .ct-bubble-end { width: auto; margin: 0 auto; text-align: center; font-weight: 800; }
-.ct-stage::before { content: ""; position: absolute; left: clamp(1.6rem, var(--x), calc(100% - 1.6rem)); top: 7.1rem; width: 16px; height: 16px; margin-left: -8px; background: #fff; transform: rotate(45deg); opacity: 0; transition: left .35s ease; z-index: 3; }
-.ct-stage.is-talk::before { opacity: 1; }
+.ct-bubble-row::after { content: ""; position: absolute; left: clamp(1.4rem, var(--x), calc(100% - 1.4rem)); bottom: -7px; width: 16px; height: 16px; margin-left: -8px; background: #fff; transform: rotate(45deg); opacity: 0; transition: left .35s ease; z-index: 3; }
+.ct-stage.is-talk .ct-bubble-row::after { opacity: 1; }
+/* Grafik pokazuje obrazek */
+.ct-bubble.has-img { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: .75rem; align-items: center; }
+.ct-bubble.has-img img { width: 58px; aspect-ratio: 9 / 16; object-fit: cover; border-radius: .55rem; background: #1E1B4B; animation: ct-reveal .7s .15s ease-out both; }
+@keyframes ct-reveal { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+.is-live.has-artist .ct-bubble-row { min-height: 8.4rem; }
+.has-artist .ct-body { scale: .92; }
 
 /* wejście: marsz z podskokami, siad z ugięciem */
 .ct-seat { transform: translate(var(--px), var(--py)); }
@@ -81,16 +87,17 @@
 .ct-log-who span, .ct-log-who small { color: var(--bs-secondary-color); font-size: .76rem; }
 .ct-log-who small { margin-left: auto; }
 .ct-log p { margin: .1rem 0 0; font-size: .88rem; }
+.ct-log-img { display: block; width: 72px; aspect-ratio: 9 / 16; object-fit: cover; border-radius: .6rem; margin: .35rem 0 .1rem; background: #1E1B4B; }
+.ct-log-img[hidden] { display: none; }
 .ct-log ul { margin: .2rem 0 0; padding-left: 1.1rem; font-size: .83rem; color: var(--bs-secondary-color); }
 
 @media (max-width: 575.98px) {
     .ct-stage { padding: .6rem .5rem 0; }
     .ct-bubble { width: 100%; margin-left: 0; }
     .is-live .ct-bubble-row { min-height: 9.2rem; }
-    .ct-stage::before { top: 9.45rem; }
     .ct-svg { width: 118%; margin-left: -9%; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .ct *, .ct-stage::before { animation: none !important; transition: none !important; }
+    .ct *, .ct-bubble-row::after { animation: none !important; transition: none !important; }
     .is-speaking .ct-mouth { opacity: 1; }
 }

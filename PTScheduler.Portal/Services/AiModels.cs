@@ -13,7 +13,8 @@ public partial class AiModels(IHttpClientFactory http, AiService ai, ILogger<AiM
 {
     /// <param name="InPerM">USD za milion tokenów wejścia.</param>
     /// <param name="OutPerM">USD za milion tokenów odpowiedzi.</param>
-    public sealed record Model(string Id, string Name, DateTime CreatedUtc, decimal InPerM, decimal OutPerM)
+    /// <param name="Sees">Przyjmuje obrazy (reżyser ogląda ilustracje Grafika).</param>
+    public sealed record Model(string Id, string Name, DateTime CreatedUtc, decimal InPerM, decimal OutPerM, bool Sees = true)
     {
         public string Family => Id.Split('/')[0];
         public string PriceText => FormattableString.Invariant($"{InPerM:0.##} / {OutPerM:0.##} $ za mln tokenów");
@@ -65,8 +66,10 @@ public partial class AiModels(IHttpClientFactory http, AiService ai, ILogger<AiM
             if (!m.TryGetProperty("pricing", out var price) || Price(price, "prompt") is not { } pin || Price(price, "completion") is not { } pout || pin < 0 || pout <= 0) continue;
             if (m.TryGetProperty("architecture", out var arch) && arch.ValueKind == JsonValueKind.Object && arch.TryGetProperty("output_modalities", out var mod)
                 && mod.ValueKind == JsonValueKind.Array && mod.EnumerateArray().All(x => x.GetString() != "text")) continue;
+            var sees = !m.TryGetProperty("architecture", out var a2) || a2.ValueKind != JsonValueKind.Object || !a2.TryGetProperty("input_modalities", out var inp)
+                || inp.ValueKind != JsonValueKind.Array || inp.EnumerateArray().Any(x => x.GetString() == "image"); // brak danych = zakładamy, że widzi
             var created = m.TryGetProperty("created", out var cr) && cr.TryGetInt64(out var unix) ? DateTimeOffset.FromUnixTimeSeconds(unix).UtcDateTime : DateTime.UnixEpoch;
-            list.Add(new(key, m.TryGetProperty("name", out var n) && n.GetString() is { Length: > 0 } name ? name : key, created, pin * 1_000_000m, pout * 1_000_000m));
+            list.Add(new(key, m.TryGetProperty("name", out var n) && n.GetString() is { Length: > 0 } name ? name : key, created, pin * 1_000_000m, pout * 1_000_000m, sees));
         }
         return list;
     }
@@ -82,9 +85,9 @@ public partial class AiModels(IHttpClientFactory http, AiService ai, ILogger<AiM
     private static partial Regex Variant();
 
     /// <summary>Najmocniejszy świeży model rodziny z odpowiedzią do <paramref name="capOut"/> USD za mln tokenów.</summary>
-    public static Model? Strongest(IReadOnlyList<Model> models, string family, decimal capOut, DateTime utcNow)
+    public static Model? Strongest(IReadOnlyList<Model> models, string family, decimal capOut, DateTime utcNow, bool sees = false)
     {
-        var fit = models.Where(m => m.Family == family && !Variant().IsMatch(m.Id[(family.Length + 1)..]) && m.OutPerM <= capOut).ToList();
+        var fit = models.Where(m => m.Family == family && !Variant().IsMatch(m.Id[(family.Length + 1)..]) && m.OutPerM <= capOut && (m.Sees || !sees)).ToList();
         // świeże (ok. 8 miesięcy) mają pierwszeństwo — starszy droższy model bywa słabszy od nowego
         var fresh = fit.Where(m => m.CreatedUtc > utcNow.AddDays(-240)).ToList();
         return (fresh.Count > 0 ? fresh : fit).OrderByDescending(m => m.OutPerM).ThenByDescending(m => m.CreatedUtc).FirstOrDefault();
@@ -95,7 +98,7 @@ public partial class AiModels(IHttpClientFactory http, AiService ai, ILogger<AiM
     {
         var picked = new Dictionary<string, Model>();
         foreach (var r in Studio.CrewRules.Roles)
-            if (r.Families.Select(f => Strongest(models, f, r.Strong ? level.StrongCap : level.OtherCap, utcNow)).FirstOrDefault(m => m is not null) is { } m)
+            if (r.Families.Select(f => Strongest(models, f, r.Strong ? level.StrongCap : level.OtherCap, utcNow, sees: r.Key == Studio.CrewRules.Director)).FirstOrDefault(m => m is not null) is { } m)
                 picked[r.Key] = m;
         return picked;
     }
@@ -103,7 +106,7 @@ public partial class AiModels(IHttpClientFactory http, AiService ai, ILogger<AiM
     // Orientacyjne zużycie jednej narady nad pełnym filmem: ile razy rola zabiera głos i ile czyta/pisze (tokeny, z namysłem).
     private static readonly Dictionary<string, (int Calls, int In, int Out)> Usage = new()
     {
-        [Studio.CrewRules.Writer] = (3, 9000, 5000), [Studio.CrewRules.Director] = (3, 4000, 1500), [Studio.CrewRules.Trainer] = (2, 3500, 1000),
+        [Studio.CrewRules.Writer] = (3, 9000, 5000), [Studio.CrewRules.Director] = (4, 4500, 1500), [Studio.CrewRules.Artist] = (1, 3000, 1500), [Studio.CrewRules.Trainer] = (2, 3500, 1000),
         [Studio.CrewRules.Critic] = (3, 9000, 1800), [Studio.CrewRules.VoiceDirector] = (1, 2000, 1200),
     };
 

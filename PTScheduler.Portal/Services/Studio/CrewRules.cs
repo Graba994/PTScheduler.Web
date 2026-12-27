@@ -5,14 +5,14 @@ using PTScheduler.Portal.Services.Social;
 namespace PTScheduler.Portal.Services.Studio;
 
 /// <summary>
-/// Ekipa filmowa: pięć ról AI, które naradzają się nad filmem — każda może mieć własny model z OpenRouter.
+/// Ekipa filmowa: sześć ról AI, które naradzają się nad filmem — każda może mieć własny model z OpenRouter.
 /// Scenarzysta proponuje, reżyser, trener z sali i krytyk komentują niezależnie od siebie (i nie muszą się zgadzać),
-/// scenarzysta odpowiada poprawką, a reżyser głosu ustawia lektora. Tu są role, odczyt odpowiedzi i zasady, których pilnuje kod;
+/// scenarzysta odpowiada poprawką, grafik maluje ilustracje, a reżyser głosu ustawia lektora. Tu są role, odczyt odpowiedzi i zasady, których pilnuje kod;
 /// przebieg narady jest w <see cref="StudioCrew"/>.
 /// </summary>
 public static class CrewRules
 {
-    public const string Writer = "scenarzysta", Director = "rezyser", Trainer = "trener", Critic = "krytyk", VoiceDirector = "glos";
+    public const string Writer = "scenarzysta", Director = "rezyser", Trainer = "trener", Critic = "krytyk", Artist = "grafik", VoiceDirector = "glos";
 
     /// <param name="Families">Rodziny modeli od najchętniej wybieranej — różne dla różnych ról, żeby ekipa nie myślała jednakowo.</param>
     /// <param name="Strong">Rola, w której opłaca się najmocniejszy model (inne dostają mocny, ale tańszy).</param>
@@ -28,6 +28,8 @@ public static class CrewRules
             "Wcielasz się w trenera personalnego z Polski: osiem lat na sali, dwudziestu paru klientów, telefon przewijasz między treningami, do aplikacji masz dystans. Mówisz wprost, co by Cię zatrzymało, co brzmi jak z ulotki, czego nie rozumiesz i w co nie wierzysz."),
         new(Critic, "Krytyk", "🔍", "sprawdza fakty i polszczyznę", ["google", "openai", "anthropic"], true,
             "Jesteś krytykiem i strażnikiem prawdy. Każdą obietnicę sprawdzasz z wiedzą o produkcie; zmyślone i przesadzone wyrzucasz. Tępisz kalki, banały i formy nastawione na jedną płeć. Nie chwalisz dla zasady."),
+        new(Artist, "Grafik", "🎨", "maluje obrazki i pilnuje jednego stylu", ["google", "openai", "anthropic"], false,
+            "Jesteś ilustratorem i dyrektorem artystycznym krótkich filmów. Myślisz kadrami: światło, kolor, jedna postać, którą widz pozna w każdej scenie. Wolisz jeden mocny obraz niż trzy ładne. Nie rysujesz ekranów aplikacji — te są prawdziwe."),
         new(VoiceDirector, "Reżyser głosu", "🎙️", "ustawia emocje i pauzy lektora", ["anthropic", "openai", "google"], false,
             "Jesteś reżyserem dubbingu. Słyszysz tekst, zanim ktoś go nagra: gdzie przyspieszyć, gdzie zawiesić głos, gdzie się uśmiechnąć. Oszczędnie — ma brzmieć jak naturalny spot radiowy, nie teatr."),
     ];
@@ -35,7 +37,8 @@ public static class CrewRules
     public static Role Find(string key) => Roles.FirstOrDefault(r => r.Key == key) ?? Roles[0];
 
     /// <summary>Jedna wypowiedź na naradzie — tak widzi ją właściciel na stronie filmu.</summary>
-    public sealed record Remark(string Role, string Phase, string Say, int? Score, List<string> Fixes, string Model, decimal CostUsd);
+    /// <param name="Image">Obrazek, który Grafik właśnie pokazuje (plik w katalogu filmu).</param>
+    public sealed record Remark(string Role, string Phase, string Say, int? Score, List<string> Fixes, string Model, decimal CostUsd, string? Image = null);
 
     public sealed class Minutes
     {
@@ -104,6 +107,29 @@ public static class CrewRules
         var director = votes.Where(v => v.Role == Director).Select(v => v.Opinion.Best).FirstOrDefault();
         return votes.GroupBy(v => v.Opinion.Best!.Value).OrderByDescending(g => g.Count()).ThenByDescending(g => g.Key == director).ThenBy(g => g.Key).First().Key;
     }
+
+    // ── Obrazki ──────────────────────────────────────────────────────
+
+    /// <param name="Look">Wspólny styl i postać filmu (po angielsku, dla modelu obrazów).</param>
+    public sealed record ArtPlan(string Say, string Look, List<ArtShot> Shots);
+    public sealed record ArtShot(int Scene, string Art, bool Mascot);
+    /// <param name="Problem">Co jest nie tak — po polsku, do rozmowy przy stole.</param>
+    /// <param name="Fix">Co zmienić — po angielsku, dla modelu obrazów.</param>
+    public sealed record ArtVerdict(int Scene, bool Ok, string Problem, string Fix);
+
+    public static ArtPlan? ParseArtPlan(string? text)
+    {
+        if (Root(text) is not { } o) return null;
+        var shots = (o["scenes"] as JsonArray ?? []).OfType<JsonObject>()
+            .Select(s => new ArtShot(Int(s["index"]) ?? -1, Cut(AdRules.Str(s["art"]).Trim(), 400), s["hantelek"] is JsonValue v && v.TryGetValue<bool>(out var b) && b))
+            .Where(s => s.Scene >= 0 && s.Art.Length >= 8).DistinctBy(s => s.Scene).ToList();
+        return new(Say(text), Cut(AdRules.Str(o["look"]).Trim(), 500), shots);
+    }
+
+    public static List<ArtVerdict> ParseArtReview(string? text) =>
+        (Root(text)?["images"] as JsonArray ?? []).OfType<JsonObject>()
+            .Select(i => new ArtVerdict(Int(i["scene"]) ?? -1, !(i["ok"] is JsonValue v && v.TryGetValue<bool>(out var ok) && !ok), Cut(AdRules.Str(i["problem"]).Trim(), 200), Cut(AdRules.Str(i["fix"]).Trim(), 300)))
+            .Where(i => i.Scene >= 0).DistinctBy(i => i.Scene).ToList();
 
     // ── Lektor do gotowej reklamy ────────────────────────────────────
 
