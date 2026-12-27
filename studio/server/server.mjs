@@ -49,8 +49,8 @@ const episodeDir = (slug) => path.join(EPISODES, safe(slug));
 const COMMIT = (process.env.RENDERER_BUILD_COMMIT ?? "").slice(0, 7) || null;
 // Czego Portal może od nas wymagać. Podnieś razem z RendererClient.RequiredApi, gdy Portal zacznie liczyć na nową umiejętność —
 // starszy renderer dostanie wtedy w panelu prośbę o aktualizację zamiast niezrozumiałego błędu.
-// 1: gotowe reklamy · 2: lektor w gotowych reklamach · 3: napisy z zatwierdzonego tekstu
-const API = 3;
+// 1: gotowe reklamy · 2: lektor w gotowych reklamach · 3: napisy z zatwierdzonego tekstu · 4: lektor dopasowany do całego filmu
+const API = 4;
 const TOKEN = (process.env.RENDERER_TOKEN ?? "").trim();
 
 /* ---------------- Dostęp i pliki ---------------- */

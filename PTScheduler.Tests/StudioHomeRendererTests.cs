@@ -44,11 +44,11 @@ public class StudioHomeRendererTests : IDisposable
         RendererClient.Choose(configured, up, fallback).Should().Be(expected);
 
     [Theory]
-    [InlineData(null, 3, true, false)]   // dom w tyle, serwer aktualny → serwer
-    [InlineData(null, 3, false, true)]   // … ale zapas wyłączony → dom, tak jak chce właściciel
+    [InlineData(null, RendererClient.RequiredApi, true, false)]   // dom w tyle, serwer aktualny → serwer
+    [InlineData(null, RendererClient.RequiredApi, false, true)]   // … ale zapas wyłączony → dom, tak jak chce właściciel
     [InlineData(null, null, true, true)] // oba stare → bez zmian
-    [InlineData(3, 3, true, true)]       // oba aktualne → dom
-    [InlineData(3, null, true, true)]
+    [InlineData(RendererClient.RequiredApi, RendererClient.RequiredApi, true, true)]       // oba aktualne → dom
+    [InlineData(RendererClient.RequiredApi, null, true, true)]
     public void Current_server_takes_over_from_an_outdated_home(int? home, int? server, bool fallback, bool expected)
     {
         static RendererClient.Health H(int? api) => new(true, null, 0, null, 0, 0, "abc1234", api);

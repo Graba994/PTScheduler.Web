@@ -39,7 +39,7 @@ public class RendererClient(
     public sealed record Health(bool Ok, string? Rendering, int Progress, string? Busy, int Queued, int Voicing, string? Commit, int? Api = null);
 
     /// <summary>Czego Portal potrzebuje od renderera — to samo co API w studio/server/server.mjs.</summary>
-    public const int RequiredApi = 3;
+    public const int RequiredApi = 4;
 
     /// <summary>Karta „Renderer filmów” w panelu (stan obu rendererów i polecenie dla domu).</summary>
     public const string CardUrl = "/panel/marketing?t=studio#renderer";
