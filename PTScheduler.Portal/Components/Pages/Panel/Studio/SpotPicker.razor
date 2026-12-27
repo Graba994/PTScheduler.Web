@@ -10,6 +10,7 @@
 {
     <div class="alert @(_ok ? "alert-success" : "alert-danger") py-2 small mb-2" role="status">@_message@if (_ok && _id > 0) { <text> </text><a href="/panel/studio/film/@_id">Otwórz film</a> }</div>
 }
+<RendererNotice />
 <div class="sp-list">
     @foreach (var s in SpotCatalog.All.Where(s => !Compact || s.Main))
     {

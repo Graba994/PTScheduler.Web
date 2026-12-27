@@ -1,5 +1,5 @@
 // Renderer Studia reklam Hantly: wewnętrzny serwis HTTP (tylko sieć Dockera „ptscheduler”, bez portu na zewnątrz).
-//   GET  /health                                                                      {ok, rendering, progress, commit}
+//   GET  /health                                                                      {ok, rendering, progress, commit, api}
 //   POST /tts            {slug, voice, credentials, scenes:[{index,text,regenerate}]} -> scene-N.mp3 + timeline.json
 //   POST /preview-voice  {voice, credentials, text}                                 -> audio/mpeg
 //   POST /render         {slug}                                                      -> video.mp4
@@ -47,6 +47,10 @@ const httpError = (status, message) => Object.assign(new Error(message), { statu
 const episodeDir = (slug) => path.join(EPISODES, safe(slug));
 
 const COMMIT = (process.env.RENDERER_BUILD_COMMIT ?? "").slice(0, 7) || null;
+// Czego Portal może od nas wymagać. Podnieś razem z RendererClient.RequiredApi, gdy Portal zacznie liczyć na nową umiejętność —
+// starszy renderer dostanie wtedy w panelu prośbę o aktualizację zamiast niezrozumiałego błędu.
+// 1: gotowe reklamy · 2: lektor w gotowych reklamach · 3: napisy z zatwierdzonego tekstu
+const API = 3;
 const TOKEN = (process.env.RENDERER_TOKEN ?? "").trim();
 
 /* ---------------- Dostęp i pliki ---------------- */
@@ -370,7 +374,7 @@ const send = (res, status, body, type = "application/json") => {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, SELF);
   try {
-    if (req.method === "GET" && url.pathname === "/health") return send(res, 200, { ok: true, ...state, commit: COMMIT });
+    if (req.method === "GET" && url.pathname === "/health") return send(res, 200, { ok: true, ...state, commit: COMMIT, api: API });
 
     if (!authorized(req)) return send(res, 401, { error: "Zły token renderera (RENDERER_TOKEN)." });
 

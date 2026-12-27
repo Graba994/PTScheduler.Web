@@ -112,6 +112,7 @@
 
     private static string Details(RendererClient.Health h) =>
         (h.Commit is { Length: > 0 } c ? $" · wersja {c}" : "")
+        + (RendererClient.Outdated(h) ? " · starszy niż Portal, zaktualizuj" : "")
         + (h.Rendering is { Length: > 0 } ? $" · renderuje ({h.Progress}%)" : h.Busy is { Length: > 0 } b ? $" · pracuje ({b})" : "");
 
     private void NewToken()
