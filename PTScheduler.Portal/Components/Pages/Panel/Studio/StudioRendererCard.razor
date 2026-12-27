@@ -5,6 +5,7 @@
 
 @* Renderer filmów: w domu (Tailscale) jako główny, renderer na serwerze jako zapas. Filmy z domu Portal tylko przekazuje. *@
 
+<div id="renderer" style="scroll-margin-top:5rem">
 <PanelCard Title="Renderer filmów" Icon="bi-house-gear" IconClass="@ToneClass" Subtitle="w domu, a serwer jako zapas">
     <div class="small mb-1">
         <i class="bi bi-house me-1"></i>W domu:
@@ -18,6 +19,19 @@
         else { <span class="text-danger">nie odpowiada</span> <a href="/panel/updates" class="ms-1">Aktualizacje → Renderer filmów</a> }
     </div>
     <div class="small fw-semibold mb-2">@Now</div>
+    @if (RendererClient.Outdated(_home))
+    {
+        <div class="alert alert-warning small py-2 mb-2">
+            Renderer w domu trzeba zaktualizować. Skopiuj polecenie i uruchom je w terminalu serwera w domu (Unraid: ikona <code>&gt;_</code> u góry). Trwa kilka minut, filmy zostają.
+            @if (_command is null)
+            {
+                <div class="mt-2">
+                    @if (_cfg.Token is { Length: > 0 }) { <button type="button" class="btn btn-warning btn-sm" @onclick="ShowCommand"><i class="bi bi-terminal me-1"></i>Pokaż polecenie</button> }
+                    else { <span>Najpierw wygeneruj token niżej.</span> }
+                </div>
+            }
+        </div>
+    }
     @if (_summary is { } s && (s.AtHome > 0 || s.OnServer > 0))
     {
         <div class="small text-muted mb-2">
@@ -52,7 +66,7 @@
 
     <div class="form-check form-switch mb-1">
         <input class="form-check-input" type="checkbox" id="rr-fallback" @bind="_fallback" />
-        <label class="form-check-label small" for="rr-fallback">Zapas: gdy dom nie odpowiada, film robi serwer</label>
+        <label class="form-check-label small" for="rr-fallback">Zapas: gdy dom nie odpowiada albo jest za stary, film robi serwer</label>
     </div>
     <div class="form-check form-switch mb-2">
         <input class="form-check-input" type="checkbox" id="rr-keep" @bind="_keep" />
@@ -74,6 +88,7 @@
         <div class="small text-muted">Gotowe filmy zostają w domu. Do Instagrama i Facebooka trafiają przez Portal, który je tylko przekazuje, bez zapisu na serwerze. Gdy dom jest offline, podgląd i publikacja tych filmów poczekają na jego powrót.</div>
     </details>
 </PanelCard>
+</div>
 
 @code {
     [Parameter] public EventCallback<(bool Ok, string Message)> Flash { get; set; }
@@ -101,10 +116,11 @@
 
     private string ToneClass => _home is not null ? "pp-tone-ok" : _local is not null ? (_cfg.Configured ? "pp-tone-warn" : "pp-tone-ok") : "pp-tone-danger";
 
-    private string Now => RendererClient.Choose(_cfg.Configured, _home is not null, _cfg.Fallback) switch
+    private string Now => RendererClient.Choose(_cfg.Configured, _home is not null, _cfg.Fallback, RendererClient.ServerAhead(_home, _local)) switch
     {
         true => "Teraz filmy robi renderer w domu.",
         false when _local is null => "Teraz żaden renderer nie odpowiada — filmy poczekają w kolejce.",
+        false when _home is not null => "Teraz filmy robi serwer, bo renderer w domu jest starszy niż Portal.",
         false when _cfg.Configured => "Teraz filmy robi serwer (zapas) — dom nie odpowiada.",
         false => "Teraz filmy robi serwer.",
         null => "Dom nie odpowiada, a zapas jest wyłączony — filmy poczekają w kolejce.",

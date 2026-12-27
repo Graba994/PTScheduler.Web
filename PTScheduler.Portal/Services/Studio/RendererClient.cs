@@ -41,6 +41,9 @@ public class RendererClient(
     /// <summary>Czego Portal potrzebuje od renderera — to samo co API w studio/server/server.mjs.</summary>
     public const int RequiredApi = 3;
 
+    /// <summary>Karta „Renderer filmów” w panelu (stan obu rendererów i polecenie dla domu).</summary>
+    public const string CardUrl = "/panel/marketing?t=studio#renderer";
+
     /// <summary>Renderer odpowiada, ale jest starszy niż Portal (aktualizuje się go osobno).</summary>
     public static bool Outdated(Health? h) => h is not null && (h.Api ?? 0) < RequiredApi;
 
@@ -94,9 +97,15 @@ public class RendererClient(
         return u.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || u.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ? u : "http://" + u;
     }
 
-    /// <summary>Wybór: dom, gdy ustawiony i odpowiada; inaczej serwer, o ile zapas włączony. Null = nie ma gdzie.</summary>
-    public static bool? Choose(bool homeConfigured, bool homeUp, bool fallback) =>
-        !homeConfigured ? false : homeUp ? true : fallback ? false : null;
+    /// <summary>
+    /// Wybór: dom, gdy ustawiony i odpowiada; inaczej serwer, o ile zapas włączony. Null = nie ma gdzie.
+    /// Dom aktualizuje się ręcznie i zostaje w tyle — wtedy filmy przejmuje aktualny serwer (<paramref name="serverAhead"/>), aż ktoś go zaktualizuje.
+    /// </summary>
+    public static bool? Choose(bool homeConfigured, bool homeUp, bool fallback, bool serverAhead = false) =>
+        !homeConfigured ? false : homeUp ? !(serverAhead && fallback) : fallback ? false : null;
+
+    /// <summary>Dom jest starszy niż Portal, a serwer nie.</summary>
+    public static bool ServerAhead(Health? home, Health? server) => Outdated(home) && server is not null && !Outdated(server);
 
     // Stan domu zapamiętany na chwilę — żeby nie pytać przed każdym żądaniem (wspólny dla wszystkich zakresów DI).
     private static readonly ConcurrentDictionary<string, (DateTime At, Health? Health)> HomeState = new();
@@ -117,8 +126,9 @@ public class RendererClient(
     public async Task<Target> PickAsync(CancellationToken ct = default)
     {
         var home = await HomeAsync();
-        var up = home.Configured && await HomeHealthAsync(home, ct: ct) is not null;
-        return Choose(home.Configured, up, home.Fallback) switch
+        var health = home.Configured ? await HomeHealthAsync(home, ct: ct) : null;
+        var ahead = Outdated(health) && home.Fallback && ServerAhead(health, await LocalHealthAsync(ct));
+        return Choose(home.Configured, health is not null, home.Fallback, ahead) switch
         {
             true => new Target(home.Url, home.Token, true),
             false => new Target(LocalUrl, null, false),
