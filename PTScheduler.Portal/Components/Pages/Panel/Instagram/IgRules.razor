@@ -55,6 +55,7 @@
         @if (_editing is not null) { <button class="btn btn-link btn-sm" @onclick="Reset">Anuluj</button> }
     </div>
     <div class="small text-muted mt-2">Wiadomość idzie raz na komentarz, tylko do komentarzy dodanych po utworzeniu reguły i nie starszych niż @DmService.PrivateReplyDays dni (zasada Meta).
+        Nieudaną wysyłkę Portal ponawia sam, a gdy potrzebna jest Twoja pomoc, pokazuje to w „Dziś”.
         W poście napisz np. „Napisz PLAN w komentarzu, a wyślę Ci link”. Kliknięcia i rejestracje z tej wiadomości zobaczysz w „Linki i wyniki”.</div>
 </PanelCard>
 

@@ -117,6 +117,7 @@ else
                     <span class="pp-chip pp-tone-@Tone(item.Kind)">@Chip(item.Kind)</span>
                     <b>@item.Title</b>
                     <span class="mk-item-detail">@(item.Kind == MarketingHub.TodoKind.Comment ? $"„{item.Detail}”" : item.Detail)</span>
+                    @if (item.Kind == MarketingHub.TodoKind.Undelivered && !done && _retryNote is not null) { <span class="small text-danger" role="status">@_retryNote</span> }
                 </div>
                 @if (done)
                 {
@@ -166,6 +167,11 @@ else
                                 break;
                             case MarketingHub.TodoKind.Messages:
                                 <button type="button" class="btn btn-primary btn-sm" @onclick='() => Go.InvokeAsync(("wiadomosci", null))'>Odpowiedz</button>
+                                break;
+                            case MarketingHub.TodoKind.Undelivered:
+                                <button type="button" class="btn btn-primary btn-sm" disabled="@_busy" @onclick="() => RetryAsync(item)"><i class="bi bi-arrow-repeat me-1"></i>@(_retrying ? "Wysyłam…" : "Spróbuj ponownie")</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" @onclick='() => Go.InvokeAsync(("komentarze", null))'>Odpisz pod komentarzem</button>
+                                <button type="button" class="btn btn-link btn-sm text-muted" disabled="@_busy" @onclick="() => SkipLostAsync(item)">Pomiń</button>
                                 break;
                             case MarketingHub.TodoKind.Campaign:
                                 <a class="btn btn-primary btn-sm" href="/panel/marketing/kampania/@item.Key">Sprawdź i uruchom</a>
@@ -340,6 +346,23 @@ else
         if (ok) await Done(t, "Odpowiedź wysłana"); else _error = msg;
     }
 
+    private bool _retrying;
+    private string? _retryNote;
+
+    private async Task RetryAsync(MarketingHub.Todo t)
+    {
+        (_busy, _retrying, _retryNote) = (true, true, null);
+        var (ok, msg) = await Hub.RetryUndeliveredAsync();
+        (_busy, _retrying) = (false, false);
+        if (ok) await Done(t, msg); else _retryNote = msg;
+    }
+
+    private async Task SkipLostAsync(MarketingHub.Todo t)
+    {
+        await Hub.SkipUndeliveredAsync();
+        await Done(t, "Pominięte");
+    }
+
     private async Task SkipAsync(MarketingHub.Todo t)
     {
         await Hub.SkipCommentAsync(t.Key);
@@ -360,6 +383,7 @@ else
         MarketingHub.TodoKind.Publish => "Film gotowy",
         MarketingHub.TodoKind.Comment => "Komentarz",
         MarketingHub.TodoKind.Messages => "Wiadomości",
+        MarketingHub.TodoKind.Undelivered => "Link nie dotarł",
         MarketingHub.TodoKind.Campaign => "Kampania",
         MarketingHub.TodoKind.Group => "Grupa",
         MarketingHub.TodoKind.Similar => "Podobne filmy",
@@ -369,7 +393,7 @@ else
     private static string Tone(MarketingHub.TodoKind k) => k switch
     {
         MarketingHub.TodoKind.Problem => "danger",
-        MarketingHub.TodoKind.Campaign or MarketingHub.TodoKind.Similar => "warn",
+        MarketingHub.TodoKind.Campaign or MarketingHub.TodoKind.Similar or MarketingHub.TodoKind.Undelivered => "warn",
         MarketingHub.TodoKind.Comment or MarketingHub.TodoKind.Messages or MarketingHub.TodoKind.Group => "ok",
         _ => "info"
     };
@@ -380,6 +404,7 @@ else
         MarketingHub.TodoKind.Video or MarketingHub.TodoKind.Publish => "bi-film",
         MarketingHub.TodoKind.Comment => "bi-chat-dots",
         MarketingHub.TodoKind.Messages => "bi-envelope",
+        MarketingHub.TodoKind.Undelivered => "bi-envelope-x",
         MarketingHub.TodoKind.Campaign => "bi-megaphone",
         MarketingHub.TodoKind.Group => "bi-people",
         MarketingHub.TodoKind.Similar => "bi-files",

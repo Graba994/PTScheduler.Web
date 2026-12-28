@@ -798,6 +798,7 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options)
             e.Property(x => x.Text).HasMaxLength(2200);
             e.Property(x => x.Suggestion).HasMaxLength(1000);
             e.Property(x => x.Platform).HasMaxLength(16);
+            e.Property(x => x.ReplyError).HasMaxLength(500);
             e.HasIndex(x => new { x.Done, x.At });
             e.HasIndex(x => x.MediaId);
         });

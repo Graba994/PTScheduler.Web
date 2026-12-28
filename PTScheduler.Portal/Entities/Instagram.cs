@@ -137,4 +137,12 @@ public class InstagramComment
     /// <summary>Reguła „komentarz → wiadomość”, która obsłużyła komentarz, i kiedy wysłano prywatną odpowiedź.</summary>
     public int? RuleId { get; set; }
     public DateTime? PrivateReplyAt { get; set; }
+    /// <summary>Nieudane próby wysłania wiadomości z reguły, powód ostatniej i kiedy spróbować znowu (null po próbach = Portal już nie ponawia).</summary>
+    public int ReplyTries { get; set; }
+    public string? ReplyError { get; set; }
+    public DateTime? ReplyNextAt { get; set; }
+    /// <summary>Samo ponawianie nie wystarczy — trzeba np. połączyć konto ponownie albo dostać zgodę Meta.</summary>
+    public bool ReplyNeedsYou { get; set; }
+    /// <summary>Czeka na wiadomość z reguły, która jeszcze nie dotarła.</summary>
+    public bool Undelivered => RuleId is not null && PrivateReplyAt is null && ReplyTries > 0;
 }

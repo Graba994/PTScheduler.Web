@@ -195,11 +195,16 @@ public class InstagramClient(IHttpClientFactory httpFactory, IConfiguration? con
 
     // ── Komentarze ──
 
-    public async Task<List<Comment>> CommentsAsync(string token, string mediaId, CancellationToken ct = default)
+    public async Task<List<Comment>> CommentsAsync(string token, string mediaId, CancellationToken ct = default) =>
+        (await CommentsPageAsync(token, mediaId, null, ct)).Items;
+
+    /// <summary>Strona 50 komentarzy (od najnowszych) z odpowiedziami i kursor następnej strony.</summary>
+    public async Task<(List<Comment> Items, string? Next)> CommentsPageAsync(string token, string mediaId, string? after, CancellationToken ct = default)
     {
-        var j = await GetAsync(token, $"{mediaId}/comments", "fields=id,text,username,timestamp,hidden,replies{id,text,username,timestamp,hidden}&limit=50", ct);
+        var j = await GetAsync(token, $"{mediaId}/comments", "fields=id,text,username,timestamp,hidden,replies{id,text,username,timestamp,hidden}&limit=50"
+            + (after is null ? "" : $"&after={Uri.EscapeDataString(after)}"), ct);
         var list = new List<Comment>();
-        if (!j.TryGetProperty("data", out var data)) return list;
+        if (!j.TryGetProperty("data", out var data)) return (list, null);
         foreach (var c in data.EnumerateArray())
         {
             var id = Str(c, "id") ?? "";
@@ -208,7 +213,8 @@ public class InstagramClient(IHttpClientFactory httpFactory, IConfiguration? con
                 foreach (var r in rd.EnumerateArray())
                     list.Add(new(Str(r, "id") ?? "", id, Str(r, "username") ?? "", Str(r, "text") ?? "", Date(r, "timestamp"), Bool(r, "hidden")));
         }
-        return list;
+        var next = j.TryGetProperty("paging", out var paging) && Str(paging, "next") is not null && paging.TryGetProperty("cursors", out var cursors) ? Str(cursors, "after") : null;
+        return (list, next);
     }
 
     public async Task<string?> ReplyAsync(string token, string commentId, string message, CancellationToken ct = default) =>
