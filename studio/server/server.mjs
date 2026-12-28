@@ -50,7 +50,8 @@ const COMMIT = (process.env.RENDERER_BUILD_COMMIT ?? "").slice(0, 7) || null;
 // Czego Portal może od nas wymagać. Podnieś razem z RendererClient.RequiredApi, gdy Portal zacznie liczyć na nową umiejętność —
 // starszy renderer dostanie wtedy w panelu prośbę o aktualizację zamiast niezrozumiałego błędu.
 // 1: gotowe reklamy · 2: lektor w gotowych reklamach · 3: napisy z zatwierdzonego tekstu · 4: lektor dopasowany do całego filmu
-const API = 4;
+// 5: film o stronie trenera i zakończenie „Napisz DEMO”
+const API = 5;
 const TOKEN = (process.env.RENDERER_TOKEN ?? "").trim();
 
 /* ---------------- Dostęp i pliki ---------------- */
@@ -196,7 +197,7 @@ async function spotProps(slug, dir, episode) {
   const lines = Array.isArray(episode.voice) ? episode.voice : [];
   if (lines.length === 0) return props;
   const { audio: takes = [] } = JSON.parse(await fs.readFile(path.join(dir, "timeline.json"), "utf8"));
-  const script = path.resolve(import.meta.dirname, "../src/spot/spots", `${episode.spot.replace(/-start$/, "")}.json`);
+  const script = path.resolve(import.meta.dirname, "../src/spot/spots", `${episode.spot.replace(/-(start|dm)$/, "")}.json`);
   const total = JSON.parse(await fs.readFile(script, "utf8")).scenes.reduce((a, x) => a + x.frames, 0);
   const placed = placeVoice(lines, takes, total);
   const voice = [];

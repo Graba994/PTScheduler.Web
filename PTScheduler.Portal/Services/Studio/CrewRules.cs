@@ -140,17 +140,17 @@ public static class CrewRules
     /// Limit znaków: czas do następnej linii z półsekundowym zapasem × 15 znaków na sekundę (spokojne tempo lektora).
     /// Renderer umie jeszcze lekko przyspieszyć — to zapas, nie plan.
     /// </summary>
-    public static List<Slot> Slots(SpotCatalog.Spot spot, bool signup) => spot.Voice.Select((l, i) =>
+    public static List<Slot> Slots(SpotCatalog.Spot spot, SpotEnding ending) => spot.Voice.Select((l, i) =>
     {
         var end = i + 1 < spot.Voice.Length ? spot.Voice[i + 1].At + 0.5 : spot.Seconds - 0.4;
-        return new Slot(l.At, Math.Min(120, (int)((end - l.At) * 15)), l.Shows, signup && l.Signup is not null ? l.Signup : l.Text);
+        return new Slot(l.At, Math.Min(120, (int)((end - l.At) * 15)), l.Shows, l.For(ending));
     }).ToList();
 
     public static string SlotsForPrompt(IReadOnlyList<Slot> slots) =>
         string.Join("\n", slots.Select((s, i) => FormattableString.Invariant($"[{i}] od {s.At:0.0} s, najwyżej {s.MaxChars} znaków | widać: {s.Shows} | punkt wyjścia: „{s.Draft}”")));
 
     /// <summary>Co jest nie tak z tekstem lektora (pusto = w porządku). To pilnuje kod, nie model.</summary>
-    public static List<string> Problems(IReadOnlyList<string> lines, IReadOnlyList<Slot> slots, bool signup)
+    public static List<string> Problems(IReadOnlyList<string> lines, IReadOnlyList<Slot> slots, SpotEnding ending)
     {
         var p = new List<string>();
         if (lines.Count != slots.Count) return [$"ma być dokładnie {slots.Count} linii, jest {lines.Count}"];
@@ -166,9 +166,14 @@ public static class CrewRules
         var all = string.Join(" ", lines);
         if (!all.Contains("Hantly", StringComparison.Ordinal)) p.Add("ani razu nie pada nazwa Hantly");
         var last = lines[^1].ToLowerInvariant();
-        if (signup ? !(last.Contains("darmo") || last.Contains("konto") || last.Contains("zacznij") || last.Contains("załóż")) : !(last.Contains("demo") || last.Contains("zobacz") || last.Contains("sprawdź")))
-            p.Add(signup ? "ostatnia linia ma zapraszać do założenia konta" : "ostatnia linia ma zapraszać do obejrzenia demo");
-        if (!signup && (last.Contains("zarejestruj") || last.Contains("załóż konto"))) p.Add("ostatnia linia: demo działa bez zakładania konta, nie zapraszaj do rejestracji");
+        var (ok, invite) = ending switch
+        {
+            SpotEnding.Signup => (last.Contains("darmo") || last.Contains("konto") || last.Contains("zacznij") || last.Contains("załóż"), "do założenia konta"),
+            SpotEnding.Comment => (last.Contains("demo") && (last.Contains("komentarz") || last.Contains("poniżej") || last.Contains("pod filmem")), "do napisania „demo” w komentarzu"),
+            _ => (last.Contains("demo") || last.Contains("zobacz") || last.Contains("sprawdź"), "do obejrzenia demo"),
+        };
+        if (!ok) p.Add($"ostatnia linia ma zapraszać {invite}");
+        if (ending != SpotEnding.Signup && (last.Contains("zarejestruj") || last.Contains("załóż konto"))) p.Add("ostatnia linia: demo działa bez zakładania konta, nie zapraszaj do rejestracji");
         return p;
     }
 

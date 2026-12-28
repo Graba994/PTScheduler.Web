@@ -2,6 +2,7 @@
 @using PTScheduler.Portal.Services.Studio
 @inject SpotVideos Spots
 @inject RegistrationLockService Registration
+@inject PTScheduler.Portal.Services.Marketing.MarketingHub Hub
 
 @* Gotowe reklamy: wybierasz film i format, opcjonalnie z lektorem (głos z ustawień Studia); renderer składa go w kilka minut, a film wraca do akceptacji jak każdy inny.
    Katalog: SpotCatalog. Używane w oknie „Utwórz”, w Studiu i w kreatorze kampanii (Compact — tylko filmy główne). *@
@@ -34,6 +35,7 @@
         </article>
     }
 </div>
+<p class="sp-head">Dźwięk</p>
 <div class="sp-voice" role="radiogroup" aria-label="Dźwięk filmu">
     @foreach (var (key, label, text) in Voices)
     {
@@ -44,10 +46,17 @@
         </button>
     }
 </div>
-<label class="form-check mt-1 small">
-    <input type="checkbox" class="form-check-input" @bind="_signup" />
-    <span class="form-check-label">Zakończenie „Zacznij za darmo” zamiast „Zobacz demo” @if (_closed) { <span class="text-muted">— zapisy są jeszcze zamknięte, na razie lepsze jest demo</span> }</span>
-</label>
+<p class="sp-head">Jak kończy się film</p>
+<div class="sp-voice" role="radiogroup" aria-label="Zakończenie filmu">
+    @foreach (var (key, text) in Endings.Where(e => !Compact || e.Key != SpotEnding.Comment))
+    {
+        var ending = key;
+        var hint = ending == SpotEnding.Signup && _closed ? "Zapisy są jeszcze zamknięte. Pokaż ten film dopiero po ich otwarciu." : text;
+        <button type="button" role="radio" aria-checked="@(_ending == ending ? "true" : "false")" class="@(_ending == ending ? "on" : "")" @onclick="() => _ending = ending">
+            <b>„@SpotCatalog.EndingLabel(ending)”</b><span>@hint</span>
+        </button>
+    }
+</div>
 <p class="small text-muted mb-0 mt-1">9:16 pasuje wszędzie: do Rolek, Relacji i aktualności (napisy mieszczą się też po przycięciu). 4:5 zajmuje w aktualnościach cały kadr.</p>
 
 @code {
@@ -63,7 +72,15 @@
         ("", "Sama muzyka", "Bez głosu, najszybciej."),
     ];
 
-    private bool _busy, _signup, _closed, _ok;
+    private static readonly (SpotEnding Key, string Text)[] Endings =
+    [
+        (SpotEnding.Demo, "Do reklamy: przycisk prowadzi do demo."),
+        (SpotEnding.Signup, "Do reklamy, gdy zapisy są otwarte."),
+        (SpotEnding.Comment, "Na rolkę bez reklamy: za komentarz DEMO link przychodzi w wiadomości."),
+    ];
+
+    private bool _busy, _closed, _ok;
+    private SpotEnding _ending;
     private string _mode = "";
     private string? _message, _voiceOff, _crewOff;
     private int _id;
@@ -72,7 +89,7 @@
     {
         _made = await Spots.MadeAsync();
         _closed = (await Registration.GetAsync()).Closed;
-        _signup = !_closed;
+        _ending = _closed ? SpotEnding.Demo : SpotEnding.Signup;
         _voiceOff = await Spots.VoiceUnavailableAsync();
         _crewOff = await Spots.CrewUnavailableAsync();
         _mode = _voiceOff is not null ? "" : _crewOff is null ? "ekipa" : "lektor";
@@ -81,7 +98,13 @@
     private async Task MakeAsync(string key, string aspect)
     {
         _busy = true;
-        var (id, error) = await Spots.CreateAsync(key, aspect, _signup, voice: _mode.Length > 0, crew: _mode == "ekipa");
+        // „Napisz DEMO” ma sens tylko wtedy, gdy ktoś (reguła) odpowie na komentarz.
+        if (_ending == SpotEnding.Comment && await Hub.DemoAsync() is not { On: true, Rule.Enabled: true })
+        {
+            (_busy, _ok, _message) = (false, false, "Odpowiedź na komentarz DEMO jest wyłączona, więc nikt nie dostałby linku. Włącz ją w Marketing → Ustawienia → Automat i spróbuj ponownie.");
+            return;
+        }
+        var (id, error) = await Spots.CreateAsync(key, aspect, _ending, voice: _mode.Length > 0, crew: _mode == "ekipa");
         _made = await Spots.MadeAsync();
         _busy = false;
         (_ok, _id, _message) = (error is null, id, error ?? _mode switch

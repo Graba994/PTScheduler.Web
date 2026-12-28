@@ -569,7 +569,7 @@ public class CrewJobHandler(IDbContextFactory<PortalDbContext> dbFactory, Studio
         {
             var meeting = (await crew.OpenAsync(m => StudioVideos.SaveCrewAsync(dbFactory, v.Id, m), force: true))!;
             var k = await studio.KnowledgeAsync();
-            var text = await crew.NarrationAsync(meeting, spot.Spot, spot.Signup, k is null ? null : StudioService.ForPrompt(k, false), v.ReviewComment,
+            var text = await crew.NarrationAsync(meeting, spot.Spot, spot.Ending, k is null ? null : StudioService.ForPrompt(k, false), v.ReviewComment,
                 v.ReviewComment is null ? null : scenes.Select(s => s.Text).ToList(), StudioMedia.Expressive(await media.VoiceAsync()), ct);
             for (var i = 0; i < scenes.Count && i < text.Lines.Count; i++)
             {

@@ -86,7 +86,7 @@ public class StudioCrewTests
         var snapshots = new List<int>();
         var thinking = new List<string>();
         var m = (await crew.OpenAsync(x => { snapshots.Add(x.Remarks.Count); thinking.AddRange(x.Thinking); return Task.CompletedTask; }))!;
-        var text = await crew.NarrationAsync(m, Film, signup: false, null, null, null, expressive: true, default);
+        var text = await crew.NarrationAsync(m, Film, SpotEnding.Demo, null, null, null, expressive: true, default);
 
         text.Lines.Should().Equal(Good);
         text.Speech[0].Should().Be("[playful] " + Good[0]);
@@ -108,9 +108,9 @@ public class StudioCrewTests
         var bad = new[] { "Klient odwołuje trening, a Ty masz pustą godzinę, telefon w ręku i dwadzieścia wiadomości do napisania przed kolacją", "Hantly da znać 5 osobom", "Zarejestruj się w Hantly" };
         var (crew, router) = await Build((_, s, _) => Table(s, bad, score: 5));
         var m = (await crew.OpenAsync())!;
-        var text = await crew.NarrationAsync(m, Film, false, null, null, null, false, default);
-        var slots = C.Slots(Film, false);
-        C.Problems(text.Lines, slots, false).Should().BeEmpty();
+        var text = await crew.NarrationAsync(m, Film, SpotEnding.Demo, null, null, null, false, default);
+        var slots = C.Slots(Film, SpotEnding.Demo);
+        C.Problems(text.Lines, slots, SpotEnding.Demo).Should().BeEmpty();
         text.Lines[0].Should().Be(slots[0].Draft, "za długa linia wraca do sprawdzonej wersji");
         text.Lines[1].Should().NotContain("5");
         text.Lines[^1].Should().NotContain("Zarejestruj");
@@ -123,10 +123,10 @@ public class StudioCrewTests
     {
         var (crew, router) = await Build((_, s, _) => Table(s), cost: 0.4m, v => v[K.StudioCrewMaxUsd] = "0.5");
         var m = (await crew.OpenAsync())!;
-        var text = await crew.NarrationAsync(m, Film, false, null, null, null, true, default);
+        var text = await crew.NarrationAsync(m, Film, SpotEnding.Demo, null, null, null, true, default);
         router.Calls.Should().HaveCountLessThan(6);
         m.Minutes.Note.Should().Contain("limitu 0.50 $", "widać, czemu rozmowa się urwała");
-        C.Problems(text.Lines, C.Slots(Film, false), false).Should().BeEmpty();
+        C.Problems(text.Lines, C.Slots(Film, SpotEnding.Demo), SpotEnding.Demo).Should().BeEmpty();
     }
 
     [Fact]
@@ -134,7 +134,7 @@ public class StudioCrewTests
     {
         var (crew, _) = await Build((_, _, _) => null);
         var m = (await crew.OpenAsync())!;
-        (await crew.NarrationAsync(m, Film, true, null, null, null, true, default)).Lines.Should().Equal(C.Slots(Film, true).Select(s => s.Draft));
+        (await crew.NarrationAsync(m, Film, SpotEnding.Signup, null, null, null, true, default)).Lines.Should().Equal(C.Slots(Film, SpotEnding.Signup).Select(s => s.Draft));
         m.Minutes.Note.Should().Contain("sprawdzony tekst");
     }
 
@@ -200,7 +200,7 @@ public class StudioCrewTests
         var fixedLines = new[] { "Klient odwołuje trening?", "Your termin w Hantly może wziąć ktoś inny.", new string('a', 200) };
         var (crew, _) = await Build((_, s, _) => s.Contains("Teraz jesteś korektorem") ? new { say = "Literówka w pierwszej linii.", lines = fixedLines } : Table(s, typo));
         var m = (await crew.OpenAsync())!;
-        var text = await crew.NarrationAsync(m, Film, false, null, null, null, false, default);
+        var text = await crew.NarrationAsync(m, Film, SpotEnding.Demo, null, null, null, false, default);
         text.Lines.Should().Equal(fixedLines[0], typo[1], typo[2]);
         m.Minutes.Remarks[^1].Should().BeEquivalentTo(new { Role = C.Critic, Phase = "Korekta", Say = "Literówka w pierwszej linii." });
     }
@@ -211,7 +211,7 @@ public class StudioCrewTests
         var tagged = new[] { "[confident] Klient odwołuje trening?", "Confident: W Hantly ktoś inny może już wziąć ten termin.", "(warmly) Zobacz demo, zajrzyj od razu." };
         var (crew, _) = await Build((_, s, _) => s.Contains("Ustaw lektora") ? new { say = "Zaczynam [playful], potem confident.", speech = tagged } : Table(s, tagged));
         var m = (await crew.OpenAsync())!;
-        var text = await crew.NarrationAsync(m, Film, false, null, null, null, true, default);
+        var text = await crew.NarrationAsync(m, Film, SpotEnding.Demo, null, null, null, true, default);
         text.Lines.Should().Equal(Good);
         text.Speech.Should().Equal("[confident] " + Good[0], "[confident] " + Good[1], "[warmly] " + Good[2]);
         C.FromJson(C.ToJson(m.Minutes))!.Remarks[^1].Say.Should().Be("Zaczynam żartobliwie, potem pewnie.");
@@ -228,20 +228,24 @@ public class StudioCrewTests
     [Fact]
     public void English_word_in_a_line_is_a_problem()
     {
-        var slots = C.Slots(Film, false);
+        var slots = C.Slots(Film, SpotEnding.Demo);
         var lines = slots.Select(x => x.Draft).ToList();
         lines[0] = "Your klient odwołuje?";
-        C.Problems(lines, slots, false).Should().ContainSingle().Which.Should().Contain("your");
+        C.Problems(lines, slots, SpotEnding.Demo).Should().ContainSingle().Which.Should().Contain("your");
     }
 
-    public static TheoryData<string, bool> Endings => new() { { "glowny", false }, { "glowny", true }, { "grupowe", false }, { "online", true }, { "odwolanie", true }, { "pakiet", false }, { "grafik", true } };
+    public static TheoryData<string, SpotEnding> Endings => new()
+    {
+        { "glowny", SpotEnding.Demo }, { "glowny", SpotEnding.Signup }, { "glowny", SpotEnding.Comment }, { "strona", SpotEnding.Demo }, { "strona", SpotEnding.Signup }, { "strona", SpotEnding.Comment },
+        { "grupowe", SpotEnding.Demo }, { "online", SpotEnding.Signup }, { "odwolanie", SpotEnding.Signup }, { "odwolanie", SpotEnding.Comment }, { "pakiet", SpotEnding.Demo }, { "pakiet", SpotEnding.Comment }, { "grafik", SpotEnding.Signup },
+    };
 
     [Theory, MemberData(nameof(Endings))]
-    public void Catalogue_text_passes_the_same_rules_as_the_crew(string key, bool signup)
+    public void Catalogue_text_passes_the_same_rules_as_the_crew(string key, SpotEnding ending)
     {
         var spot = SpotCatalog.Find(key)!;
-        var slots = C.Slots(spot, signup);
-        C.Problems([.. slots.Select(s => s.Draft)], slots, signup).Should().BeEmpty();
+        var slots = C.Slots(spot, ending);
+        C.Problems([.. slots.Select(s => s.Draft)], slots, ending).Should().BeEmpty();
         slots.Should().OnlyContain(s => s.Shows.Length > 10 && s.MaxChars >= 25);
     }
 

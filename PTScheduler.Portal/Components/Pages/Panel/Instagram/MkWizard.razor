@@ -332,7 +332,7 @@
     private string CtaLabel => _c.Goal switch { "demo" => "Dowiedz się więcej", _ => "Zarejestruj się" };
 
     private static string FilmNote(StudioVideo f) => SpotCatalog.FromOrigin(f.Origin) is { } r
-        ? $"{SpotCatalog.AspectLabel(r.Aspect)} · gotowa reklama · {r.Spot.Who.ToLowerInvariant()}" : "9:16 · ze Studia";
+        ? $"{SpotCatalog.AspectLabel(r.Aspect)} · gotowa reklama · {r.Spot.Who.ToLowerInvariant()}{(r.Ending == SpotEnding.Comment ? " · kończy się „Napisz DEMO” — lepsza na zwykłą rolkę" : "")}" : "9:16 · ze Studia";
 
     private void PickGoal(string key)
     {
@@ -384,7 +384,7 @@
             .OrderByDescending(v => v.Id).Take(20).ToListAsync();
         // Główna kampania: podpowiadamy główny film, jeśli jest już zaakceptowany (do zmiany w kroku „Kreacja”).
         if (_c is { Id: 0, Template: CampaignService.Poland, FilmId: null })
-            _c.FilmId = _films.FirstOrDefault(f => SpotCatalog.FromOrigin(f.Origin) is { Spot.Main: true, Spot.Audience: "personalni" })?.Id;
+            _c.FilmId = _films.FirstOrDefault(f => SpotCatalog.FromOrigin(f.Origin) is { Spot.Key: "glowny", Ending: not SpotEnding.Comment })?.Id;
         if (_c.PromotionId is int pid) _promotion = await db.AdPromotions.AsNoTracking().FirstOrDefaultAsync(p => p.Id == pid);
         _sets = _promotion is null ? [] : await Campaigns.SetStatsAsync(_promotion);
         _room = await Campaigns.RoomAsync(_c.Id == 0 ? null : _c.Id);

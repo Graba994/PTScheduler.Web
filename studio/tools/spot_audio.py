@@ -162,7 +162,8 @@ def build(spot):
     total, sec = c, c / FPS
     fr = lambda f: f / FPS
     m, drums = Mix(sec + 0.01), Mix(sec + 0.01)   # stopa osobno: reszta pod nią przygasa
-    drop, last = starts[1], starts[-1]          # muzyka „wchodzi” z drugą sceną
+    # muzyka „wchodzi” z drugą sceną, a w filmie o stronie — z pierwszą zmianą stylu
+    drop, last = scenes[0]["styles"][1]["at"] if scenes[0]["kind"] == "site" else starts[1], starts[-1]
     beat = BEAT / FPS
 
     # — przed dropem: napięcie, tykanie, pusty bas —
@@ -217,6 +218,15 @@ def build(spot):
                 fx.add(pop({"pack": 76 - 4 * k, "work": 72 + 4 * k}.get(s["ui"], 76)), a + fr(h) + .03, .34, 0, .15)
         if s["kind"] == "brand":
             for k in range(4): fx.add(stab([69 + [0, 3, 7, 12][k], 76 + [0, 3, 7, 12][k]], .5), a + k * beat, .9, (-.4, .4)[k % 2], .4); fx.add(tap(), a + k * beat, .4)
+        if s["kind"] == "site":
+            for k, st in enumerate(s["styles"]):
+                at = st["at"]
+                fx.add(plate(k, 1.15 if k == 0 else .8), a + fr(at + (9 if k == 0 else 15)), .62 if k == 0 else .3, -.2, .25)   # sprzęt ląduje
+                if at: fx.add(whoosh(), a + fr(at) - .1, .5, .3, .2); fx.add(stab([69 + [0, 3, 7, 12][k], 76 + [0, 3, 7, 12][k]], .5), a + fr(at), .8, .2, .4)
+            for st in s["steps"][1:]: fx.add(whoosh(), a + fr(st["at"]) - .12, .42, -.3, .2)
+            for k, o in enumerate(s["offers"]): fx.add(pop(72 + 4 * k), a + fr(o["at"]) + .02, .4, -.2, .2)
+            for h in s["taps"]: fx.add(tap(), a + fr(h), .5, .1)
+            for k, x in enumerate((76, 81, 84, 88)): fx.add(bell(x), a + fr(s["visit"][-1] + 2 + k * 3), .2, .1, .4)   # zarezerwowane
         if s["kind"] == "cta":
             fx.add(pop(81), a + fr(22), .34, 0, .2)
             for k, x in enumerate((76, 81, 84)): fx.add(bell(x), a + fr(24 + k * 3), .15, .2, .4)

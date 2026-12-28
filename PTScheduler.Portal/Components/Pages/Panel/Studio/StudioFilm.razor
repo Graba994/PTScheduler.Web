@@ -98,7 +98,7 @@ else
                 }
                 <div class="pp-card">
                     <h2 class="pp-card-title mb-1">Gotowa reklama</h2>
-                    <p class="pp-card-sub mb-2">@spot.Spot.Who · @SpotCatalog.AspectLabel(spot.Aspect) · @spot.Spot.Seconds.ToString("0") s · zakończenie: @(spot.Signup ? "Zacznij za darmo" : "Zobacz demo")</p>
+                    <p class="pp-card-sub mb-2">@spot.Spot.Who · @SpotCatalog.AspectLabel(spot.Aspect) · @spot.Spot.Seconds.ToString("0") s · zakończenie: @SpotCatalog.EndingLabel(spot.Ending)</p>
                     <p class="mb-2">@spot.Spot.Text</p>
                     <p class="small text-muted mb-0">Ekrany pochodzą z konta demo, muzyka jest własna. Inny format, zakończenie albo wersję @(spot.Voice ? "bez lektora" : "z lektorem") zamówisz w „Utwórz → Gotowa reklama”.</p>
                 </div>
