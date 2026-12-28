@@ -1,0 +1,50 @@
+@* 30 sekund z prawdziwej aplikacji (nagranie ekranów na przykładowych danych, bez lektora). Film: studio/src/tour/Tour.tsx,
+   opis renderu w studio/README.md. Podpisy są w HTML, nie w obrazie: czytnik ekranu je czyta, a dotknięcie przewija film do rozdziału. *@
+<section class="hf" id="film" aria-labelledby="hf-title">
+    <div class="hs-wrap hf-grid">
+        <div class="hf-head">
+            <div class="hs-kicker">30 sekund z aplikacji</div>
+            <h2 id="hf-title">Od wolnej godziny do&nbsp;postępów klienta</h2>
+        </div>
+        <ol class="hf-steps">
+            @for (var i = 0; i < Chapters.Length; i++)
+            {
+                var c = Chapters[i];
+                <li class="@(i == 0 ? "is-now" : null)" data-hf-at="@c.At.ToString(System.Globalization.CultureInfo.InvariantCulture)" data-role="@c.Role">
+                    <button type="button" aria-label="@($"Pokaż w filmie: {c.Title}")" disabled><i></i></button>
+                    <b>@c.Title</b>
+                    <span>@c.Text</span>
+                </li>
+            }
+        </ol>
+        <div class="hf-phone">
+            <span class="hf-role">@Chapters[0].Role</span>
+            <div>
+                <video width="780" height="1688" muted loop playsinline preload="none" poster="/img/lp/film-hantly.webp"
+                       aria-label="Nagranie ekranu: klientka rezerwuje trening, trener widzi go w grafiku, klientka ćwiczy z planem i sprawdza postępy">
+                    <source src="/img/lp/film-hantly.webm" type="video/webm" />
+                    <source src="/img/lp/film-hantly.mp4" type="video/mp4" />
+                </video>
+                <button type="button" class="hf-play" aria-label="Odtwórz film" hidden><i class="bi bi-play-fill"></i></button>
+            </div>
+        </div>
+        <small class="hf-note">Prawdziwe ekrany aplikacji, przykładowe dane.@(PlansFrom is { } name ? $" Plany treningowe są w planach od {name} wzwyż." : "")</small>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<Plan> Plans { get; set; } = [];
+
+    /// <summary>Rozdziały filmu; sekundy muszą się zgadzać z CHAPTERS w studio/src/tour/Tour.tsx (pilnuje tego test).</summary>
+    public static readonly (double At, string Role, string Title, string Text)[] Chapters =
+    [
+        (0, "Telefon nowej klientki", "Klientka wybiera termin", "Otwiera Twój link i zajmuje wolną godzinę."),
+        (9, "Telefon trenera", "Widzisz ją w grafiku", "Rezerwacja sama trafia do kalendarza."),
+        (13.5, "Telefon stałej klientki", "Termin i pakiet ma pod ręką", "Nie musi pytać, ile treningów jej zostało."),
+        (17.5, "Telefon stałej klientki", "Ćwiczy z Twoim planem", "Odhacza serie i zapisuje, jak poszło."),
+        (25.5, "Telefon stałej klientki", "Sprawdza postępy", "Wykres rośnie z każdym zapisanym treningiem.")
+    ];
+
+    private string? PlansFrom => Plans.All(p => p.TrainingPlansEnabled) ? null
+        : Plans.Where(p => p.TrainingPlansEnabled).OrderBy(p => p.MonthlyPrice).FirstOrDefault()?.Name;
+}

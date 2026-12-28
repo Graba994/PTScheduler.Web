@@ -231,7 +231,7 @@ else
                             <span class="small text-muted ms-1">— asystent widzi tylko nazwy kolumn, bez danych klientów.</span>
                         }
                         <div class="imp-sum">
-                            <span class="ok"><b>@ok</b> gotowych do dodania</span>
+                            <span class="ok"><b>@ok</b> @(PTScheduler.Web.Services.AssistantTipsService.Plural(ok, "gotowy", "gotowe", "gotowych")) do dodania</span>
                             @if (_impCandidates.Count > ok) { <span class="warn"><b>@(_impCandidates.Count - ok)</b> do pominięcia</span> }
                         </div>
                         <div class="table-responsive">

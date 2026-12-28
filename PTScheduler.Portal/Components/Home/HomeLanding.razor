@@ -3,6 +3,7 @@
 @inject AssistantService Assistant
 @inject RegistrationLockService Lock
 @inject PromotionService Promos
+@inject PTScheduler.Portal.Services.Social.LandingAngleService Angles
 
 <PageTitle>Hantly — zapisy online i aplikacja dla trenerów personalnych</PageTitle>
 <SeoMeta Title="Hantly — zapisy online i aplikacja dla trenerów personalnych" Path="/" Organization="true"
@@ -12,9 +13,10 @@
     <section class="hs-intro" id="rezerwacja" aria-labelledby="hs-title">
         <div class="hs-wrap hs-grid">
             <div class="hs-lead">
-                <div class="hs-kicker">Aplikacja dla trenerów personalnych</div>
+                <div class="hs-kicker">@(Angle?.Kicker ?? "Aplikacja dla trenerów personalnych")</div>
                 <h1 id="hs-title">
                     @if (CustomTitle is { } title) { @title }
+                    else if (Angle is { } fit) { <text>@fit.Title <em>@fit.Accent</em></text> }
                     else { <text>Klienci zapisują się sami. <em>Ty trenujesz.</em></text> }
                 </h1>
                 <p>@HeroSubtitle</p>
@@ -52,7 +54,7 @@
                 }
             </div>
             <div class="hx-pair" aria-label="Ekrany aplikacji na danych demonstracyjnych" role="group">
-                @foreach (var screen in Day.Take(2))
+                @foreach (var screen in HeroScreens)
                 {
                     <a href="@screen.Image" data-hx-zoom aria-label="Powiększ widok · @screen.Role">
                         <span>@screen.Role <i class="bi bi-arrows-angle-expand"></i></span>
@@ -66,7 +68,15 @@
         <form method="dialog"><button aria-label="Zamknij podgląd"><i class="bi bi-x-lg"></i></button></form>
         <img alt="" />
     </dialog>
-    <nav class="hx-nav hs-wrap" aria-label="Poznaj aplikację"><a href="#zapisy">Zapisy online</a><a href="#marka">Twoja marka</a><a href="#funkcje">Dzień trenera</a><a href="#cennik">Cennik</a><a href="#ai">Asystent AI</a><a href="#cwiczenia">Plany i mięśnie</a><a href="#czas">Kalkulator</a></nav>
+    <nav class="hx-nav hs-wrap" aria-label="Poznaj aplikację"><a href="#zapisy">Zapisy online</a><a href="#marka">Twoja marka</a><a href="#funkcje">Dzień trenera</a><a href="#cennik">Cennik</a><a href="#przenosiny">Przenosiny</a><a href="#szablony">Strona trenera</a><a href="#grupy">Zajęcia grupowe</a><a href="#cwiczenia">Plany i mięśnie</a></nav>
+    <HomeFilm Plans="_plans" />
+    @* Kto przyszedł z reklamy o konkretnej rzeczy, widzi ją zaraz po filmie — sekcja nie powtarza się niżej. *@
+    @switch (First)
+    {
+        case "grupy": <HomeGroups Open="true" /> break;
+        case "strona": <HomeSite /> break;
+        case "przenosiny": <HomeSwitch Open="true" /> break;
+    }
     <div class="hx-flow">
     <section class="hx-booking" id="zapisy">
         <div class="hs-wrap hr-stage">
@@ -165,11 +175,12 @@
         </div>
     </section>
     </div>
-    <section class="hs-wrap hx-tour" id="funkcje" aria-labelledby="hx-day">
+    <section class="hs-wrap hx-tour hx-fold" id="funkcje" aria-labelledby="hx-day">
         <div>
             <div class="hs-kicker">Dzień z Hantly</div>
             <h2 id="hx-day">Co widzisz Ty,<br />a co Twój klient?</h2>
-            <div class="hx-steps">
+            <button type="button" class="hx-fold-btn" aria-expanded="false" data-more="Pokaż dzień godzina po godzinie" data-less="Zwiń dzień"><span>Pokaż dzień godzina po godzinie</span> <i class="bi bi-chevron-down"></i></button>
+            <div class="hx-steps hx-fold-part">
                 @foreach (var step in Day)
                 {
                     <a href="@step.Image" data-hx-step data-alt="@step.Alt" data-role="@step.Role" aria-current="@(step == Day[0] ? "step" : "false")">
@@ -178,7 +189,7 @@
                 }
             </div>
         </div>
-        <div class="hx-show">
+        <div class="hx-show hx-fold-part">
             <a href="@Day[0].Image" data-hx-zoom>
                 <img src="@Day[0].Image" alt="@Day[0].Alt" width="780" height="1688" loading="lazy" />
                 <span aria-live="polite">@Day[0].Role</span><i class="bi bi-arrows-angle-expand"></i>
@@ -298,7 +309,9 @@
     </div>
 </section>
 
-    <section class="hs-wrap hs-proof" id="szablony">
+    @if (First != "przenosiny") { <HomeSwitch /> }
+
+    <section class="hs-wrap hs-proof">
         <div class="hs-visual">
             <img class="hs-training" src="/img/lp/studio-hantly.jpg" width="1672" height="941" loading="lazy" alt="" />
             <div class="hs-handset">
@@ -311,24 +324,15 @@
             <p>Klient otwiera Twój link i dodaje aplikację do ekranu telefonu bez pobierania jej ze sklepu.</p>
             <p>Po treningu wraca do planu, sprawdza ćwiczenia i zapisuje wyniki. Na kolejnym spotkaniu oboje widzicie, co się zmieniło.</p>
             <a class="hs-link" href="#marka">Wypróbuj własne logo i kolory <i class="bi bi-arrow-up"></i></a>
-            <details class="hs-styles">
-                <summary>Obejrzyj przykładowe strony trenerów</summary>
-                <div>
-                    @foreach (var t in HomeShared.Templates.Take(3))
-                    {
-                        <a href="@($"/img/templates/{t.Key}.jpg")" target="_blank" rel="noopener">
-                            <img src="@($"/img/templates/{t.Key}.jpg")" loading="lazy" alt="" />
-                            @t.Name <i class="bi bi-arrow-up-right"></i>
-                        </a>
-                    }
-                </div>
-            </details>
             @if (DemoOn)
             {
                 <a class="hs-link" href="/demo?jako=klient" data-enhance-nav="false">Sprawdź widok klienta <i class="bi bi-arrow-up-right"></i></a>
             }
         </div>
     </section>
+
+    @if (First != "strona") { <HomeSite /> }
+    @if (First != "grupy") { <HomeGroups /> }
 
     <section class="hs-wrap hs-work" id="ai">
         <div id="dzien">
@@ -440,6 +444,8 @@
         </div>
     </section>
 
+<HomeAuthor Info="_author" />
+
 <section class="hs-wrap hs-faq" id="faq">
     <div><div class="hs-kicker">Pytania i odpowiedzi</div><h2>Przed pierwszym zapisem</h2>
         <a class="hs-link" href="mailto:kontakt@@hantly.pl">kontakt@@hantly.pl <i class="bi bi-arrow-up-right"></i></a>
@@ -539,9 +545,6 @@
         ("Kto może wpaść o 16?", "O tej porze najczęściej ćwiczą Marta i Paweł. Możesz zaprosić ich na dzisiejszy trening."),
         ("Jak zaprosić Martę?", "„Cześć, Marta! Zwolniła mi się dziś szesnasta. Chcesz wpaść wcześniej czy zostajemy przy piątku?”")
     ];
-    // Początki scen w milisekundach, 134 klatki na scenę przy 30 kl./s.
-
-
     private Dictionary<string, string> _settings = new();
     private RegistrationLockService.LockState _lock = RegistrationLockService.Evaluate(new Dictionary<string, string>(), DateTime.UtcNow);
     /// <summary>Garmin włączony globalnie w Portalu — wtedy sekcja o zegarkach i pozycja w cenniku.</summary>
@@ -602,10 +605,20 @@
     private string? CustomTitle =>
         _settings.TryGetValue(SiteSettingsService.Keys.HeroTitle, out var t) && !string.IsNullOrWhiteSpace(t) && t != SiteSettingsService.DefaultHeroTitle ? t : null;
 
+    private PTScheduler.Portal.Services.Social.LandingAngle? _angle;
+    private SiteAuthor? _author;
+    /// <summary>Wariant nagłówka z reklamy; własny tytuł właściciela z Panelu ma pierwszeństwo.</summary>
+    private PTScheduler.Portal.Services.Social.LandingAngle? Angle => CustomTitle is null ? _angle : null;
+    private string? First => _angle?.First;
+
+    private IEnumerable<(string Role, string Image, string Alt)> HeroScreens =>
+        Angle is { } a ? a.Screens.Select(s => (s.Role, s.Image, s.Alt)) : Day.Take(2).Select(d => (d.Role, d.Image, d.Alt));
+
     private string HeroSubtitle
     {
         get
         {
+            if (Angle is { } fit) return fit.Lead;
             var custom = _s(SiteSettingsService.Keys.HeroSubtitle, "");
             const string oldDefault = "Grafik i rezerwacje online, karnety, płatności, czat z klientem i plany treningowe — w jednej aplikacji pod Twoją marką. Klienci instalują ją na telefonie jak zwykłą apkę.";
             return string.IsNullOrWhiteSpace(custom) || custom == oldDefault
@@ -621,6 +634,9 @@
 
     /// <summary>Po „Wyślij mi link”: /?link=wyslany (albo =blad) — komunikat zamiast formularza.</summary>
     [SupplyParameterFromQuery(Name = "link")] public string? LinkSent { get; set; }
+    /// <summary>Wariant strony wprost z adresu: /?dla=grupy (link w bio, reklama spoza Panelu).</summary>
+    [SupplyParameterFromQuery(Name = "dla")] public string? ForWho { get; set; }
+    [SupplyParameterFromQuery(Name = "src")] public string? Src { get; set; }
 
     private string _s(string key, string fallback = "") =>
         _settings.TryGetValue(key, out var val) && !string.IsNullOrWhiteSpace(val) ? val : fallback;
@@ -638,6 +654,8 @@
             SiteSettingsService.Keys.CtaButton, SiteSettingsService.Keys.DemoEnabled, SiteSettingsService.Keys.GarminEnabled);
         _garmin = _settings.GetValueOrDefault(SiteSettingsService.Keys.GarminEnabled) == "true";
         _lock = await Lock.GetAsync();
+        _angle = await Angles.ForAsync(ForWho, Src);
+        _author = await SiteAuthor.LoadAsync(Settings);
         _sms = await Settings.PlatformSmsOnAsync();
         _trialPlanId = await Settings.GetAsync(SiteSettingsService.Keys.TrialPlanId);
 

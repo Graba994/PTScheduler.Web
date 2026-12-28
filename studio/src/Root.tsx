@@ -4,6 +4,7 @@ import { sceneLayout } from "./common";
 import { FPS, Timeline } from "./types";
 import { AdShort } from "./ad/AdShort";
 import { PromoPost, PromoPostProps } from "./ad/PromoPost";
+import { TOUR, Tour } from "./tour/Tour";
 import { Spot, SpotProps, spotFrames, spotOf, spotSize } from "./spot/Spot";
 
 type AdProps = { episodeId: string; timeline?: Timeline; assetBase?: string };
@@ -40,6 +41,8 @@ export const RemotionRoot: React.FC = () => (
       defaultProps={{ spot: "glowny", aspect: "9x16" } as SpotProps}
       calculateMetadata={({ props }) => ({ durationInFrames: spotFrames(spotOf(props.spot)), ...spotSize(props.aspect) })}
     />
+    {/* Film na stronę hantly.pl: prawdziwe ekrany aplikacji, bez dźwięku */}
+    <Composition id="Tour" component={Tour} width={TOUR.width} height={TOUR.height} fps={FPS} durationInFrames={TOUR.frames} />
     {/* Grafika posta 4:5 */}
     <Still
       id="Post"

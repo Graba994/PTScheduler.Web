@@ -19,6 +19,12 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
         public const string CtaButton = "cta_button";
         /// <summary>Szablon strony głównej: „nowa” (domyślnie) albo „klasyczna”.</summary>
         public const string HomeTemplate = "home_template";
+        // „Kto to robi” na stronie głównej (SiteAuthor): widoczne dopiero po włączeniu i wypełnieniu przez właściciela.
+        public const string AuthorOn = "author_on";
+        public const string AuthorName = "author_name";
+        public const string AuthorText = "author_text";
+        public const string AuthorPhoto = "author_photo";
+        public const string AuthorPhotoVersion = "author_photo_version";
         public const string SmtpHost = "smtp_host";
         public const string SmtpPort = "smtp_port";
         public const string SmtpUser = "smtp_user";

@@ -29,6 +29,8 @@ public partial class LinkService(IDbContextFactory<PortalDbContext> dbFactory, I
     public static readonly (string Path, string Label)[] Targets =
     [
         ("/register", "Rejestracja (kreator)"), ("/", "Strona główna"), ("/#cennik", "Cennik"), ("/#funkcje", "Funkcje"),
+        ("/?dla=grupy", "Strona główna · zajęcia grupowe"), ("/?dla=online", "Strona główna · trenerzy online"),
+        ("/?dla=strona", "Strona główna · strona trenera"), ("/?dla=excel", "Strona główna · koniec z Excelem"),
         ("/aplikacja-dla-trenera-personalnego", "Dla trenera personalnego")
     ];
 

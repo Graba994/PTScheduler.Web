@@ -27,6 +27,8 @@
 
 <SearchEngineCard />
 
+<AuthorCard />
+
 <EditForm Model="_form" OnValidSubmit="Save" FormName="homepage">
     <div class="card border-0 shadow-sm mb-4" id="szablon">
         <div class="card-header pp-card-header"><span class="pp-icon pp-icon-sm"><i class="bi bi-layout-text-window-reverse"></i></span>Szablon strony głównej</div>
@@ -131,6 +133,16 @@
                 <div class="col-md-6">
                     <label class="form-label small fw-semibold">URL przycisku CTA</label>
                     <input class="form-control" @bind="_form.HeroCtaUrl" />
+                </div>
+            </div>
+            <div class="mt-3 p-3 rounded-3 bg-light small" id="warianty">
+                <b>Nagłówek pasuje do reklamy.</b> Kto przyjdzie z kampanii o konkretnej rzeczy, zobaczy o niej pierwsze zdanie i ekrany. Dzieje się to samo, na podstawie szablonu kampanii i filmu.
+                Zwykłe wejścia widzą nagłówek podstawowy@(_form.HeroTitle.Length > 0 && _form.HeroTitle != SiteSettingsService.DefaultHeroTitle ? ". Teraz masz własny tytuł, więc wszyscy widzą właśnie jego" : "").
+                <div class="d-flex flex-wrap gap-2 mt-2">
+                    @foreach (var a in PTScheduler.Portal.Services.Social.LandingAngles.All)
+                    {
+                        <a class="btn btn-outline-secondary btn-sm" href="@($"/?dla={a.Key}")" target="_blank" rel="noopener">@a.Label <i class="bi bi-box-arrow-up-right"></i></a>
+                    }
                 </div>
             </div>
         </div>

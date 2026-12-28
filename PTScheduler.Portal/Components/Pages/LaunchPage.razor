@@ -4,6 +4,7 @@
 @inject PublicDemoService Demo
 @inject PromotionService Promos
 @inject NavigationManager Nav
+@inject PTScheduler.Portal.Services.Social.LandingAngleService Angles
 
 @* Zapisy trenerów zamknięte (Panel → Strona publiczna → Zapisy): odliczanie do otwarcia, lista „powiadom mnie”, kod zaproszenia
    i konto testowe. Gdy zapisy są otwarte — przekierowanie do kreatora. ?podglad=1 — podgląd dla administratora. *@
@@ -15,9 +16,9 @@
     <section class="st-hero">
         <div class="lp-container st-inner">
             <span class="st-mascot" aria-hidden="true">@((MarkupString)BrandArt.MascotSvg("celebrate", SeasonAccessory(DateTime.UtcNow)))</span>
-            <span class="st-eyebrow"><i class="bi bi-rocket-takeoff"></i>Zapisy dla trenerów</span>
+            <span class="st-eyebrow"><i class="bi bi-rocket-takeoff"></i>@(_angle?.Kicker ?? "Zapisy dla trenerów")</span>
             <h1>@_state.Title</h1>
-            <p class="st-lead">@_state.Text</p>
+            <p class="st-lead">@Lead</p>
 
             @if (_state.OpensAt is DateTime opens && opens > DateTime.UtcNow)
             {
@@ -103,6 +104,12 @@
     [SupplyParameterFromQuery(Name = "src")] public string? SrcQuery { get; set; }
     [SupplyParameterFromQuery(Name = "podglad")] public string? Preview { get; set; }
     [SupplyParameterFromQuery(Name = "promo")] public string? PromoQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "dla")] public string? ForWho { get; set; }
+
+    /// <summary>Reklama, z której ktoś przyszedł: na liście widzi to samo, co obiecał film (własny tekst z Panelu ma pierwszeństwo).</summary>
+    private PTScheduler.Portal.Services.Social.LandingAngle? _angle;
+    private string Lead => _angle is { } a && _state.Text == RegistrationLockService.DefaultText
+        ? $"{a.Lead} Zostaw e-mail, a damy znać, gdy otworzymy zapisy." : _state.Text;
 
     private PromotionService.Info? _offer;
 
@@ -123,6 +130,7 @@
             return;
         }
         _demo = await Demo.GetConfigAsync();
+        _angle = await Angles.ForAsync(ForWho, Src);
         _offer = await Promos.WaitlistOfferAsync();
     }
 

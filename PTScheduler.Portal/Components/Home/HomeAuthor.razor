@@ -1,0 +1,23 @@
+@* „Kto to robi” — tekst i zdjęcie właściciela z Panelu (Strona publiczna → Kto to robi). Bez wypełnionych danych sekcji nie ma. *@
+@if (Info is { Visible: true } a)
+{
+    <section class="hs-wrap hk @(a.HasPhoto ? "" : "is-plain")" id="kto" aria-labelledby="hk-title">
+        @if (a.HasPhoto)
+        {
+            <img src="@a.PhotoUrl" width="480" height="480" loading="lazy" alt="@a.Name" />
+        }
+        <div>
+            <div class="hs-kicker">Kto to robi</div>
+            <h2 id="hk-title">@a.Name</h2>
+            @foreach (var part in a.Paragraphs)
+            {
+                <p>@part</p>
+            }
+            <a class="hs-link" href="mailto:kontakt@@hantly.pl"><i class="bi bi-envelope"></i> Napisz do mnie: kontakt@@hantly.pl</a>
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter] public SiteAuthor? Info { get; set; }
+}

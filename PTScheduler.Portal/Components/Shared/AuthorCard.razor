@@ -1,0 +1,99 @@
+@inject SiteSettingsService Settings
+
+@* „Kto to robi” na stronie głównej: zdjęcie i kilka zdań od właściciela. Zapis niezależny od reszty formularza strony. *@
+<div class="card border-0 shadow-sm mb-4" id="kto">
+    <div class="card-header pp-card-header"><span class="pp-icon pp-icon-sm"><i class="bi bi-person-heart"></i></span>Kto to robi</div>
+    <div class="card-body">
+        <p class="text-muted small mb-3">Trenerzy chętniej ufają aplikacji, gdy widzą, kto za nią stoi. Dodaj zdjęcie i napisz kilka zdań od siebie. Sekcja pojawi się nad pytaniami i odpowiedziami.</p>
+        <div class="d-flex gap-3 flex-wrap flex-md-nowrap">
+            <div class="d-flex flex-column align-items-center gap-1 flex-shrink-0" style="width:120px">
+                @if (_photo.Length > 0)
+                {
+                    <img src="@($"{SiteAuthor.PhotoPath}?v={_photo}")" alt="Zdjęcie na stronę" style="width:112px;height:112px;border-radius:18px;object-fit:cover" />
+                }
+                else
+                {
+                    <div class="d-flex align-items-center justify-content-center text-muted bg-light border" style="width:112px;height:112px;border-radius:18px;font-size:2rem"><i class="bi bi-person"></i></div>
+                }
+                <label class="btn btn-link btn-sm p-0">
+                    @(_busy ? "Wgrywam…" : _photo.Length > 0 ? "Zmień zdjęcie" : "Dodaj zdjęcie")
+                    <InputFile OnChange="UploadAsync" accept="image/*" class="d-none" />
+                </label>
+                @if (_photo.Length > 0)
+                {
+                    <button type="button" class="btn btn-link btn-sm p-0 text-muted" @onclick="RemovePhotoAsync">Usuń zdjęcie</button>
+                }
+            </div>
+            <div class="flex-grow-1">
+                <label class="form-label small fw-semibold" for="author-name">Imię i nazwisko</label>
+                <input id="author-name" class="form-control mb-3" maxlength="@SiteAuthor.MaxName" @bind="_name" @bind:event="oninput" />
+                <label class="form-label small fw-semibold" for="author-text">Kilka zdań od Ciebie</label>
+                <textarea id="author-text" class="form-control" rows="5" maxlength="@SiteAuthor.MaxText" @bind="_text" @bind:event="oninput"
+                          placeholder="Np. skąd pomysł na Hantly, dla kogo je robisz i kto odpisuje na wiadomości."></textarea>
+                <div class="form-text small">Nowy wiersz zaczyna nowy akapit. Pod tekstem dodamy adres kontakt@@hantly.pl.</div>
+                <label class="form-check form-switch mt-3 mb-0">
+                    <input class="form-check-input" type="checkbox" @bind="_on" />
+                    <span class="form-check-label small fw-semibold">Pokaż na stronie</span>
+                </label>
+            </div>
+        </div>
+        @if (_error is not null) { <div class="alert alert-danger small py-2 mt-3 mb-0" role="alert">@_error</div> }
+        <div class="d-flex align-items-center gap-3 mt-3 flex-wrap">
+            <button type="button" class="btn btn-primary btn-sm" disabled="@_busy" @onclick="SaveAsync"><i class="bi bi-floppy me-1"></i>Zapisz sekcję</button>
+            <span class="small text-muted" role="status">@_info</span>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string _name = "", _text = "", _photo = "";
+    private bool _on, _busy;
+    private string? _info, _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var a = await SiteAuthor.LoadAsync(Settings);
+        (_on, _name, _text, _photo) = (a.Enabled, a.Name, a.Text, a.PhotoVersion);
+    }
+
+    private async Task SaveAsync()
+    {
+        _error = null;
+        if (_on && (string.IsNullOrWhiteSpace(_name) || string.IsNullOrWhiteSpace(_text)))
+        {
+            _info = null;
+            _error = "Żeby pokazać sekcję, wpisz imię i choć jedno zdanie.";
+            return;
+        }
+        await SiteAuthor.SaveAsync(Settings, _on, _name, _text);
+        _info = _on ? "Zapisano. Sekcja jest na stronie." : "Zapisano. Sekcja jest ukryta.";
+    }
+
+    // Przeglądarka sama zmniejsza zdjęcie (JPEG), więc na serwer idzie kilkadziesiąt KB.
+    private async Task UploadAsync(InputFileChangeEventArgs e)
+    {
+        (_error, _info, _busy) = (null, null, true);
+        try
+        {
+            if (!e.File.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+            {
+                _error = "To nie jest zdjęcie. Wybierz plik JPG, PNG albo WebP.";
+                return;
+            }
+            var small = await e.File.RequestImageFileAsync("image/jpeg", 960, 960);
+            await using var stream = small.OpenReadStream(3 * 1024 * 1024);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            _photo = await SiteAuthor.SetPhotoAsync(Settings, ms.ToArray());
+            _info = "Zdjęcie zapisane.";
+        }
+        catch (IOException) { _error = "Zdjęcie jest za duże nawet po zmniejszeniu. Wybierz mniejsze."; }
+        finally { _busy = false; }
+    }
+
+    private async Task RemovePhotoAsync()
+    {
+        _photo = await SiteAuthor.SetPhotoAsync(Settings, null);
+        _info = "Zdjęcie usunięte.";
+    }
+}

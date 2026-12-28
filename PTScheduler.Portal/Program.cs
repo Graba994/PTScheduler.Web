@@ -129,6 +129,7 @@ builder.Services.AddScoped<PTScheduler.Portal.Services.Social.FacebookClient>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.ThreadsClient>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.SocialService>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.LinkService>();
+builder.Services.AddScoped<PTScheduler.Portal.Services.Social.LandingAngleService>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.BioService>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Seo.SeoService>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.SocialReportService>();
@@ -1300,6 +1301,16 @@ app.MapGet("/media/trainers/{id}.jpg", async (string id, HttpContext ctx, SiteSe
     var jpeg = await FeaturedTrainers.GetPhotoAsync(siteSettings, id);
     if (jpeg is null) return Results.NotFound();
     ctx.Response.Headers.CacheControl = "public, max-age=604800";
+    return Results.File(jpeg, "image/jpeg");
+});
+
+// Zdjęcie z sekcji „Kto to robi” (publiczne dopiero, gdy sekcja jest włączona i wypełniona).
+app.MapGet(SiteAuthor.PhotoPath, async (HttpContext ctx, SiteSettingsService siteSettings) =>
+{
+    var admin = ctx.User.IsInRole("Admin");
+    var jpeg = await SiteAuthor.PhotoAsync(siteSettings, admin);
+    if (jpeg is null) return Results.NotFound();
+    ctx.Response.Headers.CacheControl = admin ? "private, no-store" : "public, max-age=604800";
     return Results.File(jpeg, "image/jpeg");
 });
 

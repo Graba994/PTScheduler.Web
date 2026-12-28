@@ -85,3 +85,17 @@ W Portalu: **Marketing → Utwórz → Gotowa reklama** (katalog z opisami, teks
 - **Tekst od ekipy AI:** w Portalu scenarzysta, reżyser, trener z sali, krytyk i reżyser głosu (każdy na własnym modelu z OpenRouter) piszą lektora podczas narady
   (`Services/Studio/StudioCrew.cs`, zasady w `CrewRules.cs`). Długość, cyfry i zakończenie sprawdza kod; za długa linia wraca do sprawdzonego tekstu. Tekst zatwierdza człowiek.
 - Obietnice w filmie muszą być prawdziwe: treść powiadomienia jest porównywana z `SlotWatchNotifier.cs` (test `SpotsTests`).
+
+## Film na stronę
+
+`src/tour/Tour.tsx` to 30-sekundowy film ze strony głównej (`PTScheduler.Portal/wwwroot/img/lp/film-hantly.*`): prawdziwe ekrany
+aplikacji z konta demonstracyjnego, bez dźwięku i bez napisów. Podpisy rozdziałów są w `Components/Home/HomeFilm.razor`;
+ich sekundy muszą się zgadzać z `CHAPTERS` (pilnuje tego test). Ekrany (780×1688) leżą w `public/tour` i `public/spots/ui`.
+
+```bash
+npx remotion render src/index.ts Tour tour.mp4 --concurrency=3 --crf=16
+L=../PTScheduler.Portal/wwwroot/img/lp
+ffmpeg -i tour.mp4 -an -c:v libx264 -preset slow -tune animation -crf 27 -pix_fmt yuv420p -movflags +faststart $L/film-hantly.mp4
+ffmpeg -i tour.mp4 -an -c:v libvpx-vp9 -b:v 0 -crf 40 -row-mt 1 -cpu-used 3 -g 150 $L/film-hantly.webm
+ffmpeg -ss 0.3 -i tour.mp4 -frames:v 1 -c:v libwebp -quality 80 $L/film-hantly.webp
+```

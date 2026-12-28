@@ -1,0 +1,38 @@
+@* „Przenieś się w jeden wieczór” — odpowiedź na obawę „mam wszystko w Excelu”. Piszemy też, czego import nie przenosi. *@
+<section class="hw hx-fold @(Open ? "is-open" : "")" id="przenosiny" aria-labelledby="hw-title">
+    <div class="hs-wrap hw-grid">
+        <div>
+            <div class="hs-kicker">Przenosiny</div>
+            <h2 id="hw-title">Przenieś się w&nbsp;jeden wieczór</h2>
+            <ol>
+                <li><b>Skopiuj listę klientów</b><span>Zaznacz wiersze w Excelu lub Arkuszach Google i wklej. Możesz też wgrać plik CSV albo kontakty z telefonu.</span></li>
+                <li><b>Sprawdź kolumny</b><span>Hantly samo rozpoznaje imię, telefon i&nbsp;e&#8209;mail. Poprawiasz tylko to, co się nie zgadza.</span></li>
+                <li><b>Dodaj wszystkich naraz</b><span>Każda osoba dostaje e-mail z zaproszeniem. Komuś wygodniej na WhatsAppie? Wyślij mu link.</span></li>
+            </ol>
+            <button type="button" class="hx-fold-btn" aria-expanded="false" data-more="Zobacz okno importu" data-less="Zwiń okno importu"><span>Zobacz okno importu</span> <i class="bi bi-chevron-down"></i></button>
+            <small>Import przenosi listę klientów. Umówione wizyty i rozpoczęte pakiety dodajesz potem w aplikacji.</small>
+        </div>
+        <div class="hw-art hx-fold-part" role="img" aria-label="Arkusz z czterema klientami i te same osoby rozpoznane w oknie importu Hantly">
+            <div class="hw-sheet" aria-hidden="true">
+                <div><b></b><b>A</b><b>B</b><b>C</b></div>
+                <div><b>1</b><span>Imię i nazwisko</span><span>Telefon</span><span>E-mail</span></div>
+                @for (var i = 0; i < Sheet.Length; i++)
+                {
+                    <div><b>@(i + 2)</b><span>@Sheet[i].Name</span><span>@Sheet[i].Phone</span><span>@Sheet[i].Mail</span></div>
+                }
+            </div>
+            <img src="/img/lp/import-klienci.webp" width="748" height="1168" loading="lazy" alt="" />
+        </div>
+    </div>
+</section>
+
+@code {
+    /// <summary>Na telefonie od razu rozwinięte (ktoś przyszedł z reklamy właśnie o tym).</summary>
+    [Parameter] public bool Open { get; set; }
+
+    private static readonly (string Name, string Phone, string Mail)[] Sheet =
+    [
+        ("Anna Kaczmarek", "600 100 201", "anna@example.com"), ("Piotr Zając", "600 100 202", "piotr@example.com"),
+        ("Marta Wilk", "600 100 203", "marta@example.com"), ("Tomasz Bąk", "600 100 204", "tomasz@example.com")
+    ];
+}
