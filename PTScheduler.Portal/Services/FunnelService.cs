@@ -16,7 +16,8 @@ public class FunnelService(IDbContextFactory<PortalDbContext> dbFactory, ILogger
         ["hero"] = "Demo na początku strony", ["dock"] = "Demo z przycisku mobilnego", ["demo"] = "Pozostałe wejścia do demo",
         ["tour"] = "Dzień trenera", ["zoom"] = "Powiększenie ekranu", ["brand"] = "Personalizacja", ["exercise"] = "Mapa mięśni",
         ["price"] = "Cennik na ekranie", ["signup"] = "Przycisk zakładania konta lub powiadomienia", ["more"] = "Rozwinięta sekcja na telefonie",
-        ["assistant"] = "Pytania do AI", ["income"] = "Wartość terminów", ["booking"] = "Symulacja zapisu", ["film"] = "Film z Hantelkiem"
+        ["assistant"] = "Pytania do AI", ["income"] = "Wartość terminów", ["booking"] = "Symulacja zapisu", ["film"] = "Film z aplikacji (co najmniej połowa)",
+        ["site"] = "Style strony trenera", ["group"] = "Próbny zapis na zajęcia"
     };
 
     public async Task<Dictionary<string,int>> LandingAsync(int days)

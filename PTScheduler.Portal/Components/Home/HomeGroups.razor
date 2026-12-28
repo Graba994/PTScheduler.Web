@@ -1,0 +1,50 @@
+@* Zajęcia grupowe: prawdziwy ekran klientki, na którym można kliknąć „Zapisz się” i wejść na listę rezerwową.
+   Pola przycisków (procenty) odpowiadają zrzutom zajecia-1…4.webp. Bez JS zostaje pierwszy ekran i opis. *@
+<section class="hg hx-fold @(Open ? "is-open" : "")" id="grupy" aria-labelledby="hg-title">
+    <div class="hs-wrap hg-grid">
+        <div>
+            <div class="hs-kicker">Zajęcia grupowe</div>
+            <h2 id="hg-title">Ktoś się wypisuje? Miejsce dostaje kolejna osoba</h2>
+            <p>Ustawiasz stały termin i liczbę miejsc, a klienci zapisują się w aplikacji. Gdy miejsce się zwolni, zajmuje je pierwsza osoba z listy rezerwowej i od razu dostaje powiadomienie.</p>
+            <p class="hx-fold-part">Każda osoba płaci za siebie: wejściem z pakietu albo na miejscu. Ty widzisz listę osób i to, kto jeszcze płaci.</p>
+            <button type="button" class="hx-fold-btn" aria-expanded="false" data-more="Wypróbuj zapis na zajęcia" data-less="Zwiń"><span>Wypróbuj zapis na zajęcia</span> <i class="bi bi-chevron-down"></i></button>
+        </div>
+        <div class="hg-try hx-fold-part">
+            <div class="hg-card">
+                <img src="/img/lp/zajecia-1.webp" width="716" height="624" loading="lazy" alt="@Steps[0].Alt" />
+                <button type="button" class="hg-tap" style="left:7%;top:50.3%;width:26.5%;height:9.5%" aria-label="Zapisz się na zajęcia 4 stycznia" hidden></button>
+            </div>
+            <div class="hg-say">
+                <p role="status">@Steps[0].Say</p>
+                <button type="button" class="hg-next" hidden></button>
+            </div>
+        </div>
+        <div class="hg-coach">
+            <span>Telefon trenera</span>
+            <a href="/img/lp/zajecia-trener.webp" data-hx-zoom><img src="/img/lp/zajecia-trener.webp" width="780" height="1688" loading="lazy" alt="Termin zajęć u trenera: 5 z 6 miejsc zajętych i lista osób" /></a>
+        </div>
+    </div>
+    <script type="application/json" data-hg-steps>@((MarkupString)StepsJson)</script>
+</section>
+
+@code {
+    /// <summary>Na telefonie od razu rozwinięte (ktoś przyszedł z reklamy o zajęciach).</summary>
+    [Parameter] public bool Open { get; set; }
+
+    /// <param name="Tap">Pole przycisku na zrzucie: lewo, góra, szerokość, wysokość w procentach.</param>
+    /// <param name="Next">Zwykły przycisk pod ekranem, gdy dalszy krok nie jest stuknięciem w ekran.</param>
+    public sealed record Step(string Image, string Alt, string Say, double[]? Tap = null, string? TapLabel = null, string? Next = null);
+
+    public static readonly Step[] Steps =
+    [
+        new("/img/lp/zajecia-1.webp", "Pilates u klientki: 4 stycznia wolne 2 z 6 miejsc, 11 stycznia brak miejsc", "Spróbuj: stuknij „Zapisz się”, jak robi to klientka.",
+            [7, 50.3, 26.5, 9.5], "Zapisz się na zajęcia 4 stycznia"),
+        new("/img/lp/zajecia-2.webp", "Klientka ma miejsce 4 stycznia, 11 stycznia nadal brak miejsc", "Ola ma miejsce. Tydzień później jest komplet, więc zapisz ją na listę rezerwową.",
+            [7, 83.5, 40.9, 9.5], "Zapisz się na listę rezerwową 11 stycznia"),
+        new("/img/lp/zajecia-3.webp", "Klientka jest pierwsza na liście rezerwowej na 11 stycznia", "Ola jest pierwsza na liście. A teraz ktoś odwołuje.", Next: "Wypisz jedną osobę"),
+        new("/img/lp/zajecia-4.webp", "Klientka ma miejsce na oba terminy", "Miejsce jest Oli, a powiadomienie już poszło. Tuż przed zajęciami nikogo nie dopisujemy bez pytania: wiadomość dostaje cała lista.", Next: "Jeszcze raz")
+    ];
+
+    private static readonly string StepsJson = System.Text.Json.JsonSerializer.Serialize(Steps,
+        new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+}

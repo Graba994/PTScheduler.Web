@@ -289,7 +289,7 @@ else
                     <button class="card w-100 text-start border-0 shadow-sm" @onclick="() => StartDay(d)">
                         <div class="card-body py-2">
                             <div class="fw-semibold">@(string.IsNullOrWhiteSpace(d.Label) ? "Dzień" : d.Label)</div>
-                            <div class="text-muted small"><i class="bi pt-ico-dumbbell me-1"></i>@d.Exercises.Count ćwiczeń</div>
+                            <div class="text-muted small"><i class="bi pt-ico-dumbbell me-1"></i>@d.Exercises.Count @(PTScheduler.Web.Services.AssistantTipsService.Plural(d.Exercises.Count, "ćwiczenie", "ćwiczenia", "ćwiczeń"))</div>
                         </div>
                     </button>
                 </div>

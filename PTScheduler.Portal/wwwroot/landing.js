@@ -243,7 +243,108 @@
         root.querySelectorAll('a[href^="#"]').forEach(function (a) {
             a.addEventListener('click', function () { reach(a.getAttribute('href')); });
         });
+        // Menu nad stroną ma pełne adresy („/#funkcje”, z kodem reklamy „/?src=…#funkcje”).
+        document.querySelectorAll('a[href^="/#"],a[href^="/?"][href*="#"]').forEach(function (a) {
+            a.addEventListener('click', function () { reach(a.hash); });
+        });
         reach(location.hash);
+    }
+
+    // Film z aplikacji: gra tylko na ekranie, podpisy i paski idą za filmem, dotknięcie rozdziału przewija.
+    function film(root, track) {
+        var box = root.querySelector('.hf');
+        if (!box) return;
+        var v = box.querySelector('video'), btn = box.querySelector('.hf-play'), role = box.querySelector('.hf-role');
+        var steps = Array.prototype.slice.call(box.querySelectorAll('[data-hf-at]'));
+        var held = reduce, seen = false; // held — zatrzymany przez odwiedzającego (albo „ogranicz ruch”): sam nie rusza
+        function at(i) { return i < steps.length ? +steps[i].dataset.hfAt : v.duration || 30; }
+        function sync() {
+            var t = v.currentTime, now = steps.length - 1;
+            while (now > 0 && t < at(now) - .05) now--;
+            steps.forEach(function (li, i) {
+                li.classList.toggle('is-now', i === now);
+                li.style.setProperty('--p', i < now ? 1 : i > now ? 0 : Math.min(1, (t - at(i)) / (at(i + 1) - at(i))));
+            });
+            role.textContent = steps[now].dataset.role;
+            if (t >= at(steps.length) / 2) track('film');
+        }
+        function face() {
+            btn.setAttribute('aria-label', v.paused ? 'Odtwórz film' : 'Zatrzymaj film');
+            btn.firstElementChild.className = 'bi ' + (v.paused ? 'bi-play-fill' : 'bi-pause-fill');
+            box.classList.toggle('is-playing', !v.paused);
+        }
+        function play() { var p = v.play(); if (p && p.catch) p.catch(face); }
+        btn.hidden = false;
+        btn.onclick = function () { held = !v.paused; if (held) v.pause(); else play(); };
+        steps.forEach(function (li, i) {
+            var b = li.querySelector('button');
+            b.disabled = false;
+            b.onclick = function () { v.currentTime = at(i) + .02; held = false; play(); sync(); };
+        });
+        v.onplay = v.onpause = face;
+        v.ontimeupdate = v.onseeked = sync;
+        face(); sync();
+        if (!window.IntersectionObserver) return;
+        var io = new IntersectionObserver(function (entries) {
+            seen = entries[entries.length - 1].isIntersecting;
+            if (seen && !held) play(); else if (!seen && !v.paused) v.pause();
+        }, { threshold: .4 });
+        io.observe(v);
+        observers.push(io);
+    }
+
+    // Strona trenera: przyciski zmieniają styl na obu ekranach naraz.
+    function styles(root, track) {
+        var box = root.querySelector('.hp');
+        if (!box) return;
+        var all = box.querySelectorAll('[data-hp-style]'), imgs = box.querySelectorAll('[data-hp-img]'), turn = 0;
+        all.forEach(function (b) {
+            b.onclick = function () {
+                var mine = ++turn;
+                all.forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+                track('site');
+                // Najpierw wczytujemy oba obrazy, potem podmieniamy — bez mignięcia pustej ramki.
+                Promise.all(Array.prototype.map.call(imgs, function (img) {
+                    var next = new Image();
+                    next.src = '/img/lp/strona-' + b.dataset.hpStyle + img.dataset.hpImg + '.webp';
+                    return (next.decode ? next.decode() : Promise.resolve()).catch(function () { }).then(function () { return next.src; });
+                })).then(function (srcs) {
+                    if (mine !== turn) return;
+                    imgs.forEach(function (img, i) {
+                        img.src = srcs[i];
+                        if (img.alt) img.alt = b.dataset.alt;
+                        if (!reduce && img.animate) img.animate([{ opacity: .35 }, { opacity: 1 }], { duration: 260 });
+                    });
+                });
+            };
+        });
+    }
+
+    // Zajęcia grupowe: prawdziwe ekrany klientki, na których można się zapisać i wejść z listy rezerwowej.
+    function classes(root, track) {
+        var box = root.querySelector('.hg');
+        if (!box) return;
+        var steps = JSON.parse(box.querySelector('[data-hg-steps]').textContent);
+        var img = box.querySelector('.hg-card img'), tap = box.querySelector('.hg-tap'), next = box.querySelector('.hg-next'), say = box.querySelector('.hg-say p');
+        var i = 0;
+        function show(focus) {
+            var s = steps[i];
+            img.src = s.image; img.alt = s.alt; say.textContent = s.say;
+            tap.hidden = !s.tap; next.hidden = !s.next;
+            if (s.tap) {
+                ['left', 'top', 'width', 'height'].forEach(function (k, n) { tap.style[k] = s.tap[n] + '%'; });
+                tap.setAttribute('aria-label', s.tapLabel);
+            } else next.textContent = s.next;
+            if (focus) (s.tap ? tap : next).focus({ preventScroll: true });
+        }
+        function go() {
+            if (i === 0) steps.forEach(function (s) { new Image().src = s.image; });
+            i = (i + 1) % steps.length;
+            show(true);
+            track('group');
+        }
+        tap.onclick = next.onclick = go;
+        show(false);
     }
 
     function showcase(root) {
@@ -262,6 +363,9 @@
             a.addEventListener('click', function () { track('signup'); });
         });
         folds(root, track);
+        film(root, track);
+        styles(root, track);
+        classes(root, track);
         root.querySelectorAll('[data-hx-zoom]').forEach(function (link) {
             link.onclick = function (ev) {
                 if (!dialog.showModal || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;

@@ -59,7 +59,7 @@ else
                     <span>@Capital(StudioClock.Now.ToString("dddd, d MMMM", _pl))</span>
                     @if (_streakCount >= 3)
                     {
-                        <span class="cdx-streak"><i class="bi bi-fire"></i>@_streakCount treningów z rzędu</span>
+                        <span class="cdx-streak"><i class="bi bi-fire"></i>@_streakCount @(PTScheduler.Web.Services.AssistantTipsService.Plural(_streakCount, "trening", "treningi", "treningów")) z rzędu</span>
                     }
                 </div>
             </div>

@@ -51,6 +51,7 @@ public class CampaignService(
     [
         new("lista", "Zapisy na listę przed startem", "Ludzie zostawiają e-mail i dostają wiadomość, gdy ruszą zapisy.", "/start"),
         new("demo", "Wejścia do demo", "Trener klika i od razu widzi aplikację — bez zakładania konta.", "/demo"),
+        new("strona", "Wejścia na stronę główną", "Film z aplikacji, ceny i zapis w jednym miejscu. Nagłówek sam dopasuje się do tematu kampanii.", "/"),
         new("rejestracje", "Rejestracje", "Założone konto to sukces.", "/register"),
         new("formularz", "Adresy z formularza (Meta)", "Formularz otwiera się w Facebooku i Instagramie, bez wchodzenia na stronę. Adres dostaje link do demo, a ze zgodą — 5 maili z poradami.", "/demo")
     ];
@@ -337,7 +338,7 @@ public class CampaignService(
         catch (JsonException) { return []; }
     }
 
-    private static IEnumerable<int> LinkIds(AdCampaign c, AdPromotion? promo) =>
+    internal static IEnumerable<int> LinkIds(AdCampaign c, AdPromotion? promo) =>
         LinkMap(c).Values.Concat(promo is null ? [] : AdsService.LinksOf(promo));
 
     /// <summary>Stan do pokazania: „Paczka do wgrania”, gdy nic nie poszło przez API.</summary>
