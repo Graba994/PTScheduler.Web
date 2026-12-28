@@ -1,0 +1,54 @@
+@* Grafik zajęć grupowych na stronie trenera: tydzień dzień po dniu. Na telefonie dni przesuwa się palcem. *@
+@using PTScheduler.Application.DTOs
+@using PTScheduler.Application.Site
+@using System.Globalization
+
+@{ var manyTrainers = Classes.Select(c => c.TrainerUserId).Distinct().Count() > 1; }
+@* Pełne przejście (bez „enhanced navigation”), żeby strona zapisu znała wybrane zajęcia. *@
+<div class="sp-classes wp-reveal" role="group" aria-label="Zajęcia w tygodniu" tabindex="0">
+    @foreach (var ((day, list), i) in ClassSchedule.Week(Classes).Select((x, i) => (x, i)))
+    {
+        <div class="sp-cday sp-stagger" style="--i:@i">
+            <div class="sp-slot-date"><b>@day.ToString("dddd", Pl)</b><span>@day.ToString("d MMM", Pl)</span></div>
+            @foreach (var c in list)
+            {
+                <article class="sp-class @(c.Free == 0 ? "is-full" : "")">
+                    <div class="sp-class-time">@c.Start.ToString("HH:mm")<small>do @c.End.ToString("HH:mm")</small></div>
+                    <h3>@c.Name</h3>
+                    @if (Details(c, manyTrainers) is { Length: > 0 } details) { <p>@details</p> }
+                    <div class="sp-class-foot">
+                        <span class="sp-seats @(c.Free == 0 ? "none" : c.Free <= 3 ? "few" : "")">@c.SeatsLabel</span>
+                        @if (Link(c) is { } url)
+                        {
+                            <a href="@url" data-enhance-nav="@(url[0] == '#' ? "true" : "false")" class="sp-btn sp-btn-sm @(c.Free > 0 ? "sp-btn-primary" : "sp-btn-ghost")" aria-label="@($"{Action(c)}: {c.Name}, {c.Start.ToString("d MMMM, HH:mm", Pl)}")">@Action(c)</a>
+                        }
+                    </div>
+                </article>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<PublicClassDto> Classes { get; set; } = [];
+    [Parameter] public bool IsClient { get; set; }
+    /// <summary>Nowe osoby zapisują się same; bez tego przycisk prowadzi do formularza kontaktu albo go nie ma.</summary>
+    [Parameter] public bool GuestSignup { get; set; } = true;
+    [Parameter] public bool LeadVisible { get; set; }
+    [Parameter] public string? Source { get; set; }
+
+    private static readonly CultureInfo Pl = new("pl-PL");
+
+    private static string Details(PublicClassDto c, bool trainer) => string.Join(" · ", new[]
+    {
+        c.Price is > 0 ? c.Price.Value.ToString("0.##", Pl) + " zł" : null, c.Location, trainer ? c.TrainerName : null
+    }.Where(x => !string.IsNullOrWhiteSpace(x)));
+
+    private string? Link(PublicClassDto c) =>
+        c.ClassId == 0 ? "#grafik"
+        : !c.CanSignUp ? null
+        : IsClient || GuestSignup ? SiteLinks.WithSource(SiteLinks.Class(c.ClassId, c.Start, IsClient), Source)
+        : LeadVisible ? "#" + SiteLinks.LeadAnchor : null;
+
+    private string Action(PublicClassDto c) => !IsClient && !GuestSignup ? "Zapytaj" : c.Free > 0 ? "Zapisz się" : "Lista rezerwowa";
+}

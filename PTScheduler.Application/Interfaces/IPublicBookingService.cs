@@ -24,4 +24,10 @@ public interface IPublicBookingService
     /// used to build links inside the email.
     /// </summary>
     Task<BookingResultDto> CreateBookingAsync(CreatePublicBookingDto dto, string appBaseUrl);
+
+    /// <summary>
+    /// Nowa osoba zapisuje się ze strony na zajęcia grupowe (GroupClassId + SlotStart): powstaje klient „Oczekuje”
+    /// i miejsce na zajęciach albo na liście rezerwowej. Gdy miejsca zabraknie w trakcie, konto nie zostaje.
+    /// </summary>
+    Task<BookingResultDto> CreateClassBookingAsync(CreatePublicBookingDto dto, string appBaseUrl);
 }

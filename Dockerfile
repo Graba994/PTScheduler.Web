@@ -26,8 +26,11 @@ WORKDIR /app
 # którego używa IAppClock do wyznaczania zegara ściennego studia.
 # Bez tej bazy aplikacja wstanie, ale spadnie na UTC i godziny przypomnień
 # będą przesunięte — z komunikatem Error w logu.
+#
+# ffmpeg przygotowuje krótki film do nagłówka strony trenera (SiteVideoService). Bez niego
+# aplikacja działa, ale przyjmuje tylko gotowe, małe pliki MP4.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends tzdata \
+ && apt-get install -y --no-install-recommends tzdata ffmpeg \
  && rm -rf /var/lib/apt/lists/*
 
 # UWAGA: celowo NIE ustawiamy ENV TZ. Kontener ma zostać w UTC.

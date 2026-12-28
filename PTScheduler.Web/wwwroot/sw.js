@@ -37,6 +37,9 @@ self.addEventListener('fetch', e => {
     if (url.pathname.includes('/negotiate')) return;
     if (url.pathname.startsWith('/_framework/blazor')) return;
 
+    // Filmy idą prosto z sieci: przeglądarka pobiera je kawałkami (Range), a w pamięci zajmowałyby za dużo.
+    if (request.headers.has('range') || /\.(mp4|webm|mov)$/.test(url.pathname)) return;
+
     // Navigation requests (HTML pages): network-first, fallback to offline page
     if (request.mode === 'navigate') {
         e.respondWith(

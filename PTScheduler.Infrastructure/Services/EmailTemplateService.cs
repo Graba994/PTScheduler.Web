@@ -347,6 +347,28 @@ public class EmailTemplateService(
             "Wiadomość automatyczna — w razie pytań odpisz na ten email.",
             ["ClientName", "TrainerName", "SessionDate", "Duration", "Price", "SetPasswordLink", "AccentColor"]),
 
+        ["client-class-welcome"] = new(
+            "client-class-welcome", "Zapis na zajęcia ze strony", "bi-people",
+            "Zapis na zajęcia: {{ClassName}}",
+            "{{ClassName}}",
+            """
+            <p style="color:#374151;font-size:15px">Cześć <strong>{{ClientName}}</strong>!</p>
+            <p style="color:#374151;font-size:15px">{{StatusLine}}</p>
+            <div style="background:#f3f4f6;border-radius:8px;padding:16px;margin:20px 0">
+              <p style="margin:6px 0"><strong>Zajęcia:</strong> {{ClassName}}</p>
+              <p style="margin:6px 0"><strong>Termin:</strong> {{SessionDate}}</p>
+              {{DetailRows}}
+            </div>
+            <p style="color:#374151;font-size:15px"><strong>Ustaw hasło</strong>, żeby widzieć swoje zajęcia, wypisać się w razie zmiany planów i zapisywać na kolejne terminy:</p>
+            <div style="text-align:center;margin:24px 0">
+              <a href="{{SetPasswordLink}}" style="background:{{AccentColor}};color:white;text-decoration:none;padding:12px 32px;border-radius:6px;font-weight:600;font-size:15px;display:inline-block">Ustaw hasło</a>
+            </div>
+            <p style="color:#6b7280;font-size:13px">Po ustawieniu hasła zalogujesz się swoim adresem e-mail.</p>
+            """,
+            "#0284C7",
+            "Wiadomość automatyczna. W razie pytań odpisz na ten e-mail.",
+            ["ClientName", "ClassName", "StatusLine", "SessionDate", "DetailRows", "SetPasswordLink", "AccentColor"]),
+
         ["package-low-credits"] = new(
             "package-low-credits", "Kończący się pakiet", "bi-hourglass-split",
             "Zostały Ci {{Remaining}} — czas na kolejny pakiet",

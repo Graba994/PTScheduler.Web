@@ -2,6 +2,7 @@
 @using PTScheduler.Application.Interfaces
 @using PTScheduler.Domain.Enums
 @inject IGroupClassService GroupClassService
+@inject IJSRuntime JS
 
 @* Zajęcia grupowe w „Moim grafiku”: zapis jednym kliknięciem, wypis wg zasad zajęć, lista rezerwowa. *@
 @if (_slots.Count > 0)
@@ -88,6 +89,16 @@
     {
         try { _slots = await GroupClassService.GetForClientAsync(ClientId); }
         catch { _slots = []; }
+    }
+
+    private bool _shown;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_shown || _slots.Count == 0) return;
+        _shown = true;
+        try { await JS.InvokeVoidAsync("ptShowHash", "zajecia"); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException) { }
     }
 
     private static string Key(ClientGroupSlotDto s) => $"{s.ClassId}-{s.Start:yyyyMMddHHmm}";

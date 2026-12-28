@@ -203,12 +203,16 @@ public class SiteBlock
     public string? Text { get; set; }
     public string? ImageUrl { get; set; }
     public string? VideoUrl { get; set; }
+    /// <summary>Kadr z wgranego filmu — widać go, zanim film się wczyta, i tam, gdzie film nie rusza.</summary>
+    public string? PosterUrl { get; set; }
     public string? CtaLabel { get; set; }
     public string? CtaUrl { get; set; }
     public string? Cta2Label { get; set; }
     public string? Cta2Url { get; set; }
-    /// <summary>Wolne terminy: na telefonie zaraz pod nagłówkiem, niezależnie od kolejności na komputerze.</summary>
+    /// <summary>Wolne terminy i grafik zajęć: na telefonie zaraz pod nagłówkiem, niezależnie od kolejności na komputerze.</summary>
     public bool PhoneTop { get; set; } = true;
+    /// <summary>Grafik zajęć: nowe osoby mogą zapisać się same (konto powstaje przy zapisie).</summary>
+    public bool GuestSignup { get; set; } = true;
     /// <summary>Dane na żywo z aplikacji (pakiety z oferty, opinie klientów).</summary>
     public bool UseLiveData { get; set; } = true;
     public List<SiteBlockItem> Items { get; set; } = [];

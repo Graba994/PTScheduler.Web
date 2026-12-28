@@ -227,6 +227,7 @@ builder.Services.AddHostedService<PTScheduler.Web.Services.GroupClassBackgroundS
 builder.Services.AddHostedService<PTScheduler.Web.Services.AccountantPackSender>();
 builder.Services.AddHostedService<PTScheduler.Web.Services.AutomationBackgroundService>();
 builder.Services.AddHostedService<PTScheduler.Web.Services.SiteLeadCleanupService>();
+builder.Services.AddHostedService<PTScheduler.Web.Services.SiteStatsFlushService>();
 builder.Services.AddHostedService<PTScheduler.Web.Services.KsefStatusService>();
 builder.Services.AddHostedService<PTScheduler.Web.Services.OffPackageHoldService>();
 builder.Services.AddHostedService<PTScheduler.Web.Services.SessionAutoCompleteService>();
@@ -458,7 +459,8 @@ app.MapGet(PTScheduler.Web.Services.LinkPreviewService.ImagePath, async (HttpCon
 // „Zostaw kontakt” ze strony trenera. Anonimowy formularz: bez tokenu antiforgery (nie działa w imieniu zalogowanej osoby),
 // za to z polem-pułapką i limitami. Z JavaScriptem odpowiada JSON-em, bez niego wraca na stronę z podziękowaniem.
 app.MapPost("/api/kontakt", async (HttpContext ctx, PTScheduler.Application.Interfaces.ISiteLeadService leads,
-    PTScheduler.Application.Interfaces.ISiteContentService site, PTScheduler.Web.Services.PublicDemoService demo) =>
+    PTScheduler.Application.Interfaces.ISiteContentService site, PTScheduler.Web.Services.PublicDemoService demo,
+    PTScheduler.Application.Interfaces.ISiteStatsService stats) =>
 {
     var json = ctx.Request.Headers.Accept.ToString().Contains("application/json");
     IResult Answer(bool ok, string? message) => json
@@ -467,18 +469,25 @@ app.MapPost("/api/kontakt", async (HttpContext ctx, PTScheduler.Application.Inte
 
     if (!ctx.Request.HasFormContentType || ctx.Request.ContentLength is > 16_384
         || ctx.Request.Headers["Sec-Fetch-Site"].ToString() == "cross-site") return Answer(false, "Nie udało się wysłać formularza.");
-    if (!(await site.GetAsync()).LeadForm) return Answer(false, "Ten formularz jest wyłączony.");
+    var page = await site.GetAsync();
+    if (!page.LeadForm) return Answer(false, "Ten formularz jest wyłączony.");
     // Demo oglądają obce osoby — nie zapisujemy tam niczyich danych.
     if (demo.IsOn) return Answer(true, "To wersja demo, więc nic nie zapisujemy. W Twojej aplikacji kontakt trafi prosto do „Dziś”.");
 
     var form = await ctx.Request.ReadFormAsync();
+    var (planGoal, plan) = PTScheduler.Application.Site.GoalPlan.Read(page, form["plan"]);
     var result = await leads.SubmitAsync(new()
     {
         Name = form["imie"], Contact = form["kontakt"], Goal = form["cel"], Website = form["www"],
+        Message = plan is null ? null : "Z pytania o cel: " + plan,
         PackageOfferId = int.TryParse(form["pakiet"], out var offer) ? offer : null,
         ClientIp = ctx.Connection.RemoteIpAddress?.ToString(),
         AppUrl = PTScheduler.Web.Services.AppUrls.PublicBase() ?? $"{ctx.Request.Scheme}://{ctx.Request.Host}"
     });
+    if (result.Counted && planGoal is not null) stats.Count(PTScheduler.Application.Site.SiteStatKinds.Goal, planGoal);
+    if (result.Counted)
+        stats.Count(PTScheduler.Application.Site.SiteStatKinds.Contact,
+            PTScheduler.Application.Site.SiteVisits.FromTag(form[PTScheduler.Application.Site.SiteVisits.Tag]) ?? PTScheduler.Application.Site.SiteVisits.Direct);
     return Answer(result.Ok, result.Error);
 }).DisableAntiforgery();
 
@@ -651,7 +660,7 @@ app.MapGet("/r/{code}", async (
             IsEssential = true
         });
     }
-    return Results.Redirect("/");
+    return Results.Redirect($"/?{PTScheduler.Application.Site.SiteVisits.Tag}=polecenie");
 });
 
 // Bon podarunkowy w PDF: kupujący albo personel studia.
@@ -904,6 +913,13 @@ app.Use(async (ctx, next) =>
         return;
     }
     await next();
+});
+
+// Licznik strony trenera (bez ciasteczek i bez adresów IP): wejścia gości na stronę główną i do rezerwacji.
+app.Use(async (ctx, next) =>
+{
+    await next();
+    PTScheduler.Web.Services.SiteVisitCounter.Record(ctx);
 });
 
 // MapStaticAssets handles build-time assets with fingerprinting/caching;

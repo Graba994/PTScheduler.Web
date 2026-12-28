@@ -56,6 +56,8 @@ public class CreatePublicBookingDto
     public bool AcceptedTerms { get; set; }
     /// <summary>Pakiet kliknięty na stronie („Wybieram”) — trener widzi go przy wizycie; nic nie jest kupowane.</summary>
     public int? PackageOfferId { get; set; }
+    /// <summary>Zapis na zajęcia grupowe zamiast pierwszego spotkania; SlotStart to początek zajęć.</summary>
+    public int? GroupClassId { get; set; }
 
     // Ochrona przed botami: pole-pułapka (ukryte, człowiek go nie wypełnia),
     // moment pokazania formularza i adres IP do limitu rezerwacji.
@@ -76,4 +78,8 @@ public class BookingResultDto
     public bool EmailSent { get; set; }
     /// <summary>Nowo utworzony klient (np. do zapisania polecenia).</summary>
     public int? ClientId { get; set; }
+    /// <summary>Zajęcia grupowe: zapis trafił na listę rezerwową (numer miejsca w kolejce).</summary>
+    public int? WaitPosition { get; set; }
+    /// <summary>Ten adres e-mail ma już konto — trzeba się zalogować.</summary>
+    public bool AccountExists { get; set; }
 }

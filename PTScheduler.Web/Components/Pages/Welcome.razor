@@ -13,6 +13,8 @@
 @inject NavigationManager Nav
 @inject IPackageOfferService OfferService
 @inject IPublicBookingService PublicBooking
+@inject IGroupClassService GroupClasses
+@inject IHttpContextAccessor HttpContexts
 @inject PlatformInfoService Platform
 @using PTScheduler.Web.Components.Site
 @using PTScheduler.Application.Site
@@ -22,16 +24,16 @@
 @if (_content.LayoutVersion >= 2 && _preview)
 {
     @* Podgląd szkicu w kreatorze — tak, jak zobaczy go gość (bez „Moja aplikacja”). *@
-    <SitePage Content="_content" CompanyName="@_companyName" LogoPath="@_logoPath" IsAuthenticated="false" Reviews="_reviews" Offers="_offers" Slots="_slots" PoweredBy="PoweredBy" ShowSamples="true" BookingOpen="_bookingOpen" LeadOfferId="LeadOffer" LeadState="@LeadState" />
+    <SitePage Content="_content" CompanyName="@_companyName" LogoPath="@_logoPath" IsAuthenticated="false" Reviews="_reviews" Offers="_offers" Slots="_slots" Classes="_classes" Source="@_source" PoweredBy="PoweredBy" ShowSamples="true" BookingOpen="_bookingOpen" LeadOfferId="LeadOffer" LeadState="@LeadState" />
 }
 else if (_content.LayoutVersion >= 2)
 {
     <AuthorizeView>
         <Authorized>
-            <SitePage Content="_content" CompanyName="@_companyName" LogoPath="@_logoPath" IsAuthenticated="true" Reviews="_reviews" Offers="_offers" Slots="_slots" PoweredBy="PoweredBy" ShowSamples="@_staff" IsClient="_client" BookingOpen="_bookingOpen" LeadOfferId="LeadOffer" LeadState="@LeadState" />
+            <SitePage Content="_content" CompanyName="@_companyName" LogoPath="@_logoPath" IsAuthenticated="true" Reviews="_reviews" Offers="_offers" Slots="_slots" Classes="_classes" Source="@_source" PoweredBy="PoweredBy" ShowSamples="@_staff" IsClient="_client" BookingOpen="_bookingOpen" LeadOfferId="LeadOffer" LeadState="@LeadState" />
         </Authorized>
         <NotAuthorized>
-            <SitePage Content="_content" CompanyName="@_companyName" LogoPath="@_logoPath" IsAuthenticated="false" Reviews="_reviews" Offers="_offers" Slots="_slots" PoweredBy="PoweredBy" BookingOpen="_bookingOpen" LeadOfferId="LeadOffer" LeadState="@LeadState" />
+            <SitePage Content="_content" CompanyName="@_companyName" LogoPath="@_logoPath" IsAuthenticated="false" Reviews="_reviews" Offers="_offers" Slots="_slots" Classes="_classes" Source="@_source" PoweredBy="PoweredBy" BookingOpen="_bookingOpen" LeadOfferId="LeadOffer" LeadState="@LeadState" />
         </NotAuthorized>
     </AuthorizeView>
 }
@@ -535,6 +537,8 @@ else
     private bool _staff;
     [CascadingParameter] private Task<AuthenticationState>? AuthStateTask { get; set; }
     private List<BookingDayDto> _slots = [];
+    private List<PublicClassDto> _classes = [];
+    private string? _source;
 
     private string RevealCls => _content.Animations ? "wp-reveal" : "";
 
@@ -596,19 +600,25 @@ else
         // Dane na żywo dla widgetów: pakiety z oferty i najbliższe wolne terminy (tylko gdy strona ich używa).
         if (_content.LayoutVersion >= 2)
         {
+            if (HttpContexts.HttpContext is { } http && !_preview) _source = SiteVisitCounter.Source(http) is var from && from != SiteVisits.Direct ? from : null;
             var visible = _content.Blocks.Where(b => b.Visible).ToList();
-            if (visible.Any(b => b.Type == "offer" && b.UseLiveData))
+            if (visible.Any(b => b.Type == "classes"))
+            {
+                try { _classes = await GroupClasses.GetPublicScheduleAsync(); }
+                catch { }
+            }
+            if (visible.Any(b => b.Type == "quiz" || (b.Type == "offer" && b.UseLiveData)))
             {
                 try { _offers = await OfferService.GetActiveOffersAsync(); }
                 catch { }
             }
-            if (visible.Any(b => b.Type is "slots" or "offer"))
+            if (visible.Any(b => b.Type is "slots" or "offer" or "quiz"))
             {
                 try
                 {
                     var intro = await PublicBooking.GetActiveOfferAsync();
                     _bookingOpen = intro.IsAvailable;
-                    if (intro.IsAvailable && visible.Any(b => b.Type == "slots"))
+                    if (intro.IsAvailable && visible.Any(b => b.Type is "slots" or "quiz"))
                         _slots = await PublicBooking.GetUpcomingSlotsAsync(intro.TrainerUserId, intro.DurationMinutes, 7);
                 }
                 catch { }

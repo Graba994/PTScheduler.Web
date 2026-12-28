@@ -29,10 +29,12 @@ public static class SiteWidgets
         new("steps", "Jak zacząć", "3–4 proste kroki od pierwszej wiadomości do efektów.", "bi-signpost-split", "Oferta", []),
         new("offer", "Cennik / pakiety", "Karty z cenami. Mogą pokazywać pakiety prosto z Twojej oferty w aplikacji.", "bi-tags", "Oferta", [], Live: true),
         new("slots", "Wolne terminy", "Najbliższe wolne godziny z Twojego grafiku — kliknięcie od razu rezerwuje.", "bi-calendar-check", "Sprzedaż", [], Live: true),
+        new("classes", "Grafik zajęć", "Zajęcia grupowe z tygodnia: godzina, cena i wolne miejsca. Nowe osoby zapisują się od razu.", "bi-calendar-week", "Sprzedaż", [], Live: true),
+        new("quiz", "Jaki masz cel?", "Trzy kliknięcia i odpowiedź: który pakiet wybrać i najbliższe pasujące godziny.", "bi-signpost-2", "Sprzedaż", [], Live: true),
         new("testimonials", "Opinie", "Opinie klientów — także te zebrane w aplikacji. Wersja przewijana albo siatka.", "bi-chat-quote", "Zaufanie",
             [new("marquee", "Przewijane"), new("grid", "Siatka")], Live: true),
         new("gallery", "Galeria", "Zdjęcia z treningów i studia.", "bi-images", "Zaufanie", []),
-        new("video", "Film", "Film z YouTube lub Vimeo — np. przedstawienie się albo trening.", "bi-play-btn", "Zaufanie", []),
+        new("video", "Film", "Film z YouTube lub Vimeo, np. przedstawienie się albo trening. Krótki film w tle powitania dodasz w widgecie „Powitanie”.", "bi-play-btn", "Zaufanie", []),
         new("faq", "Pytania i odpowiedzi", "Rozwiewa wątpliwości przed zakupem.", "bi-question-circle", "Sprzedaż", []),
         new("cta", "Wezwanie do działania", "Mocny baner z przyciskiem i hasłem, np. „Zostały 3 wolne miejsca w tym miesiącu”.", "bi-megaphone", "Sprzedaż", []),
         new("contact", "Kontakt", "Telefon, e-mail, adres i media społecznościowe.", "bi-geo-alt", "Sprzedaż", []),
@@ -102,8 +104,11 @@ public static class SiteWidgets
     /// </summary>
     /// <param name="liveOffers">Ile aktywnych pakietów ma trener.</param>
     /// <param name="leadForm">Czy w sekcji Kontakt jest formularz „Zostaw kontakt”.</param>
-    public static bool ShownToGuests(SiteBlock b, int liveReviews, int liveOffers = 0, bool leadForm = false) => b.Type switch
+    /// <param name="liveClasses">Ile terminów zajęć grupowych można teraz pokazać.</param>
+    public static bool ShownToGuests(SiteBlock b, int liveReviews, int liveOffers = 0, bool leadForm = false, int liveClasses = 0) => b.Type switch
     {
+        "classes" => liveClasses > 0,
+        "quiz" => PTScheduler.Application.Site.GoalPlan.Goals(b).Count > 1,
         "stats" or "transformations" => !b.Sample,
         "testimonials" => !b.Sample || (b.UseLiveData && liveReviews > 0),
         // Przykładowy cennik to nie są ceny trenera — gość zobaczy pakiety dopiero, gdy trener je doda.
@@ -262,6 +267,16 @@ public static class SiteWidgets
             ]
         },
         "slots" => new() { Type = "slots", Background = "tint", Title = "Najbliższe wolne terminy", Subtitle = "Kliknij godzinę, żeby zarezerwować pierwszy trening." },
+        "classes" => new() { Type = "classes", Title = "Grafik zajęć", Subtitle = "Wybierz zajęcia i zapisz się. Liczbę miejsc widzisz na bieżąco." },
+        "quiz" => new()
+        {
+            Type = "quiz", Background = "tint", Title = "Od czego zacząć?", Subtitle = "Trzy kliknięcia i wiesz, który pakiet wybrać i kiedy przyjść.",
+            Items =
+            [
+                new() { Icon = "bi-fire", Title = "Schudnąć" }, new() { Icon = "bi-lightning-charge", Title = "Nabrać siły" },
+                new() { Icon = "bi-person-walking", Title = "Wrócić do ruchu" }, new() { Icon = "bi-heart-pulse", Title = "Zadbać o plecy i postawę" },
+            ]
+        },
         "testimonials" => new()
         {
             Type = "testimonials", Variant = "marquee", Title = "Co mówią podopieczni", UseLiveData = true,
@@ -337,16 +352,16 @@ public static class SiteWidgets
                 B("benefits", b => { b.Variant = "list"; b.Title = "Dla kogo są te zajęcia"; b.Items = [new() { Icon = "bi-laptop", Title = "Pracujesz przy biurku", Text = "Odciążysz kark, barki i odcinek lędźwiowy." }, new() { Icon = "bi-bicycle", Title = "Trenujesz inny sport", Text = "Lepsza mobilność to mniej kontuzji i lepsza technika." }, new() { Icon = "bi-flower2", Title = "Chcesz się wyciszyć", Text = "Godzina tylko dla Ciebie — ruch zamiast scrollowania." }]; }),
                 B("about", b => b.Variant = "right"), B("gallery", b => b.Title = "Studio"), B("offer"), B("slots"), B("contact")),
             "combat" => Seq(
-                B("hero", b => { b.Variant = "full"; b.Eyebrow = "Boks · kickboxing · MMA"; b.Title = "Wejdź na matę. Wyjdź silniejszy."; b.Subtitle = "Technika, kondycja i charakter. Zajęcia dla początkujących i zawodników — indywidualnie i w grupach."; b.CtaLabel = "Umów pierwszy trening"; b.Cta2Label = "Grafik zajęć"; b.Cta2Url = "#terminy"; }),
+                B("hero", b => { b.Variant = "full"; b.Eyebrow = "Boks · kickboxing · MMA"; b.Title = "Wejdź na matę. Wyjdź silniejszy."; b.Subtitle = "Technika, kondycja i charakter. Zajęcia dla początkujących i zawodników — indywidualnie i w grupach."; b.CtaLabel = "Umów pierwszy trening"; b.Cta2Label = "Grafik zajęć"; b.Cta2Url = "#grafik"; }),
                 B("marquee", b => b.Items = [new() { Title = "Technika" }, new() { Title = "Kondycja" }, new() { Title = "Sparingi" }, new() { Title = "Samoobrona" }, new() { Title = "Pewność siebie" }, new() { Title = "Dyscyplina" }]),
                 B("stats", b => b.Items = [new() { Value = "12", Title = "lat na ringu" }, new() { Value = "300+", Title = "wychowanków" }, new() { Value = "40+", Title = "walk zawodników" }, new() { Value = "5", Title = "treningów w tygodniu" }]),
                 B("benefits", b => { b.Title = "Co dają sporty walki"; b.Items = [new() { Icon = "bi-fire", Title = "Spalanie jak nigdzie", Text = "Godzina treningu to nawet 800 kcal." }, new() { Icon = "bi-shield-check", Title = "Samoobrona", Text = "Wiesz, jak zareagować, gdy trzeba." }, new() { Icon = "bi-emoji-angry", Title = "Odreagowanie stresu", Text = "Worek przyjmie wszystko." }, new() { Icon = "bi-trophy", Title = "Cel do zdobycia", Text = "Kolejne pasy, sparingi, zawody." }]; }),
-                B("video", b => { b.Title = "Zobacz, jak trenujemy"; b.Subtitle = "Minuta z naszego treningu."; }), B("offer"), B("testimonials"),
+                B("video", b => { b.Title = "Zobacz, jak trenujemy"; b.Subtitle = "Minuta z naszego treningu."; }), B("classes"), B("offer"), B("testimonials"),
                 B("cta", b => { b.Eyebrow = "Bez doświadczenia? Idealnie."; b.Title = "Zacznij od pierwszego treningu"; b.CtaLabel = "Zapisz się"; })),
             "bootcamp" => Seq(
-                B("hero", b => { b.Eyebrow = "Treningi w małych grupach"; b.Title = "Razem trenuje się łatwiej"; b.Subtitle = "Do 8 osób w grupie, trener, który zna Twoje imię, i energia, która niesie do końca treningu."; b.CtaLabel = "Zarezerwuj miejsce"; b.Cta2Label = "Grafik zajęć"; b.Cta2Url = "#terminy"; b.Items = [new() { Icon = "bi-people-fill", Title = "Max 8 osób", Text = "w grupie" }, new() { Icon = "bi-clock-fill", Title = "45 minut", Text = "konkretnego treningu" }]; }),
+                B("hero", b => { b.Eyebrow = "Treningi w małych grupach"; b.Title = "Razem trenuje się łatwiej"; b.Subtitle = "Do 8 osób w grupie, trener, który zna Twoje imię, i energia, która niesie do końca treningu."; b.CtaLabel = "Zarezerwuj miejsce"; b.Cta2Label = "Grafik zajęć"; b.Cta2Url = "#grafik"; b.Items = [new() { Icon = "bi-people-fill", Title = "Max 8 osób", Text = "w grupie" }, new() { Icon = "bi-clock-fill", Title = "45 minut", Text = "konkretnego treningu" }]; }),
                 B("steps", b => { b.Title = "Jak to działa"; b.Items = [new() { Title = "Wybierasz zajęcia", Text = "Grafik i wolne miejsca widzisz online." }, new() { Title = "Rezerwujesz miejsce", Text = "Jednym kliknięciem, z karnetu albo pojedynczo." }, new() { Title = "Przychodzisz i trenujesz", Text = "Dostajesz przypomnienie dzień wcześniej." }]; }),
-                B("slots", b => { b.Title = "Najbliższe zajęcia"; b.Subtitle = "Kliknij godzinę, żeby zarezerwować miejsce."; }),
+                B("classes", b => b.Subtitle = "Wybierz zajęcia i zarezerwuj miejsce."),
                 B("benefits"), B("offer", b => { b.Title = "Karnety"; b.Subtitle = "Stała cena co miesiąc albo wejścia na zajęcia."; }), B("testimonials"), B("faq"), B("cta")),
             "senior" => Seq(
                 B("hero", b => { b.Eyebrow = "Aktywny senior 60+"; b.Title = "Sprawność na co dzień. Bezpiecznie i spokojnie."; b.Subtitle = "Ćwiczenia, które ułatwiają zwykłe czynności: wstawanie, chodzenie po schodach, zakupy. Pod okiem trenera, w Twoim tempie."; b.CtaLabel = "Zadzwoń i umów się"; b.CtaUrl = "tel:+48600000000"; b.Cta2Label = "Zapisz się online"; b.Cta2Url = "/book"; b.Items = [new() { Icon = "bi-telephone-fill", Title = "Zapisy telefoniczne", Text = "+48 600 000 000" }, new() { Icon = "bi-heart-pulse-fill", Title = "Bezpiecznie", Text = "po konsultacji zdrowia" }]; }),
@@ -385,9 +400,9 @@ public static class SiteWidgets
                 B("faq", b => b.Items = [new() { Title = "Od kiedy mogę ćwiczyć po porodzie?", Text = "Zwykle po wizycie kontrolnej (6–8 tyg.), po cesarskim cięciu nieco później — ustalimy to indywidualnie." }, new() { Title = "Mogę przyjść z dzieckiem?", Text = "Tak, maluch może być z nami — dopasujemy ćwiczenia." }, new() { Title = "Mam rozejście kresy białej", Text = "To częste. Zaczniemy od oddechu i mięśni głębokich, bez brzuszków." }]),
                 B("cta", b => { b.Eyebrow = "Zadbaj o siebie"; b.Title = "Pierwsze spotkanie to rozmowa i plan"; b.CtaLabel = "Umów się"; })),
             "kids" => Seq(
-                B("hero", b => { b.Eyebrow = "Dzieci i młodzież · 6–17 lat"; b.Title = "Ruch, który dzieci lubią"; b.Subtitle = "Zajęcia ogólnorozwojowe, zdrowa postawa i przygotowanie do sportu — w małych grupach, pod okiem trenera z doświadczeniem."; b.CtaLabel = "Zapisz dziecko na próbne zajęcia"; b.Cta2Label = "Grafik"; b.Cta2Url = "#terminy"; b.Items = [new() { Icon = "bi-people-fill", Title = "Małe grupy", Text = "do 10 dzieci" }, new() { Icon = "bi-patch-check-fill", Title = "Bezpiecznie", Text = "trener z uprawnieniami" }]; }),
+                B("hero", b => { b.Eyebrow = "Dzieci i młodzież · 6–17 lat"; b.Title = "Ruch, który dzieci lubią"; b.Subtitle = "Zajęcia ogólnorozwojowe, zdrowa postawa i przygotowanie do sportu — w małych grupach, pod okiem trenera z doświadczeniem."; b.CtaLabel = "Zapisz dziecko na próbne zajęcia"; b.Cta2Label = "Grafik"; b.Cta2Url = "#grafik"; b.Items = [new() { Icon = "bi-people-fill", Title = "Małe grupy", Text = "do 10 dzieci" }, new() { Icon = "bi-patch-check-fill", Title = "Bezpiecznie", Text = "trener z uprawnieniami" }]; }),
                 B("benefits", b => { b.Title = "Co zyska Twoje dziecko"; b.Items = [new() { Icon = "bi-person-arms-up", Title = "Sprawność", Text = "Koordynacja, szybkość i siła na każde boisko." }, new() { Icon = "bi-align-center", Title = "Zdrowa postawa", Text = "Profilaktyka wad postawy i płaskostopia." }, new() { Icon = "bi-emoji-sunglasses", Title = "Pewność siebie", Text = "Małe sukcesy co tydzień." }, new() { Icon = "bi-controller", Title = "Mniej ekranu", Text = "Zabawa w ruchu zamiast telefonu." }]; }),
-                B("slots", b => { b.Title = "Najbliższe zajęcia"; b.Subtitle = "Kliknij godzinę, żeby zapisać dziecko."; }),
+                B("classes", b => b.Subtitle = "Wybierz zajęcia i zapisz dziecko."),
                 B("steps", b => b.Items = [new() { Title = "Zajęcia próbne", Text = "Dziecko poznaje grupę i trenera." }, new() { Title = "Karnet", Text = "Płatność online, przypomnienia dla rodzica." }, new() { Title = "Postępy", Text = "Rodzic widzi obecności i oceny sprawności w aplikacji." }]),
                 B("offer", b => { b.Title = "Karnety"; b.Subtitle = "Co miesiąc albo na wejścia."; }), B("testimonials"),
                 B("faq", b => b.Items = [new() { Title = "Od jakiego wieku?", Text = "Od 6 lat. Grupy dzielimy według wieku i poziomu." }, new() { Title = "Co zabrać?", Text = "Strój sportowy, wodę i dobry humor." }, new() { Title = "Czy rodzic może zostać?", Text = "Na pierwszych zajęciach jak najbardziej." }]),

@@ -23,7 +23,8 @@ public class PublicBookingService(
     IEmailTemplateService emailTemplateService,
     IAppClock clock,
     ILogger<PublicBookingService> logger,
-    IServiceScopeFactory scopes) : IPublicBookingService
+    IServiceScopeFactory scopes,
+    IGroupClassService groups) : IPublicBookingService
 {
     private const string IntroSessionTypeName = "Sesja wstępna";
     private static readonly CultureInfo PlCulture = CultureInfo.GetCultureInfo("pl-PL");
@@ -116,7 +117,8 @@ public class PublicBookingService(
         }
     }
 
-    public async Task<BookingResultDto> CreateBookingAsync(CreatePublicBookingDto dto, string appBaseUrl)
+    /// <summary>Wspólne dla obu formularzy: ochrona przed botami, limity i wymagane pola. Null — można zapisywać.</summary>
+    private BookingResultDto? Refuse(CreatePublicBookingDto dto)
     {
         if (!string.IsNullOrWhiteSpace(dto.Website))
         {
@@ -139,6 +141,12 @@ public class PublicBookingService(
             return Fail("Podaj prawidłowy adres email.");
         if (string.IsNullOrWhiteSpace(dto.TrainerUserId))
             return Fail("Brak trenera dla rezerwacji.");
+        return null;
+    }
+
+    public async Task<BookingResultDto> CreateBookingAsync(CreatePublicBookingDto dto, string appBaseUrl)
+    {
+        if (Refuse(dto) is { } refused) return refused;
         // SlotStart to zegar ścienny, więc porównanie musi iść przez zegar
         // aplikacji. DateTime.Now dałoby czas maszyny — w kontenerze UTC,
         // co przesuwało próg o offset strefy.
@@ -165,7 +173,7 @@ public class PublicBookingService(
 
         var emailNorm = dto.Email.Trim();
         if (await accounts.FindByEmailAsync(emailNorm) is not null)
-            return Fail("Konto z tym adresem email już istnieje. Zaloguj się, aby zarezerwować sesję z poziomu konta.");
+            return new() { AccountExists = true, ErrorMessage = "Konto z tym adresem email już istnieje. Zaloguj się, aby zarezerwować sesję z poziomu konta." };
 
         // Lazy-create or fetch the "Sesja wstępna" SessionType matching this duration.
         // Different durations get different rows so trainer with 30/60/90 intros each gets its own entry.
@@ -183,39 +191,8 @@ public class PublicBookingService(
             await db.SaveChangesAsync();
         }
 
-        // Create user. EmailConfirmed=true — they came via a real email-verified booking flow,
-        // and the trainer will verify identity in person at first session.
-        var user = new ApplicationUser
-        {
-            UserName = emailNorm,
-            Email = emailNorm,
-            FirstName = dto.FirstName.Trim(),
-            LastName = dto.LastName.Trim(),
-            EmailConfirmed = true
-        };
-        var tempPassword = GenerateTempPassword();
-        var createResult = await accounts.CreateAsync(user, tempPassword);
-        if (!createResult.Succeeded)
-            return Fail("Nie udało się założyć konta: " + string.Join("; ", createResult.Errors.Select(e => e.Description)));
-
-        var role = await accounts.AddToRoleAsync(user, Roles.Client);
-        if (!role.Succeeded)
-            return Fail("Nie udało się utworzyć profilu klienta. Spróbuj ponownie.");
-
-        var client = new Client
-        {
-            ApplicationUserId = user.Id,
-            FirstName = dto.FirstName.Trim(),
-            LastName = dto.LastName.Trim(),
-            Phone = string.IsNullOrWhiteSpace(dto.Phone) ? null : dto.Phone.Trim(),
-            TrainingGoal = string.IsNullOrWhiteSpace(dto.TrainingGoal) ? null : dto.TrainingGoal.Trim(),
-            Status = ClientStatus.Pending,
-            AllowSelfBooking = false,
-            TrainerUserId = dto.TrainerUserId,
-            CreatedAt = DateTime.UtcNow
-        };
-        db.Clients.Add(client);
-        await db.SaveChangesAsync();
+        var (user, client, failed) = await AddClientAsync(db, accounts, dto);
+        if (failed is not null) return Fail(failed);
 
         // Pakiet wybrany na stronie to tylko informacja dla trenera (nazwa z bazy, nie z formularza).
         var package = dto.PackageOfferId is int offerId
@@ -318,7 +295,163 @@ public class PublicBookingService(
         };
     }
 
+    public async Task<BookingResultDto> CreateClassBookingAsync(CreatePublicBookingDto dto, string appBaseUrl)
+    {
+        // Trenera, cenę i miejsca bierzemy z grafiku, nie z formularza.
+        var place = dto.GroupClassId is int classId
+            ? (await groups.GetPublicScheduleAsync(classId)).FirstOrDefault(c => c.Start == dto.SlotStart) : null;
+        if (place is null) return ClassUnavailable("Zapisy na ten termin są już zamknięte.");
+        dto.TrainerUserId = place.TrainerUserId;
+        if (Refuse(dto) is { } refused) return refused;
+        if (!place.CanSignUp) return ClassUnavailable("Ktoś był szybszy i miejsc już nie ma.");
+
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var accounts = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var emailNorm = dto.Email.Trim();
+        if (await accounts.FindByEmailAsync(emailNorm) is not null)
+            return new() { AccountExists = true, ErrorMessage = "Konto z tym adresem e-mail już istnieje. Zaloguj się i zapisz się na zajęcia w „Moim grafiku”." };
+
+        // Najpierw konto, potem miejsce: zapis na zajęcia sam blokuje grafik trenera we własnej transakcji.
+        ApplicationUser user;
+        Client client;
+        await using (var tx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync() : null)
+        {
+            (user, client, var failed) = await AddClientAsync(db, accounts, dto);
+            if (failed is not null) return Fail(failed);
+            if (tx is not null) await tx.CommitAsync();
+        }
+
+        GroupEnrollResult seat;
+        try { seat = await groups.EnrollAsync(place.ClassId, DateOnly.FromDateTime(place.Start), client.Id, byTrainer: false); }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Zapis nowej osoby na zajęcia {ClassId} nie wyszedł.", place.ClassId);
+            await RemoveNewClientAsync(db, accounts, user, client);
+            return Fail("Nie udało się zapisać. Spróbuj jeszcze raz.");
+        }
+        if (seat.Outcome is GroupEnrollOutcome.Full or GroupEnrollOutcome.Closed)
+        {
+            await RemoveNewClientAsync(db, accounts, user, client);
+            return ClassUnavailable(seat.Outcome == GroupEnrollOutcome.Full ? "Ktoś był szybszy i miejsc już nie ma." : "Zapisy na ten termin są już zamknięte.");
+        }
+
+        var waiting = seat.Outcome == GroupEnrollOutcome.Waitlisted ? seat.Position : (int?)null;
+        var emailSent = await SendClassEmailsAsync(accounts, user, dto, place, waiting, appBaseUrl);
+        return new BookingResultDto
+        {
+            Success = true, ConfirmedSlot = place.Start, ClientEmail = emailNorm, TrainerName = place.TrainerName,
+            DurationMinutes = place.DurationMinutes, EmailSent = emailSent, ClientId = client.Id, WaitPosition = waiting
+        };
+    }
+
+    /// <summary>Miejsca zabrakło między sprawdzeniem a zapisem: konto bez zajęć byłoby dla tej osoby pułapką („e-mail już istnieje”).</summary>
+    private async Task RemoveNewClientAsync(ApplicationDbContext db, UserManager<ApplicationUser> accounts, ApplicationUser user, Client client)
+    {
+        try
+        {
+            db.Clients.Remove(client);
+            await db.SaveChangesAsync();
+            await accounts.DeleteAsync(user);
+        }
+        catch (Exception ex) { logger.LogWarning(ex, "Nie udało się wycofać konta po nieudanym zapisie na zajęcia."); }
+    }
+
+    private async Task<bool> SendClassEmailsAsync(UserManager<ApplicationUser> accounts, ApplicationUser user, CreatePublicBookingDto dto,
+        PublicClassDto place, int? waiting, string appBaseUrl)
+    {
+        static string H(string? v) => System.Net.WebUtility.HtmlEncode(v ?? "");
+        static string Row(string label, string html) => $"<p style=\"margin:6px 0\"><strong>{label}:</strong> {html}</p>";
+        var when = Capitalize(place.Start.ToString("dddd, d MMMM, HH:mm", PlCulture));
+        var sent = false;
+        try
+        {
+            var (subject, html) = await emailTemplateService.RenderAsync("client-class-welcome", new Dictionary<string, string>
+            {
+                ["ClientName"] = H(user.FirstName),
+                ["ClassName"] = H(place.Name),
+                ["StatusLine"] = waiting is int n
+                    ? $"Jesteś na liście rezerwowej, miejsce {n}. Gdy ktoś się wypisze, dostaniesz wiadomość."
+                    : "Masz miejsce na zajęciach. Do zobaczenia!",
+                ["SessionDate"] = when,
+                ["DetailRows"] = Row("Czas trwania", $"{place.DurationMinutes} min")
+                    + (string.IsNullOrWhiteSpace(place.Location) ? "" : Row("Miejsce", H(place.Location)))
+                    + (string.IsNullOrWhiteSpace(place.TrainerName) ? "" : Row("Trener", H(place.TrainerName)))
+                    + (place.Price is > 0 ? Row("Cena", $"{place.Price.Value.ToString("0.##", PlCulture)} zł, płatne na miejscu") : ""),
+                ["SetPasswordLink"] = await ClientInvitationService.BuildLinkAsync(accounts, user, appBaseUrl),
+                ["AccentColor"] = "#0284C7"
+            });
+            await emailService.SendAsync(dto.Email.Trim(), $"{user.FirstName} {user.LastName}".Trim(), subject, html);
+            sent = true;
+        }
+        catch (Exception ex) { logger.LogError(ex, "Potwierdzenie zapisu na zajęcia {ClassId} nie wyszło.", place.ClassId); }
+
+        try
+        {
+            var trainer = await accounts.FindByIdAsync(place.TrainerUserId);
+            if (string.IsNullOrEmpty(trainer?.Email)) return sent;
+            var (subject, html) = await emailTemplateService.RenderAsync("trainer-new-booking", new Dictionary<string, string>
+            {
+                ["TrainerName"] = H(ResolveTrainerName(trainer)),
+                ["ClientName"] = H($"{user.FirstName} {user.LastName}"),
+                ["ClientEmail"] = H(dto.Email),
+                ["ClientPhone"] = H(dto.Phone),
+                ["PhoneRow"] = string.IsNullOrWhiteSpace(dto.Phone) ? "" : Row("📞 Telefon", H(dto.Phone)),
+                ["SessionDate"] = when,
+                ["Duration"] = place.DurationMinutes.ToString(),
+                ["TrainingGoal"] = H(dto.TrainingGoal),
+                ["GoalRow"] = Row("👥 Zajęcia", H(place.Name) + (waiting is int n ? $" (lista rezerwowa, miejsce {n})" : ""))
+                    + (string.IsNullOrWhiteSpace(dto.TrainingGoal) ? "" : Row("🎯 Cel treningowy", H(dto.TrainingGoal)))
+            });
+            await emailService.SendAsync(trainer.Email, ResolveTrainerName(trainer), subject, html);
+        }
+        catch (Exception ex) { logger.LogError(ex, "Wiadomość do trenera o zapisie na zajęcia {ClassId} nie wyszła.", place.ClassId); }
+        return sent;
+    }
+
     // ---- helpers ----
+
+    private static BookingResultDto ClassUnavailable(string why) => new() { SlotUnavailable = true, ErrorMessage = why };
+
+    /// <summary>Konto i profil „Oczekuje” dla nowej osoby ze strony. Tekst — gdy się nie udało.</summary>
+    private static async Task<(ApplicationUser User, Client Client, string? Error)> AddClientAsync(
+        ApplicationDbContext db, UserManager<ApplicationUser> accounts, CreatePublicBookingDto dto)
+    {
+        // Create user. EmailConfirmed=true — they came via a real email-verified booking flow,
+        // and the trainer will verify identity in person at first session.
+        var user = new ApplicationUser
+        {
+            UserName = dto.Email.Trim(),
+            Email = dto.Email.Trim(),
+            FirstName = dto.FirstName.Trim(),
+            LastName = dto.LastName.Trim(),
+            EmailConfirmed = true
+        };
+        var tempPassword = GenerateTempPassword();
+        var createResult = await accounts.CreateAsync(user, tempPassword);
+        if (!createResult.Succeeded)
+            return (user, new(), "Nie udało się założyć konta: " + string.Join("; ", createResult.Errors.Select(e => e.Description)));
+
+        var role = await accounts.AddToRoleAsync(user, Roles.Client);
+        if (!role.Succeeded)
+            return (user, new(), "Nie udało się utworzyć profilu klienta. Spróbuj ponownie.");
+
+        var client = new Client
+        {
+            ApplicationUserId = user.Id,
+            FirstName = dto.FirstName.Trim(),
+            LastName = dto.LastName.Trim(),
+            Phone = string.IsNullOrWhiteSpace(dto.Phone) ? null : dto.Phone.Trim(),
+            TrainingGoal = string.IsNullOrWhiteSpace(dto.TrainingGoal) ? null : dto.TrainingGoal.Trim(),
+            Status = ClientStatus.Pending,
+            AllowSelfBooking = false,
+            TrainerUserId = dto.TrainerUserId,
+            CreatedAt = DateTime.UtcNow
+        };
+        db.Clients.Add(client);
+        await db.SaveChangesAsync();
+        return (user, client, null);
+    }
 
     private static BookingResultDto Unavailable() => new()
     {

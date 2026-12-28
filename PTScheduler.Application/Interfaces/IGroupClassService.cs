@@ -29,6 +29,9 @@ public interface IGroupClassService
     /// <summary>Terminy zajęć dla klienta (jego trener): zapisane, wolne, lista rezerwowa.</summary>
     Task<List<ClientGroupSlotDto>> GetForClientAsync(int clientId);
 
+    /// <summary>Otwarte zajęcia dla gości strony: terminy w oknie zapisów i liczba wolnych miejsc, bez danych osób.</summary>
+    Task<List<PublicClassDto>> GetPublicScheduleAsync(int? classId = null);
+
     /// <summary>Wizyty stałych grup na najbliższe tygodnie (idempotentne). Zwraca liczbę nowych wizyt.</summary>
     Task<int> EnsureScheduleAsync(int? classId = null);
     /// <summary>Zwolnione miejsca → pierwsza osoba z listy (przed czasem granicznym) albo wiadomość o wolnym miejscu.</summary>
