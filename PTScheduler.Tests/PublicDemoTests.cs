@@ -36,6 +36,18 @@ public class PublicDemoTests
         PortalSsoToken.IsDemoTarget(sso.Target).Should().BeTrue();
     }
 
+    /// <summary>Reklama → demo → zapis: kod linku musi dojść do kreatora, inaczej kampania „Wejścia do demo” zawsze pokazuje 0 zapisów.</summary>
+    [Fact]
+    public void Ad_code_travels_through_the_demo()
+    {
+        PTScheduler.Portal.Services.TenantSso.DemoUrl("https://demo.hantly.pl/", "t+k", "ab12cd").Should().Be("https://demo.hantly.pl/demo/start?t=t%2Bk&src=ab12cd");
+        PTScheduler.Portal.Services.TenantSso.DemoUrl("https://demo.hantly.pl", "tok").Should().EndWith("/demo/start?t=tok");
+        PublicDemoRules.WithSource("/dzis", "AB12cd").Should().Be("/dzis?src=ab12cd");
+        PublicDemoRules.WithSource("https://hantly.pl/demo?jako=klient", "ab12cd").Should().Be("https://hantly.pl/demo?jako=klient&src=ab12cd");
+        PublicDemoRules.WithSource("https://hantly.pl/register", null).Should().Be("https://hantly.pl/register");
+        foreach (var bad in new[] { "abc", "za-dlugi-kod-linku", "a\"onload=x", "żółty1", "" }) PublicDemoRules.SourceCode(bad).Should().BeNull();
+    }
+
     [Fact]
     public void Unknown_Target_Falls_Back_To_Root_Not_Demo() =>
         PortalSsoToken.Validate(TenantSso.CreateToken("demo", "a", "cokolwiek", Secret, Now), Secret, "demo", Now)!.Target.Should().Be("root");

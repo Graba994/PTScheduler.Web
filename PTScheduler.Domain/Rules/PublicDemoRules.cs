@@ -26,4 +26,15 @@ public static class PublicDemoRules
 
     public const string BlockedMessage = "W wersji demo ta część jest wyłączona — w Twojej aplikacji działa normalnie.";
     public const string PaymentMessage = "W wersji demo płatności są wyłączone — nic nie zostanie pobrane.";
+
+    /// <summary>
+    /// Kod reklamy albo posta, z którego gość trafił do demo (hantly.pl/go/kod): 4–12 małych liter i cyfr, inaczej null.
+    /// Żyje tylko w adresie i w pamięci otwartej strony — bez cookie i bez danych osoby.
+    /// </summary>
+    public static string? SourceCode(string? raw) =>
+        raw?.Trim().ToLowerInvariant() is { Length: >= 4 and <= 12 } c && c.All(ch => ch is >= 'a' and <= 'z' or >= '0' and <= '9') ? c : null;
+
+    /// <summary>Adres na hantly.pl z kodem źródła (bez kodu — bez zmian).</summary>
+    public static string WithSource(string url, string? code) =>
+        SourceCode(code) is { } c ? $"{url}{(url.Contains('?') ? '&' : '?')}src={c}" : url;
 }

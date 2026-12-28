@@ -611,7 +611,7 @@
             }
             @if (_c.Status == AdCampaignStatus.Active)
             {
-                <p class="mb-3">Meta sprawdza reklamę (zwykle do 24 godzin), potem zacznie się wyświetlać. Wyniki zobaczysz w zakładce Kampanie.</p>
+                <p class="mb-3">@(_sets.Sum(s => s.Set.Spend) + (_promotion?.Spend ?? 0) > 0 ? "Reklama się wyświetla. Wyniki odświeżają się same, zobaczysz je też w zakładce Kampanie." : "Meta sprawdza reklamę (zwykle do 24 godzin), potem zacznie się wyświetlać. Wyniki zobaczysz w zakładce Kampanie.")</p>
                 <button class="btn btn-outline-secondary" @onclick="PauseAsync" disabled="@_busy"><i class="bi bi-pause-fill me-1"></i>Wstrzymaj</button>
             }
             @if (others.Count > 0 && _c.Status != AdCampaignStatus.Failed)
