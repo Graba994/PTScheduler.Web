@@ -54,6 +54,8 @@ public class CreatePublicBookingDto
     public DateTime SlotStart { get; set; }
     public string TrainerUserId { get; set; } = string.Empty;
     public bool AcceptedTerms { get; set; }
+    /// <summary>Pakiet kliknięty na stronie („Wybieram”) — trener widzi go przy wizycie; nic nie jest kupowane.</summary>
+    public int? PackageOfferId { get; set; }
 
     // Ochrona przed botami: pole-pułapka (ukryte, człowiek go nie wypełnia),
     // moment pokazania formularza i adres IP do limitu rezerwacji.

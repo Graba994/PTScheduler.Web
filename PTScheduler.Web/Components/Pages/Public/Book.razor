@@ -9,6 +9,9 @@
 @inject IReferralService Referrals
 @inject PTScheduler.Web.Services.EntitlementService Entitlements
 @inject ILogger<Book> Logger
+@inject IPackageOfferService Packages
+@inject ISiteContentService SiteContent
+@using PTScheduler.Application.Site
 @rendermode PTScheduler.Web.RenderModes.Server
 
 <PageTitle>Umów sesję wstępną</PageTitle>
@@ -26,10 +29,10 @@
         <div class="book-card text-center">
             <div class="book-icon-soft">📅</div>
             <h2 class="book-h">Rezerwacja chwilowo niedostępna</h2>
-            <p class="book-lead">Zapisy dla nowych osób są teraz wyłączone. Masz już konto? Zaloguj się i wybierz termin w aplikacji — albo napisz lub zadzwoń do trenera.</p>
+            <p class="book-lead">Zapisy przez stronę są teraz wyłączone. @(_leadForm ? "Zostaw kontakt, a trener się odezwie." : "Napisz albo zadzwoń do trenera.") Masz już konto? Zaloguj się i wybierz termin w aplikacji.</p>
             <div class="d-flex flex-wrap gap-2 justify-content-center mt-3">
-                <a class="btn btn-primary" href="/Account/Login">Zaloguj się</a>
-                <a class="btn btn-outline-secondary" href="/">Strona główna i kontakt</a>
+                <a class="btn btn-primary" href="@ContactUrl">@(_leadForm ? "Zostaw kontakt" : "Strona główna i kontakt")</a>
+                <a class="btn btn-outline-secondary" href="@LoginUrl">Zaloguj się</a>
             </div>
         </div>
     }
@@ -38,7 +41,8 @@
         <div class="book-card">
             <div class="book-phase">1 z 3 · Oferta</div>
             <h2 class="book-h">Umów się na sesję wstępną</h2>
-            <p class="book-lead">Pierwsze spotkanie z trenerem <strong>@_offer.TrainerName</strong> — porozmawiamy o Twoich celach i sprawdzimy jak możemy Ci pomóc.</p>
+            <p class="book-lead">Pierwsze spotkanie z trenerem <strong>@_offer.TrainerName</strong> — porozmawiamy o Twoich celach i sprawdzimy, jak możemy Ci pomóc.</p>
+            @PackageBanner
 
             <div class="offer-grid">
                 <div class="offer-tile">
@@ -96,8 +100,9 @@
             else if (_days is null || _days.Count == 0)
             {
                 <div class="alert alert-warning">
-                    Brak dostępnych terminów w najbliższych 14 dniach. Skontaktuj się z trenerem bezpośrednio.
+                    Brak wolnych terminów w najbliższych 14 dniach. @(_leadForm ? "Zostaw kontakt, a trener znajdzie dla Ciebie godzinę." : "Skontaktuj się z trenerem bezpośrednio.")
                 </div>
+                <a class="book-btn book-btn-primary text-center text-decoration-none d-block" href="@ContactUrl">@(_leadForm ? "Zostaw kontakt" : "Strona główna i kontakt")</a>
             }
             else
             {
@@ -151,13 +156,14 @@
     {
         <div class="book-card">
             <button class="book-back" disabled="@_submitting" @onclick="() => _step = Step.Slot">
-                <i class="bi bi-chevron-left"></i> Wstecz
+                <i class="bi bi-chevron-left"></i> Zmień termin
             </button>
             <div class="book-phase">3 z 3 · Twoje dane</div>
             <h2 class="book-h">Potwierdź rezerwację</h2>
             <p class="book-lead">
                 <strong>@FormatSelectedSlot()</strong> <br />@_offer.TrainerName · @_offer.DurationMinutes min · @PriceLabel
             </p>
+            @PackageBanner
 
             @if (!string.IsNullOrEmpty(_formError))
             {
@@ -273,16 +279,65 @@
     private string? _formError;
     private BookingResultDto? _result;
 
+    // Wybór ze strony trenera: kliknięta godzina, dzień („Więcej godzin”) albo pakiet („Wybieram”).
+    [SupplyParameterFromQuery(Name = "termin")] public string? SlotQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "dzien")] public string? DayQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "pakiet")] public int? PackageQuery { get; set; }
+    private PackageOfferDto? _package;
+    private bool _leadForm;
+
+    private string ContactUrl => _leadForm ? SiteLinks.Lead(_package?.Id) : "/";
+    private string LoginUrl => _package is null ? "/Account/Login" : $"/Account/Login?ReturnUrl={Uri.EscapeDataString(SiteLinks.Package(_package.Id, client: true))}";
+
+    private RenderFragment PackageBanner => __builder =>
+    {
+        if (_package is null) return;
+        <div class="book-package">
+            <i class="bi bi-ticket-perforated"></i>
+            <div>
+                <b>@_package.Name</b> · @_package.Price.ToString("#,0.##", _pl) zł
+                <span>Pakietu nie płacisz teraz. Najpierw pierwsze spotkanie, a trener zobaczy, co Cię interesuje. Masz już konto? <a href="@LoginUrl">Kup po zalogowaniu</a>.</span>
+            </div>
+        </div>
+    };
+
     protected override async Task OnInitializedAsync()
     {
         try
         {
             _offer = await BookingService.GetActiveOfferAsync();
+            try
+            {
+                var site = await SiteContent.GetAsync();
+                _leadForm = site.LayoutVersion >= 2 && site.LeadForm;
+                if (PackageQuery is int id) _package = (await Packages.GetActiveOffersAsync()).FirstOrDefault(o => o.Id == id);
+            }
+            catch (Exception ex) { Logger.LogWarning(ex, "Booking page extras unavailable."); }
+            await OpenFromLinkAsync();
         }
         finally
         {
             _loading = false;
         }
+    }
+
+    /// <summary>
+    /// Godzina kliknięta na stronie trenera od razu otwiera formularz z tym terminem. Gdy ktoś ją zajął w międzyczasie,
+    /// pokazujemy inne godziny tego samego dnia.
+    /// </summary>
+    private async Task OpenFromLinkAsync()
+    {
+        var at = SiteLinks.ParseSlot(SlotQuery);
+        var day = at is { } t ? DateOnly.FromDateTime(t) : SiteLinks.ParseDay(DayQuery);
+        if (day is null || _offer is not { IsAvailable: true }) return;
+        await GoToSlots();
+        if (_days is null || _days.Count == 0) return;
+        var index = _days.FindIndex(d => d.Date == day);
+        if (index < 0) index = _days.FindIndex(d => d.Date > day);
+        _dayIndex = Math.Max(0, index);
+        if (at is null) return;
+        if (_days[_dayIndex].Slots.Any(s => s.Start == at)) { SelectSlot(at.Value); GoToForm(); }
+        else _slotNotice = "Ta godzina jest już zajęta. Wybierz inną z listy.";
     }
 
     private async Task GoToSlots()
@@ -345,6 +400,7 @@
         _form.SlotStart = _selectedSlot.Value;
         _form.ClientIp = HttpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString();
         _form.TrainerUserId = _offer.TrainerUserId;
+        _form.PackageOfferId = _package?.Id;
 
         _submitting = true;
         try

@@ -372,3 +372,27 @@
     color: var(--c-primary, #13635d);
     margin-bottom: .65rem;
 }
+
+.book-package {
+    display: flex;
+    gap: 0.75rem;
+    padding: 0.85rem 1rem;
+    margin: 0 0 1.25rem;
+    border-radius: 12px;
+    background: var(--c-primary-light, #e0f2fe);
+    color: var(--c-text, #111827);
+    text-align: left;
+    font-size: 0.95rem;
+}
+
+    .book-package i {
+        color: var(--c-primary, #0284c7);
+        font-size: 1.25rem;
+    }
+
+    .book-package span {
+        display: block;
+        margin-top: 0.2rem;
+        font-size: 0.85rem;
+        color: var(--c-text-muted, #6b7280);
+    }

@@ -84,6 +84,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<ShortLink> ShortLinks => Set<ShortLink>();
     public DbSet<SlotInvitation> SlotInvitations => Set<SlotInvitation>();
     public DbSet<SlotWatch> SlotWatches => Set<SlotWatch>();
+    public DbSet<SiteLead> SiteLeads => Set<SiteLead>();
     public DbSet<GroupClass> GroupClasses => Set<GroupClass>();
     public DbSet<GroupClassMember> GroupClassMembers => Set<GroupClassMember>();
     public DbSet<GroupWaitlistEntry> GroupWaitlist => Set<GroupWaitlistEntry>();
@@ -369,6 +370,17 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             e.HasIndex(x => new { x.ClientId, x.Date });
             e.Property(x => x.Name).HasMaxLength(120);
             e.HasOne(x => x.Client).WithMany().HasForeignKey(x => x.ClientId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<SiteLead>(e =>
+        {
+            e.HasIndex(x => new { x.HandledAt, x.CreatedAt });
+            e.Property(x => x.TrainerUserId).HasMaxLength(450);
+            e.Property(x => x.Name).HasMaxLength(80);
+            e.Property(x => x.Phone).HasMaxLength(40);
+            e.Property(x => x.Email).HasMaxLength(120);
+            e.Property(x => x.Goal).HasMaxLength(60);
+            e.Property(x => x.Message).HasMaxLength(500);
+            e.Property(x => x.Interest).HasMaxLength(200);
         });
         builder.Entity<SlotWatch>(e =>
         {

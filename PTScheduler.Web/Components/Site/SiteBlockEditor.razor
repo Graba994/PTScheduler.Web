@@ -65,6 +65,7 @@
             break;
 
         case "about":
+            <AboutQuestions @key="Block.Id" Block="Block" OnApplied="OnChange" />
             @Txt("Tytuł", () => Block.Title, v => Block.Title = v)
             <div class="sb-row">
                 <label class="sb-label">Twoje zdjęcie</label>
@@ -102,7 +103,7 @@
             }
             else
             {
-                <div class="sb-hint">Pokazujemy aktywne pakiety z „Pakietów treningów”. Wyróżniony pakiet dostaje wstążkę „Najczęściej wybierany”.</div>
+                <div class="sb-hint">Pokazujemy aktywne pakiety z „Pakietów treningów”. Dopóki żadnego nie ma, klienci nie widzą tej sekcji. Wyróżniony pakiet dostaje wstążkę „Najczęściej wybierany”.</div>
             }
             @Bg()
             break;
@@ -110,7 +111,13 @@
         case "slots":
             @Txt("Tytuł", () => Block.Title, v => Block.Title = v)
             @Txt("Podtytuł", () => Block.Subtitle, v => Block.Subtitle = v)
-            <div class="sb-hint"><i class="bi bi-lightning-charge me-1"></i>Godziny pobierają się same z Twojego grafiku (Godziny pracy i „Pierwsza wizyta”). Kliknięcie godziny otwiera rezerwację.</div>
+            <div class="sb-hint"><i class="bi bi-lightning-charge me-1"></i>Godziny pobierają się same z Twojego grafiku (Godziny pracy i „Pierwsza wizyta”). Kliknięcie godziny otwiera rezerwację z wybranym już terminem.</div>
+            <div class="sb-row">
+                <label class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" checked="@Block.PhoneTop" @onchange="e => Set(() => Block.PhoneTop = (bool)(e.Value ?? false), content: false)" />
+                    <span class="form-check-label"><b>Na telefonie zaraz pod nagłówkiem</b> — kolejność na komputerze się nie zmienia</span>
+                </label>
+            </div>
             @Bg()
             break;
 
@@ -164,6 +171,7 @@
             @Txt("Tytuł", () => Block.Title, v => Block.Title = v)
             @Txt("Tekst", () => Block.Text, v => Block.Text = v)
             @Items("Dane kontaktowe", "Pozycja", max: 8, fields: ContactItem)
+            <div class="sb-hint">Obok jest formularz „Zostaw kontakt”. Włączysz go i wyłączysz w zakładce Ustawienia.</div>
             @Bg()
             break;
 

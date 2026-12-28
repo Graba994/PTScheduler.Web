@@ -7,6 +7,7 @@
 @implements IDisposable
 @inject ISiteContentService SiteContentService
 @inject PlatformInfoService Platform
+@inject LinkPreviewService LinkPreviews
 @inject PTScheduler.Web.Services.MedalService MedalSvc
 @inject IJSRuntime JS
 @rendermode PTScheduler.Web.RenderModes.Server
@@ -256,7 +257,27 @@ else
                         </div>
                     </div>
                 }
+                <div class="sb-section-title mt-3">Zostaw kontakt</div>
+                <div class="sb-row">
+                    <label class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" checked="@_content.LeadForm" @onchange="e => { _content.LeadForm = (bool)(e.Value ?? false); return Changed(); }" />
+                        <span class="form-check-label"><b>Formularz na stronie</b> — imię, telefon albo e-mail i cel</span>
+                    </label>
+                    <div class="form-text">Dla osób, które nie są jeszcze gotowe na rezerwację. Kontakt trafia do <a href="/dzis">Dziś</a>, a Ty dostajesz powiadomienie i e-mail.</div>
+                </div>
                 <div class="sb-section-title mt-3">Google i udostępnianie</div>
+                @if (_link is { } link)
+                {
+                    <figure class="sb-linkcard">
+                        <img src="@link.Image" alt="Obrazek podglądu linku" width="1200" height="630" loading="lazy" />
+                        <figcaption><b>@link.Title</b><span>@link.Description</span></figcaption>
+                    </figure>
+                    <div class="sb-hint mb-2">Tak wygląda link do opublikowanej strony wysłany na WhatsAppie albo Messengerze. Obrazek bierze logo, kolor, zdjęcie i hasło z powitania.</div>
+                }
+                <div class="sb-row">
+                    <label class="sb-label">Tytuł strony (karta przeglądarki, Google i link)</label>
+                    <input class="form-control form-control-sm" maxlength="90" placeholder="Puste — nazwa studia i etykieta z powitania" value="@_content.SeoTitle" @onchange="e => { _content.SeoTitle = string.IsNullOrWhiteSpace(e.Value?.ToString()) ? null : e.Value!.ToString()!.Trim(); return Changed(); }" />
+                </div>
                 <div class="sb-row">
                     <label class="sb-label">Opis strony (widoczny w Google i w podglądzie linku)</label>
                     <textarea class="form-control form-control-sm" rows="3" maxlength="300" placeholder="np. Trener personalny w Warszawie — treningi 1:1, w parach i online. Umów pierwszy trening." @onchange="e => { _content.SeoDescription = e.Value?.ToString(); return Changed(); }">@_content.SeoDescription</textarea>
@@ -348,6 +369,16 @@ else
         _content = await SiteContentService.GetDraftAsync();
         _hasDraft = await SiteContentService.HasUnpublishedDraftAsync();
         _platform = await Platform.GetAsync();
+        await LoadLinkPreviewAsync();
+    }
+
+    private LinkPreviewService.Info? _link;
+
+    /// <summary>Podgląd linku do opublikowanej strony (szkicu nikt z zewnątrz nie widzi).</summary>
+    private async Task LoadLinkPreviewAsync()
+    {
+        try { _link = await LinkPreviews.GetAsync(); }
+        catch (Exception) { _link = null; }
     }
 
     private PlatformInfoService.Info? _platform;
@@ -491,6 +522,7 @@ else
         _saving = true;
         await SiteContentService.SaveDraftAsync(_content!);
         await SiteContentService.PublishDraftAsync();
+        await LoadLinkPreviewAsync();
         _saving = false;
         _hasDraft = false;
         _message = "Opublikowano — strona główna jest już zaktualizowana.";

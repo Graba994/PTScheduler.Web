@@ -1,0 +1,39 @@
+@* Znaczniki podglądu linku dla strony trenera i zapisów. W <head> aplikacji, a nie na stronie: /book rysuje się
+   dopiero po połączeniu, a WhatsApp, Messenger i Facebook czytają tylko pierwszy HTML z serwera. *@
+@inject LinkPreviewService Previews
+@inject ILogger<LinkPreviewService> Logger
+
+@if (_info is { } p)
+{
+    <meta name="description" content="@p.Description" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pl_PL" />
+    <meta property="og:site_name" content="@p.Company" />
+    <meta property="og:title" content="@(_book ? $"Umów pierwszy trening — {p.Company}" : p.Title)" />
+    <meta property="og:description" content="@p.Description" />
+    <meta property="og:url" content="@(_base + (_book ? "/book" : "/"))" />
+    <meta property="og:image" content="@(_base + p.Image)" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="@p.Title" />
+    <meta name="twitter:card" content="summary_large_image" />
+}
+
+@code {
+    [CascadingParameter] private HttpContext? Http { get; set; }
+    private LinkPreviewService.Info? _info;
+    private bool _book;
+    private string _base = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Http is null) return;
+        var path = Http.Request.Path.Value?.TrimEnd('/') ?? "";
+        _book = path.Equals("/book", StringComparison.OrdinalIgnoreCase);
+        if (path.Length > 0 && !_book) return;
+        _base = AppUrls.PublicBase() ?? $"{Http.Request.Scheme}://{Http.Request.Host}";
+        try { _info = await Previews.GetAsync(); }
+        catch (Exception ex) { Logger.LogWarning(ex, "Podgląd linku niedostępny."); }
+    }
+}

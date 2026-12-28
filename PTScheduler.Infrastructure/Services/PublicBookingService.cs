@@ -217,6 +217,10 @@ public class PublicBookingService(
         db.Clients.Add(client);
         await db.SaveChangesAsync();
 
+        // Pakiet wybrany na stronie to tylko informacja dla trenera (nazwa z bazy, nie z formularza).
+        var package = dto.PackageOfferId is int offerId
+            ? await db.PackageOffers.Where(o => o.Id == offerId && o.IsActive).Select(o => o.Name).FirstOrDefaultAsync() : null;
+
         var session = new Session
         {
             ClientId = client.Id,
@@ -224,7 +228,7 @@ public class PublicBookingService(
             TrainerUserId = dto.TrainerUserId,
             StartTime = dto.SlotStart,
             Status = SessionStatus.Scheduled,
-            Notes = "Pierwsza wizyta · Rezerwacja online"
+            Notes = "Pierwsza wizyta · Rezerwacja online" + (package is null ? "" : $" · Wybrany pakiet: {package}")
         };
         db.Sessions.Add(session);
         await db.SaveChangesAsync();
@@ -279,6 +283,8 @@ public class PublicBookingService(
                     $"<p style=\"margin:6px 0\"><strong>📞 Telefon:</strong> {H(dto.Phone)}</p>";
                 var goalRow = string.IsNullOrEmpty(dto.TrainingGoal) ? "" :
                     $"<p style=\"margin:10px 0 0;padding-top:8px;border-top:1px solid #e5e7eb\"><strong>🎯 Cel treningowy:</strong><br/>{H(dto.TrainingGoal)}</p>";
+                if (package is not null)
+                    goalRow = $"<p style=\"margin:6px 0\"><strong>🎟️ Wybrany pakiet:</strong> {H(package)}</p>" + goalRow;
                 var trainerVars = new Dictionary<string, string>
                 {
                     ["TrainerName"] = trainerName,

@@ -3676,6 +3676,11 @@ body:has(.hantly) .chat-input { padding-right: 96px; }
 .sb-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: .25rem; padding: .25rem; border-radius: .9rem; background: var(--bs-tertiary-bg); margin-bottom: .8rem; position: sticky; top: -.75rem; z-index: 2; }
 .sb-tabs button { border: 0; background: transparent; border-radius: .7rem; padding: .5rem .3rem; font-weight: 700; font-size: .85rem; color: var(--bs-secondary-color); display: flex; align-items: center; justify-content: center; gap: .35rem; }
 .sb-tabs button.active { background: var(--bs-body-bg); color: var(--c-primary); box-shadow: 0 1px 4px rgba(15, 23, 42, .12); }
+.sb-linkcard { margin: 0 0 .4rem; border: 1px solid var(--bs-border-color); border-radius: 12px; overflow: hidden; background: var(--c-surface, var(--bs-body-bg)); }
+.sb-linkcard img { display: block; width: 100%; height: auto; aspect-ratio: 1200 / 630; }
+.sb-linkcard figcaption { padding: .55rem .7rem .65rem; font-size: .82rem; }
+.sb-linkcard figcaption b { display: block; }
+.sb-linkcard figcaption span { color: var(--bs-secondary-color); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .sb-hint { font-size: .78rem; color: var(--bs-secondary-color); line-height: 1.4; margin-top: .3rem; }
 .sb-empty { padding: 1rem; text-align: center; color: var(--bs-secondary-color); font-size: .9rem; }
 .sb-section-title { font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--bs-secondary-color); margin: .4rem 0 .5rem; }
