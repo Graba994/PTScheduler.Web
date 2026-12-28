@@ -228,9 +228,9 @@ public class StudioCrew(AiService ai, StudioService studio, SiteSettingsService 
     /// Ekipa pisze lektora do zmontowanego filmu: trzy wersje → głosy → wersja końcowa → kolaudacja → reżyser głosu.
     /// Czas, znaki i zakończenie sprawdza kod; linia, której nie da się uratować, wraca do sprawdzonego tekstu z katalogu.
     /// </summary>
-    public async Task<Narration> NarrationAsync(Meeting m, SpotCatalog.Spot spot, bool signup, R.Knowledge? k, string? note, IReadOnlyList<string>? current, bool expressive, CancellationToken ct)
+    public async Task<Narration> NarrationAsync(Meeting m, SpotCatalog.Spot spot, SpotEnding ending, R.Knowledge? k, string? note, IReadOnlyList<string>? current, bool expressive, CancellationToken ct)
     {
-        var slots = C.Slots(spot, signup);
+        var slots = C.Slots(spot, ending);
         var facts = k is null ? "" : $"\nWIEDZA O PRODUKCIE (jedyne źródło faktów):\n{k.OneLiner}\n{string.Join("\n", k.Features.Take(24).Select(f => $"- {f.Name}: {f.Benefit}"))}";
         var film = $"""
             Film „{spot.Title}” ({spot.Seconds:0} s) jest już zmontowany, obrazu i czasów nie zmieniamy. Do kogo: {spot.Who}.
@@ -243,7 +243,12 @@ public class StudioCrew(AiService ai, StudioService studio, SiteSettingsService 
             - Lektor dopowiada obraz, nie czyta napisów słowo w słowo. Całość ma się układać w jedną wypowiedź.
             - Obiecujcie tylko to, co stoi w „widać”. Samych słów, bez cyfr, nawiasów i cudzysłowów.
             - Tylko po polsku, bez angielskich słów i bez uwag dla lektora w tekście (ton ustawi później reżyser głosu).
-            - Zakończenie: {(signup ? "zaproszenie do założenia darmowego konta" : "zaproszenie do demo; demo działa bez zakładania konta, więc nie zapraszajcie do rejestracji")}.
+            - Zakończenie: {ending switch
+            {
+                SpotEnding.Signup => "zaproszenie do założenia darmowego konta",
+                SpotEnding.Comment => "prośba o słowo „demo” w komentarzu — w odpowiedzi przyjdzie link do demo (nie zapraszajcie do rejestracji)",
+                _ => "zaproszenie do demo; demo działa bez zakładania konta, więc nie zapraszajcie do rejestracji",
+            }}.
             {(string.IsNullOrWhiteSpace(note) ? "" : "Uwaga właściciela (najważniejsza): " + note)}
             {(current is { Count: > 0 } ? "Obecna wersja:\n" + string.Join("\n", current.Select((l, i) => $"[{i}] {l}")) : "")}
             """;
@@ -262,7 +267,7 @@ public class StudioCrew(AiService ai, StudioService studio, SiteSettingsService 
 
         for (var round = 1; round <= MaxRounds; round++)
         {
-            var broken = C.Problems(lines, slots, signup);
+            var broken = C.Problems(lines, slots, ending);
             if (round > 1 && broken.Count == 0 && !votes.Any(v => v.Opinion.WantsChange)) break;
             if (m.OverBudget) break;
             await ThinkAsync(m, round == 1 ? "Wersja końcowa" : "Ostatni szlif", C.Writer);
@@ -278,12 +283,12 @@ public class StudioCrew(AiService ai, StudioService studio, SiteSettingsService 
                 $"{film}\n\nWersja końcowa:\n{string.Join("\n", lines.Select((l, i) => $"[{i}] {l}"))}", 0, ct);
         }
 
-        lines = await ProofreadAsync(m, film, lines, slots, signup, ct);
+        lines = await ProofreadAsync(m, film, lines, slots, ending, ct);
 
         // Ostatnie słowo ma kod: linia za długa, niepełna albo z obcym słowem wraca do sprawdzonego tekstu.
         for (var i = 0; i < lines.Count; i++)
             if (lines[i].Length > slots[i].MaxChars || lines[i].Length == 0 || lines[i].Any(char.IsDigit) || PolishText.ForeignWords(lines[i]).Count > 0 || lines[i].IndexOfAny(['[', ']', '#', '*', '(', '"', '„']) >= 0) lines[i] = slots[i].Draft;
-        if (C.Problems(lines, slots, signup).Count > 0) { lines[^1] = slots[^1].Draft; if (C.Problems(lines, slots, signup).Count > 0) lines = [.. slots.Select(x => x.Draft)]; }
+        if (C.Problems(lines, slots, ending).Count > 0) { lines[^1] = slots[^1].Draft; if (C.Problems(lines, slots, ending).Count > 0) lines = [.. slots.Select(x => x.Draft)]; }
 
         var speech = lines.ToList();
         if (expressive && !m.OverBudget)
@@ -306,7 +311,7 @@ public class StudioCrew(AiService ai, StudioService studio, SiteSettingsService 
     /// Końcowa korekta: krytyk czyta gotowy tekst jak korektor (literówki, odmiana, przecinki, obce słowa, brzmienie) i poprawia tylko błędy.
     /// Poprawkę linii przyjmujemy, gdy mieści się w oknie i spełnia zasady — inaczej zostaje poprzednia.
     /// </summary>
-    private async Task<List<string>> ProofreadAsync(Meeting m, string film, List<string> lines, List<C.Slot> slots, bool signup, CancellationToken ct)
+    private async Task<List<string>> ProofreadAsync(Meeting m, string film, List<string> lines, List<C.Slot> slots, SpotEnding ending, CancellationToken ct)
     {
         if (m.OverBudget) return lines;
         await ThinkAsync(m, "Korekta", C.Critic);
@@ -320,7 +325,7 @@ public class StudioCrew(AiService ai, StudioService studio, SiteSettingsService 
         var next = C.ParseLines(a.Text);
         if (next.Count != lines.Count) { m.Minutes.Thinking.Remove(C.Critic); return lines; }
         var accepted = lines.Select((old, i) => next[i].Length > 0 && next[i].Length <= slots[i].MaxChars && PolishText.ForeignWords(next[i]).Count == 0 ? next[i] : old).ToList();
-        if (C.Problems(accepted, slots, signup).Count > C.Problems(lines, slots, signup).Count) accepted = lines;
+        if (C.Problems(accepted, slots, ending).Count > C.Problems(lines, slots, ending).Count) accepted = lines;
         await SayAsync(m, C.Critic, C.Say(a.Text) is { Length: > 0 } s ? s : "Korekta zrobiona.", a);
         return accepted;
     }

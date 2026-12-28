@@ -94,11 +94,14 @@ public class SpotsTests
     [Fact]
     public void Origin_round_trips_and_rejects_other_films()
     {
-        var r = SpotCatalog.FromOrigin(SpotCatalog.OriginOf("glowny", "4x5", true))!;
-        (r.Spot.Key, r.Aspect, r.Signup, r.RendererKey).Should().Be(("glowny", "4x5", true, "glowny-start"));
-        SpotCatalog.FromOrigin(SpotCatalog.OriginOf("pakiet", "cokolwiek", false))!.Aspect.Should().Be("9x16");
+        var r = SpotCatalog.FromOrigin(SpotCatalog.OriginOf("glowny", "4x5", SpotEnding.Signup))!;
+        (r.Spot.Key, r.Aspect, r.Ending, r.RendererKey).Should().Be(("glowny", "4x5", SpotEnding.Signup, "glowny-start"));
+        var dm = SpotCatalog.FromOrigin(SpotCatalog.OriginOf("strona", "9x16", SpotEnding.Comment, voice: true))!;
+        (dm.Ending, dm.RendererKey, dm.Voice).Should().Be((SpotEnding.Comment, "strona-dm", true));
+        SpotCatalog.FromOrigin("spot:pakiet:9x16:demo")!.RendererKey.Should().Be("pakiet", "filmy zamówione wcześniej zostają bez zmian");
+        SpotCatalog.FromOrigin(SpotCatalog.OriginOf("pakiet", "cokolwiek", SpotEnding.Demo))!.Aspect.Should().Be("9x16");
         foreach (var o in new[] { null, "", "agent:tip", "intro:grafik", "spot:nieznany:9x16:demo", "spot:glowny" }) SpotCatalog.FromOrigin(o).Should().BeNull();
-        SpotCatalog.All.Should().OnlyContain(s => SpotCatalog.OriginOf(s.Key, "9x16", true, true).Length <= 40, "kolumna Origin ma 40 znaków");
+        SpotCatalog.All.Should().OnlyContain(s => SpotCatalog.OriginOf(s.Key, "9x16", SpotEnding.Signup, true, true).Length <= 40, "kolumna Origin ma 40 znaków");
         var json = JsonDocument.Parse(SpotCatalog.EpisodeJson(new StudioVideo { Slug = "reklama-1" }, r)).RootElement;
         (json.GetProperty("format").GetString(), json.GetProperty("spot").GetString(), json.GetProperty("aspect").GetString()).Should().Be(("spot", "glowny-start", "4x5"));
     }
@@ -114,11 +117,11 @@ public class SpotsTests
     {
         var db = new Db();
         var spots = new SpotVideos(db, new StudioJobs(db, null!, null!, Microsoft.Extensions.Logging.Abstractions.NullLogger<StudioJobs>.Instance), null!, null!);
-        var (a, err) = await spots.CreateAsync("glowny", "9x16", false);
+        var (a, err) = await spots.CreateAsync("glowny", "9x16", SpotEnding.Demo);
         err.Should().BeNull();
-        (await spots.CreateAsync("glowny", "9x16", false)).VideoId.Should().Be(a, "ta sama wersja nie renderuje się dwa razy");
-        (await spots.CreateAsync("glowny", "4x5", false)).VideoId.Should().NotBe(a);
-        (await spots.CreateAsync("nie-ma", "9x16", false)).Error.Should().NotBeNull();
+        (await spots.CreateAsync("glowny", "9x16", SpotEnding.Demo)).VideoId.Should().Be(a, "ta sama wersja nie renderuje się dwa razy");
+        (await spots.CreateAsync("glowny", "4x5", SpotEnding.Demo)).VideoId.Should().NotBe(a);
+        (await spots.CreateAsync("nie-ma", "9x16", SpotEnding.Demo)).Error.Should().NotBeNull();
         await using var ctx = db.CreateDbContext();
         var v = await ctx.StudioVideos.FirstAsync(x => x.Id == a);
         v.Status.Should().Be(StudioVideoStatus.Rendering);
@@ -126,16 +129,53 @@ public class SpotsTests
         (await ctx.StudioJobs.Where(j => j.VideoId == a).Select(j => j.Type).ToListAsync()).Should().Equal("render");
         v.Status = StudioVideoStatus.Failed;
         await ctx.SaveChangesAsync();
-        (await spots.CreateAsync("glowny", "9x16", false)).VideoId.Should().NotBe(a, "po błędzie można zamówić od nowa");
+        (await spots.CreateAsync("glowny", "9x16", SpotEnding.Demo)).VideoId.Should().NotBe(a, "po błędzie można zamówić od nowa");
     }
 
     [Fact]
     public async Task Signup_ending_changes_the_caption()
     {
         var db = new Db();
-        var (id, _) = await new SpotVideos(db, new StudioJobs(db, null!, null!, Microsoft.Extensions.Logging.Abstractions.NullLogger<StudioJobs>.Instance), null!, null!).CreateAsync("online", "9x16", true);
+        var (id, _) = await new SpotVideos(db, new StudioJobs(db, null!, null!, Microsoft.Extensions.Logging.Abstractions.NullLogger<StudioJobs>.Instance), null!, null!).CreateAsync("online", "9x16", SpotEnding.Signup);
         await using var ctx = db.CreateDbContext();
         (await ctx.StudioVideos.FirstAsync(x => x.Id == id)).Description.Should().Contain("Zacznij za darmo: hantly.pl").And.NotContain("demo");
+    }
+
+    /// <summary>Zakończenie „Napisz DEMO”: opis prosi o to samo co film, a publikacja nie dopisuje wezwania drugi raz.</summary>
+    [Fact]
+    public void Comment_ending_asks_for_the_comment_once()
+    {
+        foreach (var spot in SpotCatalog.All)
+        {
+            var caption = SpotCatalog.CaptionOf(spot, SpotEnding.Comment);
+            caption.Should().Contain(PTScheduler.Portal.Services.Marketing.DemoCta.CaptionLine).And.NotContain("hantly.pl");
+            PTScheduler.Portal.Services.Marketing.DemoCta.AddTo(caption).Should().Be(caption);
+        }
+        File.ReadAllText(Path.Combine(Root, "studio", "src", "spot", "spots.ts")).Should().Contain("ending(\"dm\"").And.Contain("ending(\"start\"");
+        File.ReadAllText(Path.Combine(Root, "studio", "server", "server.mjs")).Should().Contain("-(start|dm)$", "lektor szuka scenariusza bez dopisku zakończenia");
+    }
+
+    /// <summary>Film o stronie: style to istniejące szablony, ekrany i klatki sprzętu są w paczce (folder „props”, bo „obj” pomijają git i Docker), a liczba szablonów w opisie jest prawdziwa.</summary>
+    [Fact]
+    public void Site_film_shows_real_templates()
+    {
+        var scene = Script("strona").GetProperty("scenes")[0];
+        var templates = PTScheduler.Application.DTOs.SiteWidgets.Templates;
+        string Asset(params string[] p) => Path.Combine([Root, "studio", "public", "spots", .. p]);
+        foreach (var style in scene.GetProperty("styles").EnumerateArray().Select(x => x.GetProperty("key").GetString()!))
+        {
+            templates.Should().Contain(t => t.Key == style);
+            foreach (var device in new[] { "pc", "tel" }) File.Exists(Asset("ui", $"site-{style}-{device}.webp")).Should().BeTrue(style);
+        }
+        foreach (var thing in new[] { "kettlebell", "mat", "glove", "bells" })
+            foreach (var frame in Enumerable.Range(0, 21).Select(i => i.ToString("00")).Append("end"))
+                File.Exists(Asset("props", thing, frame + ".webp")).Should().BeTrue($"{thing}/{frame}");
+        for (var i = 1; i <= 5; i++) File.Exists(Asset("ui", $"visit-{i}.webp")).Should().BeTrue();
+        SpotCatalog.Find("strona")!.Caption.Should().Contain($"{templates.Count} gotowych szablonów");
+        // każde stuknięcie w obrazie ma swój dźwięk: styl, pakiet, rezerwacja
+        int[] At(string name) => [.. scene.GetProperty(name).EnumerateArray().Select(x => x.ValueKind == JsonValueKind.Number ? x.GetInt32() : x.GetProperty("at").GetInt32())];
+        At("taps").Should().Equal(At("styles").Where(x => x > 0).Concat(At("offers")).Concat(At("visit")));
+        At("taps").Should().OnlyContain(x => x % 15 == 0, "stuknięcia wypadają na uderzenia");
     }
 
     /// <summary>
@@ -146,9 +186,9 @@ public class SpotsTests
     public void Narration_fits_the_edit_and_reads_well(string key)
     {
         var spot = SpotCatalog.Find(key)!;
-        foreach (var signup in new[] { false, true })
+        foreach (var ending in Enum.GetValues<SpotEnding>())
         {
-            var lines = SpotCatalog.VoiceScenes(spot, signup);
+            var lines = SpotCatalog.VoiceScenes(spot, ending);
             double free = 0;
             for (var i = 0; i < lines.Count; i++)
             {
@@ -160,19 +200,20 @@ public class SpotsTests
             }
             lines.Should().OnlyContain(l => !l.Text.Any(char.IsDigit) && l.SpeechText == l.Text && l.NeedsVoice, "liczby i skróty lektor czyta różnie, a gotowy tekst nie przechodzi przez AI");
             string.Join(" ", lines.Select(l => l.Text)).Should().Contain("Hantly").And.NotContainAny("(a)", "łeś ", "łaś ");
-            (lines[^1].Text.Contains("demo") || lines[^1].Text.Contains("działa")).Should().Be(!signup);
+            (lines[^1].Text.Contains("demo") || lines[^1].Text.Contains("działa")).Should().Be(ending != SpotEnding.Signup);
+            lines[^1].Text.Contains("Napisz demo").Should().Be(ending == SpotEnding.Comment);
         }
     }
 
     [Fact]
     public void Voice_version_sends_its_lines_to_the_renderer()
     {
-        var origin = SpotCatalog.OriginOf("odwolanie", "4x5", true, voice: true);
+        var origin = SpotCatalog.OriginOf("odwolanie", "4x5", SpotEnding.Signup, voice: true);
         origin.Length.Should().BeLessThanOrEqualTo(40);
         var r = SpotCatalog.FromOrigin(origin)!;
-        (r.Voice, r.Signup, r.Aspect).Should().Be((true, true, "4x5"));
-        SpotCatalog.FromOrigin(SpotCatalog.OriginOf("odwolanie", "4x5", true))!.Voice.Should().BeFalse();
-        var v = new StudioVideo { Slug = "reklama-1", Scenes = SpotCatalog.VoiceScenes(r.Spot, true) };
+        (r.Voice, r.Ending, r.Aspect).Should().Be((true, SpotEnding.Signup, "4x5"));
+        SpotCatalog.FromOrigin(SpotCatalog.OriginOf("odwolanie", "4x5", SpotEnding.Signup))!.Voice.Should().BeFalse();
+        var v = new StudioVideo { Slug = "reklama-1", Scenes = SpotCatalog.VoiceScenes(r.Spot, SpotEnding.Signup) };
         v.Scenes.Reverse(); // kolejność z bazy nie ma znaczenia — nagrania idą wg Order
         var voice = JsonDocument.Parse(SpotCatalog.EpisodeJson(v, r)).RootElement.GetProperty("voice");
         voice.EnumerateArray().Select(x => x.GetProperty("at").GetInt32()).Should().Equal(3, 78, 168);

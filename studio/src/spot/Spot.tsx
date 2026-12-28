@@ -1,8 +1,10 @@
 import React, { useMemo } from "react";
-import { AbsoluteFill, Audio, Easing, Img, Sequence, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Audio, Easing, Img, Sequence, interpolate, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { body, display } from "../fonts";
 import { Hantelek, HantelekMood, MOODS } from "../ad/Hantelek";
 import { nbspPl } from "../ad/AdShort";
+import { Box, Check, Headline, INK, Lockup, MINT, PAD, Phone, Plate, TONES, Tap, VIOLET, W, beat, clamp, fit, pop, prog, split, thud, ui } from "./kit";
+import { Site } from "./Site";
 import { Aspect, BEAT, Msg, SpotDef, SpotScene, Tone, Ui, spotFrames } from "./types";
 import { SPOTS } from "./spots";
 import { Placed, VoiceWord, musicGain } from "./voice.mjs";
@@ -13,23 +15,6 @@ import { Placed, VoiceWord, musicGain } from "./voice.mjs";
  * w Rolkach i Relacjach (Meta zasłania 14% góry i 35% dołu) oraz w aktualnościach (przycinane do 4:5).
  */
 
-const W = 1080, PAD = 64;
-const INK = "#140B2E", VIOLET = "#6D28D9", MINT = "#06D6A0", PAPER = "#F3EFFF";
-const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
-const EXPO = Easing.bezier(0.16, 1, 0.3, 1);
-const prog = (f: number, a: number, d: number, e = EXPO) => interpolate(f, [a, a + d], [0, 1], { ...clamp, easing: e });
-const pop = (f: number, at: number, damping = 13, stiffness = 210) => spring({ frame: f - at, fps: 30, config: { damping, stiffness } });
-/** Gasnące drgnięcie po uderzeniu (1 → 0 z odbiciem). */
-const thud = (f: number, at: number) => (f < at ? 0 : Math.exp(-(f - at) / 4.2) * Math.cos((f - at) * 0.72));
-/** Uderzenie muzyki: 1 na bicie, szybko gaśnie. */
-const beat = (f: number) => Math.exp(-((f % BEAT) / 4));
-
-const TONES: Record<Tone, { bg: string; ring: string; text: string; hiBg: string; hiText: string; tagBg: string; tagText: string }> = {
-  ink: { bg: INK, ring: "#2A1A57", text: "#fff", hiBg: MINT, hiText: INK, tagBg: "rgba(255,255,255,.13)", tagText: "#fff" },
-  violet: { bg: VIOLET, ring: "#7F3FE6", text: "#fff", hiBg: MINT, hiText: INK, tagBg: "rgba(20,11,46,.32)", tagText: "#fff" },
-  mint: { bg: MINT, ring: "#3DE3B8", text: INK, hiBg: INK, hiText: MINT, tagBg: INK, tagText: "#fff" },
-  paper: { bg: PAPER, ring: "#E2D9FF", text: INK, hiBg: VIOLET, hiText: "#fff", tagBg: VIOLET, tagText: "#fff" },
-};
 /** Studia z pokazu „Twoje kolory” — te same, co w generatorze kont demo (DemoShowcase.cs). */
 const BRANDS = [
   { theme: "indigo", bg: "#4F46E5", ring: "#6B63EE", name: "Forma Studio", mono: "F" },
@@ -37,96 +22,11 @@ const BRANDS = [
   { theme: "teal", bg: "#0D9488", ring: "#2FB0A5", name: "Studio Spokój", mono: "S" },
   { theme: "crimson", bg: "#DC2626", ring: "#EC5050", name: "Ring Gym", mono: "R" },
 ];
-const ui = (name: string) => staticFile(`spots/ui/${name}.webp`);
 const mood = (m: string | undefined, d: HantelekMood) => (MOODS.includes(m as HantelekMood) ? (m as HantelekMood) : d);
 
-type Box = { top: number; H: number; talk: (frame: number) => number };
 type SceneProps<K extends SpotScene["kind"]> = { s: Extract<SpotScene, { kind: K }>; f: number; box: Box };
 
 /* ---------------- klocki ---------------- */
-
-/** Tło: jednolity kolor i ogromny talerz od sztangi (współśrodkowe koła), który drga z rytmem. */
-const Plate: React.FC<{ bg: string; ring: string; f: number; cx?: number; cy?: number; H: number }> = ({ bg, ring, f, cx = 860, cy, H }) => (
-  <AbsoluteFill style={{ background: bg }}>
-    <svg width={W} height={H} style={{ position: "absolute" }}>
-      <g transform={`translate(${cx} ${cy ?? H * 0.62}) scale(${1 + beat(f) * 0.02})`} fill="none" stroke={ring}>
-        {[190, 330, 520, 760, 1040].map((r, i) => <circle key={r} r={r} strokeWidth={[44, 6, 60, 6, 74][i]} opacity={0.75} />)}
-        {[0, 1, 2].map((k) => <circle key={k} cx={Math.cos((k * 2 * Math.PI) / 3 + f / 160) * 425} cy={Math.sin((k * 2 * Math.PI) / 3 + f / 160) * 425} r={46} fill={ring} stroke="none" opacity={0.75} />)}
-      </g>
-    </svg>
-  </AbsoluteFill>
-);
-
-const Mark: React.FC<{ size: number }> = ({ size }) => (
-  <svg width={size} height={size} viewBox="0 0 64 64">
-    <defs><linearGradient id="spot-mark" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#9F67FF" /><stop offset="1" stopColor="#6D28D9" /></linearGradient></defs>
-    <rect width="64" height="64" rx="18" fill="url(#spot-mark)" stroke="#fff" strokeOpacity=".35" strokeWidth="1.5" />
-    <rect x="27" y="28" width="10" height="8" rx="2" fill={MINT} />
-    <rect x="10" y="13" width="10" height="38" rx="5" fill="#fff" /><rect x="22" y="21" width="6" height="22" rx="3" fill="#fff" />
-    <rect x="44" y="13" width="10" height="38" rx="5" fill="#fff" /><rect x="36" y="21" width="6" height="22" rx="3" fill="#fff" />
-  </svg>
-);
-
-/** Znak + dla kogo to jest. Stoi w tym samym miejscu przez cały film, więc od pierwszej sekundy wiadomo, czyja to reklama. */
-const Lockup: React.FC<{ audience: string; tone: Tone; top: number }> = ({ audience, tone, top }) => {
-  const c = TONES[tone];
-  return (
-    <div style={{ position: "absolute", left: PAD, right: PAD, top, display: "flex", alignItems: "center", gap: 16 }}>
-      <Mark size={64} />
-      <span style={{ fontFamily: display, fontWeight: 800, fontSize: 50, letterSpacing: "-0.04em", color: c.text }}>hantly</span>
-      <span style={{ marginLeft: 6, fontFamily: body, fontWeight: 700, fontSize: 33, color: c.tagText, background: c.tagBg, borderRadius: 999, padding: "11px 24px 13px", whiteSpace: "nowrap" }}>{nbspPl(audience)}</span>
-    </div>
-  );
-};
-
-const split = (text: string) => {
-  let on = false;
-  return nbspPl(text).split(" ").filter(Boolean).map((w) => {
-    if (w.startsWith("*")) on = true;
-    const hi = on;
-    if (/\*[.,!?]*$/.test(w)) on = false;
-    return { w: w.replace(/\*/g, ""), hi };
-  });
-};
-
-const lines = (text: string) => {
-  const w = split(text);
-  return { plain: w.filter((x) => !x.hi), hi: w.filter((x) => x.hi) };
-};
-/** Rozmiar pisma, przy którym dłuższa z dwóch linii hasła mieści się w kadrze. */
-const fit = (text: string) => {
-  const { plain, hi } = lines(text);
-  const longest = Math.max(plain.map((x) => x.w).join(" ").length, hi.map((x) => x.w).join(" ").length * 1.06, 1);
-  return Math.round(Math.min(132, (W - 2 * PAD - 30) / (longest * 0.53)));
-};
-
-/** Hasło: zwykła część wyskakuje spod linii, wyróżniona dostaje blok koloru, który „uderza” na bicie. */
-const Headline: React.FC<{ text: string; f: number; tone: Tone; top: number; size?: number; still?: boolean; at?: number }> = ({ text, f, tone, top, size, still, at = 0 }) => {
-  const c = TONES[tone];
-  const { plain, hi } = lines(text);
-  const fs = size ?? fit(text);
-  const g = still ? f + 40 : f - at;
-  const block = still ? 1 : pop(g, 6, 14, 260);
-  return (
-    <div style={{ position: "absolute", left: PAD, right: PAD, top, fontFamily: display, fontWeight: 800, fontSize: fs, lineHeight: 1.12, letterSpacing: "-0.045em", wordSpacing: "0.09em", color: c.text }}>
-      <div style={{ whiteSpace: "nowrap" }}>
-        {plain.map(({ w }, i) => {
-          const p = prog(g, i * 1.6, 11);
-          return (
-            <span key={i} style={{ display: "inline-block", overflow: "hidden", padding: "0.04em 0 0.16em", margin: "0 0.23em -0.12em 0", verticalAlign: "top" }}>
-              <span style={{ display: "inline-block", transform: `translateY(${(1 - p) * 110}%)` }}>{w}</span>
-            </span>
-          );
-        })}
-      </div>
-      {hi.length > 0 && (
-        <div style={{ display: "inline-block", whiteSpace: "nowrap", marginLeft: "-0.12em", marginTop: "0.09em", padding: "0.03em 0.2em 0.13em", background: c.hiBg, color: c.hiText, borderRadius: "0.16em", transform: `scale(${0.7 + 0.3 * block}) rotate(${(1 - block) * -5 - 1.2}deg)`, transformOrigin: "0 60%", opacity: Math.min(1, block * 3) }}>
-          {hi.map((x) => x.w).join(" ")}
-        </div>
-      )}
-    </div>
-  );
-};
 
 const AVATARS = ["#F59E0B", "#38BDF8", "#F472B6", "#A78BFA", "#34D399", "#FB7185"];
 
@@ -144,19 +44,6 @@ const Bubble: React.FC<{ m: Msg; i: number; width?: number; scale?: number }> = 
   </div>
 );
 
-/** Stuknięcie palcem w miejsce (x, y) w pikselach rodzica. */
-const Tap: React.FC<{ f: number; at: number; x: number; y: number; color?: string }> = ({ f, at, x, y, color = VIOLET }) => {
-  if (f < at - 9 || f > at + 14) return null;
-  const come = prog(f, at - 9, 9), ring = prog(f, at, 13), out = interpolate(f, [at + 7, at + 14], [1, 0], clamp);
-  const press = f >= at && f < at + 4 ? 0.8 : 1;
-  return (
-    <>
-      <div style={{ position: "absolute", left: x - 70, top: y - 70, width: 140, height: 140, borderRadius: 999, border: `9px solid ${color}`, transform: `scale(${0.3 + ring * 1.15})`, opacity: f < at ? 0 : 1 - ring }} />
-      <div style={{ position: "absolute", left: x - 37, top: y - 37, width: 74, height: 74, borderRadius: 999, background: "rgba(20,11,46,.34)", border: "5px solid #fff", boxShadow: "0 12px 26px rgba(0,0,0,.35)", transform: `translate(${(1 - come) * 90}px, ${(1 - come) * 130}px) scale(${press})`, opacity: come * out }} />
-    </>
-  );
-};
-
 /** Wycinek prawdziwego ekranu aplikacji jako duża karta; kolejne stany podmieniają się na stuknięcia. */
 const Shot: React.FC<{ names: string[]; f: number; taps: number[]; width: number; ratio: number; bg?: string; radius?: number; children?: React.ReactNode }> = ({ names, f, taps, width, ratio, bg = "#fff", radius = 44, children }) => {
   const step = taps.filter((t) => f >= t + 1).length;
@@ -169,13 +56,6 @@ const Shot: React.FC<{ names: string[]; f: number; taps: number[]; width: number
     </div>
   );
 };
-
-/** Telefon z ekranem aplikacji: prosty kształt, żeby liczyła się treść. */
-const Phone: React.FC<{ width: number; children: React.ReactNode; height?: number }> = ({ width, children, height }) => (
-  <div style={{ width, height: height ?? width * 2.13, boxSizing: "border-box", borderRadius: width * 0.135, background: "#0A0618", padding: width * 0.026, boxShadow: "0 50px 100px rgba(20,11,46,.45), 0 0 0 3px rgba(255,255,255,.14) inset" }}>
-    <div style={{ position: "relative", width: "100%", height: "100%", borderRadius: width * 0.112, overflow: "hidden", background: "#fff" }}>{children}</div>
-  </div>
-);
 
 /* ---------------- sceny ---------------- */
 
@@ -319,10 +199,6 @@ const UiShot: React.FC<{ kind: Ui; f: number; taps: number[]; push?: { title: st
   }
 };
 
-const Check: React.FC<{ size: number; dark?: boolean }> = ({ size, dark }) => (
-  <svg width={size} height={size} viewBox="0 0 48 48"><circle cx="24" cy="24" r="24" fill={dark ? INK : MINT} /><path d="M13 25l8 8 15-17" fill="none" stroke={dark ? MINT : INK} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" /></svg>
-);
-
 /** Odręczne zakreślenie (rysuje się od lewej). */
 const Ring: React.FC<{ f: number; at: number; x: number; y: number; w: number; h: number }> = ({ f, at, x, y, w, h }) => {
   const p = prog(f, at, 12);
@@ -430,6 +306,26 @@ const Problem: React.FC<SceneProps<"problem">> = ({ s, f, box }) => {
   );
 };
 
+/** Pole komentarza, w którym samo wpisuje się słowo (zakończenie „Napisz DEMO”). Neutralny wygląd, nie podróbka aplikacji. */
+const CommentBox: React.FC<{ text: string; f: number; top: number; scale: number }> = ({ text, f, top, scale }) => {
+  const typed = text.slice(0, Math.max(0, Math.floor((f - 26) / 4)));
+  const sent = pop(f, 26 + text.length * 4 + 6, 11, 240);
+  return (
+    <div style={{ position: "absolute", left: PAD, top, width: 720, height: 156, boxSizing: "border-box", borderRadius: 78, background: "#fff", padding: "0 24px 0 28px", display: "flex", alignItems: "center", gap: 26, transform: `scale(${scale})`, transformOrigin: "30% 50%", boxShadow: "0 30px 60px rgba(20,11,46,.4)" }}>
+      <div style={{ width: 96, height: 96, borderRadius: 99, background: "#A78BFA", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <svg width="56" height="56" viewBox="0 0 24 24" fill="#fff"><circle cx="12" cy="8" r="4.6" /><path d="M3 22c0-5 4-8 9-8s9 3 9 8z" /></svg>
+      </div>
+      <div style={{ flex: 1, fontFamily: display, fontWeight: 800, fontSize: 78, letterSpacing: "0.01em", color: INK, display: "flex", alignItems: "center" }}>
+        {typed}
+        <span style={{ width: 6, height: 76, marginLeft: 8, borderRadius: 3, background: VIOLET, opacity: f % 20 < 11 ? 1 : 0 }} />
+      </div>
+      <div style={{ width: 108, height: 108, borderRadius: 99, background: MINT, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", transform: `scale(${0.82 + 0.18 * sent})` }}>
+        <svg width="58" height="58" viewBox="0 0 24 24"><path d="M12 20V5M5 11.5L12 4.5l7 7" fill="none" stroke={INK} strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      </div>
+    </div>
+  );
+};
+
 const Cta: React.FC<SceneProps<"cta">> = ({ s, f, box }) => {
   const { top } = box;
   const c = TONES[s.tone];
@@ -440,10 +336,14 @@ const Cta: React.FC<SceneProps<"cta">> = ({ s, f, box }) => {
     <AbsoluteFill>
       <Headline text={s.headline} f={f} tone={s.tone} top={top + 104} />
       <div style={{ position: "absolute", left: PAD, top: top + 104 + fit(s.headline) * 2.5 + 22, fontFamily: body, fontWeight: 700, fontSize: 54, letterSpacing: "-0.02em", wordSpacing: "0.1em", color: c.text, opacity: Math.min(1, sub * 1.5), transform: `translateX(${(1 - sub) * -80}px)` }}>{nbspPl(s.sub)}</div>
-      <div style={{ position: "absolute", left: PAD, top: top + 548, height: 156, padding: "0 60px", borderRadius: 44, background: c.hiBg, color: c.hiText, fontFamily: display, fontWeight: 800, fontSize: 68, letterSpacing: "-0.035em", display: "flex", alignItems: "center", gap: 26, transform: `scale(${btn * (1 + pulse)})`, transformOrigin: "30% 50%", boxShadow: "0 30px 60px rgba(20,11,46,.4)" }}>
-        {s.button}
-        <svg width="62" height="62" viewBox="0 0 24 24" style={{ transform: `translateX(${f > 45 ? beat(f) * 12 : 0}px)` }}><path d="M4 12h15M13 5l7 7-7 7" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
-      </div>
+      {s.comment ? (
+        <CommentBox text={s.button} f={f} top={top + 548} scale={btn * (1 + pulse)} />
+      ) : (
+        <div style={{ position: "absolute", left: PAD, top: top + 548, height: 156, padding: "0 60px", borderRadius: 44, background: c.hiBg, color: c.hiText, fontFamily: display, fontWeight: 800, fontSize: 68, letterSpacing: "-0.035em", display: "flex", alignItems: "center", gap: 26, transform: `scale(${btn * (1 + pulse)})`, transformOrigin: "30% 50%", boxShadow: "0 30px 60px rgba(20,11,46,.4)" }}>
+          {s.button}
+          <svg width="62" height="62" viewBox="0 0 24 24" style={{ transform: `translateX(${f > 45 ? beat(f) * 12 : 0}px)` }}><path d="M4 12h15M13 5l7 7-7 7" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </div>
+      )}
       <div style={{ position: "absolute", left: PAD, top: top + 750, opacity: url }}>
         <div style={{ fontFamily: display, fontWeight: 800, fontSize: 108, lineHeight: 1.1, letterSpacing: "-0.05em", color: c.text }}>{s.url}</div>
         {s.note && <div style={{ fontFamily: body, fontWeight: 600, fontSize: 28, color: c.text, opacity: 0.8, marginTop: 16 }}>{nbspPl(s.note)}</div>}
@@ -466,21 +366,22 @@ const enterStyle = (f: number, i: number, H: number): React.CSSProperties => {
   return { transform: `translateY(${(1 - p) * H}px)` };
 };
 
-const toneOf = (s: SpotScene): Tone => (s.kind === "brand" ? "violet" : s.tone);
+const toneOf = (s: SpotScene): Tone => (s.kind === "brand" ? "violet" : s.kind === "site" ? "ink" : s.tone);
 
 const Shell: React.FC<{ s: SpotScene; i: number; box: Box; audience: string }> = ({ s, i, box, audience }) => {
   const f = useCurrentFrame();
   const c = TONES[toneOf(s)];
   return (
     <AbsoluteFill style={{ overflow: "hidden", ...enterStyle(f, i, box.H) }}>
-      {s.kind !== "brand" && <Plate bg={c.bg} ring={c.ring} f={f} H={box.H} cx={i % 2 ? 860 : 220} cy={box.top + 700} />}
+      {s.kind !== "brand" && s.kind !== "site" && <Plate bg={c.bg} ring={c.ring} f={f} H={box.H} cx={i % 2 ? 860 : 220} cy={box.top + 700} />}
       {s.kind === "lift" && <Lift s={s} f={f} box={box} />}
       {s.kind === "reveal" && <Reveal s={s} f={f} box={box} />}
       {s.kind === "feature" && <Feature s={s} f={f} box={box} index={i} />}
       {s.kind === "brand" && <Brand s={s} f={f} box={box} />}
       {s.kind === "problem" && <Problem s={s} f={f} box={box} />}
+      {s.kind === "site" && <Site s={s} f={f} box={box} audience={audience} />}
       {s.kind === "cta" && <Cta s={s} f={f} box={box} />}
-      <Lockup audience={audience} tone={s.kind === "brand" ? "ink" : s.tone} top={box.top} />
+      {s.kind !== "site" && <Lockup audience={audience} tone={s.kind === "brand" ? "ink" : s.tone} top={box.top} />}
     </AbsoluteFill>
   );
 };

@@ -171,7 +171,7 @@ public class StartCampaignService(
         if (!l.CanOrder) return (false, "Ten etap ma już film albo kampanię.");
         if (!l.Stage.Spots.Contains(spotKey) || SpotCatalog.Find(spotKey) is not { } spot) return (false, "Nie ma takiej reklamy w tym etapie.");
         var voice = await spots.VoiceUnavailableAsync() is null;
-        var (id, error) = await spots.CreateAsync(spotKey, spot.Main ? SpotCatalog.Wide : SpotCatalog.Feed, l.Stage.Signup, voice);
+        var (id, error) = await spots.CreateAsync(spotKey, spot.Main ? SpotCatalog.Wide : SpotCatalog.Feed, l.Stage.Signup ? SpotEnding.Signup : SpotEnding.Demo, voice);
         if (error is not null) return (false, error);
         state.Films[stageKey] = id;
         return (true, "Reklama się składa. Za kilka minut obejrzysz ją i zatwierdzisz.");

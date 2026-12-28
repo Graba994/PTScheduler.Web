@@ -1,0 +1,41 @@
+{
+  "id": "strona",
+  "title": "Twoja strona może wyglądać tak",
+  "audience": "aplikacja dla trenerów",
+  "scenes": [
+    {
+      "kind": "site",
+      "frames": 435,
+      "headline": "Twoja strona *może wyglądać tak*",
+      "styles": [
+        { "key": "sport", "word": "SIŁA", "at": 0 },
+        { "key": "mindful", "word": "PILATES", "at": 60 },
+        { "key": "combat", "word": "BOKS", "at": 105 },
+        { "key": "personal", "word": "FORMA", "at": 150 }
+      ],
+      "steps": [
+        { "label": "Wybierasz styl", "at": 0 },
+        { "label": "Dodajesz ofertę", "at": 210 },
+        { "label": "Klient rezerwuje", "at": 300 }
+      ],
+      "offers": [
+        { "name": "4 treningi", "price": "560 zł", "at": 225 },
+        { "name": "8 treningów", "price": "1040 zł", "at": 240 },
+        { "name": "12 treningów", "price": "1440 zł", "at": 255 }
+      ],
+      "visit": [330, 345, 360, 390],
+      "taps": [60, 105, 150, 225, 240, 255, 330, 345, 360, 390],
+      "card": { "title": "Zobacz demo", "sub": "hantly.pl" }
+    },
+    {
+      "kind": "cta",
+      "frames": 105,
+      "tone": "ink",
+      "headline": "Zobacz, *jak to działa.*",
+      "sub": "Demo bez zakładania konta",
+      "button": "Zobacz demo",
+      "url": "hantly.pl",
+      "note": "Dostępne funkcje zależą od planu."
+    }
+  ]
+}

@@ -19,7 +19,17 @@ export type SpotScene =
   | { kind: "brand"; frames: number; headline: string; note?: string }
   /** Scena problemu w krótkich spotach. */
   | { kind: "problem"; frames: number; tone: Tone; headline: string; big?: string; messages: Msg[]; hits: number[]; mood?: string }
-  | { kind: "cta"; frames: number; tone: Tone; headline: string; sub: string; button: string; url: string; note?: string };
+  /**
+   * Strona trenera na komputerze i telefonie. Hasło stoi przez cały czas, a stuknięcie w kolor zmienia wszystko naraz:
+   * tło, przedmiot 3D i prawdziwą stronę z danego szablonu. Potem dwa kolejne kroki: oferta i rezerwacja klienta.
+   * `taps` to wszystkie stuknięcia po kolei (style, pakiety, rezerwacja) — z nich powstają też dźwięki.
+   */
+  | { kind: "site"; frames: number; headline: string; styles: SiteStyle[]; steps: { label: string; at: number }[]; offers: { name: string; price: string; at: number }[]; visit: number[]; taps: number[]; card: SiteCard }
+  /** `comment` — zamiast przycisku pole komentarza, w którym wpisuje się `button` (rolka: „Napisz DEMO”). */
+  | { kind: "cta"; frames: number; tone: Tone; headline: string; sub: string; button: string; url: string; note?: string; comment?: boolean };
+
+export type SiteStyle = { key: "sport" | "mindful" | "combat" | "personal"; word: string; at: number };
+export type SiteCard = { title: string; sub: string };
 
 export type Ui = "book" | "pack" | "push" | "work" | "debt" | "group" | "wait" | "act";
 export type Push = { title: string; body: string; action?: string };

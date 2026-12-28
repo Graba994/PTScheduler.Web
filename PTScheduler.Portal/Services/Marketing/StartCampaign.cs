@@ -192,7 +192,7 @@ public static class StartCampaign
         new("polska", "Trenerzy — cała Polska", "trenerzy personalni", "Pierwszy test: który odbiorca klika najtaniej i czy wchodzi do demo.",
             CampaignService.Poland, "demo", "meta", 30, 10, new(2026, 12, 28), "personalni", true, true, [], ["glowny"]),
         new("styczen", "Styczniowy nawał klientów", "trenerzy personalni", "Najmocniejszy moment roku: nowe osoby same szukają trenera, a trener nie nadąża z odpisywaniem.",
-            "styczen", "rejestracje", "meta", 30, 14, new(2027, 1, 1), "personalni", true, true, ["styczen", "pieniadze"], ["odwolanie"],
+            "styczen", "rejestracje", "meta", 30, 14, new(2027, 1, 1), "personalni", true, true, ["styczen", "pieniadze"], ["strona", "odwolanie"],
             "Styczeń bez chaosu w wiadomościach", "Nowe osoby pytają o terminy i ceny? Wyślij jeden link: oferta i wolne godziny są w środku, a nowa osoba sama wybiera termin pierwszej wizyty. Zacznij za darmo."),
         new("ciepli", "Ciepli odbiorcy", "osoby, które oglądały nasze filmy albo były na profilu", "Najtańsze zapisy: te osoby już wiedzą, czym jest Hantly.",
             "ciepli", "rejestracje", "meta", 15, 14, new(2027, 1, 5), null, false, false, ["ciepli"], ["pakiet"],

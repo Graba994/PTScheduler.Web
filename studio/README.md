@@ -68,14 +68,17 @@ W Portalu: **Marketing → Utwórz → Gotowa reklama** (katalog z opisami, teks
 | Co | Gdzie |
 |---|---|
 | Treść (sceny, wiadomości, uderzenia) | `src/spot/spots/*.json`, lista w `src/spot/spots.ts` |
-| Wygląd i animacja | `src/spot/Spot.tsx` (kompozycja `Spot`, props `{ spot, aspect: "9x16" \| "4x5" }`) |
+| Wygląd i animacja | `src/spot/Spot.tsx`, wspólne klocki `kit.tsx`, film o stronie `Site.tsx` (kompozycja `Spot`, props `{ spot, aspect: "9x16" \| "4x5" }`) |
 | Ekrany aplikacji (tylko dane demo) | `public/spots/ui/*.webp` |
+| Sprzęt 3D (kettlebell, rękawice, hantle, mata) | `public/spots/props/<przedmiot>/*.webp`, modele i render: `tools/objects/anim.py` (Blender) |
 | Muzyka i efekty | `public/spots/audio/<id>.mp3`, liczone przez `tools/spot_audio.py` z tego samego JSON-a |
 
 - **Zmiana scen lub czasów** wymaga nowego dźwięku: `python3 -m venv .venv && .venv/bin/pip install numpy scipy`, potem `.venv/bin/python tools/spot_audio.py <id>`.
   Utwór jest syntezowany od zera, bez sampli — nie ma praw osób trzecich.
 - **Strefa bezpieczna:** wszystko do przeczytania leży w pasie 965 px od `top`, więc 9:16 działa w Rolkach, Relacjach i po przycięciu do 4:5 w aktualnościach.
-- **Zakończenia:** każdy spot ma wersję `<id>-start` („Zacznij za darmo” zamiast „Zobacz demo”).
+- **Zakończenia:** każdy spot ma wersję `<id>-start` („Zacznij za darmo” zamiast „Zobacz demo”) i `<id>-dm` („Napisz DEMO” — na rolkę bez reklamy; na komentarz odpowiada reguła DEMO w Portalu).
+- **Film o stronie** (`strona`): hasło stoi, a stuknięcie w kolor zmienia tło, sprzęt i stronę. Strony to prawdziwe szablony z kreatora; sprzęt lata obok, bo szablon nie ma takiego efektu.
+  `taps` w JSON-ie to wszystkie stuknięcia (style, pakiety, rezerwacja) — pilnuje tego test `Site_film_shows_real_templates`.
 - **Podgląd:** `npm run studio` → kompozycja `Spot`. **Render:** `npx remotion render src/index.ts Spot out.mp4 --props='{"spot":"glowny","aspect":"9x16"}'`.
 - **Lektor:** linie z sekundą startu są w `Services/Studio/Spots.cs` (`Spot.Voice`). Obraz się nie zmienia, więc nagrania układa `src/spot/voice.mjs`:
   liczy cały film naraz, linia może się lekko opóźnić i przyspieszyć (zwykle do 15%, w ostateczności do 30%); gdy mimo to się nie mieści, render zatrzymuje się z podaną linią do skrócenia. Muzyka ścisza się pod głos, a Hantelek rusza ustami.
