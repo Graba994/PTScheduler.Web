@@ -1,0 +1,443 @@
+@page "/panel/marketing/start"
+@layout AdminLayout
+@attribute [Authorize(Roles = "Admin")]
+@using PTScheduler.Portal.Services.Marketing
+@using PTScheduler.Portal.Services.Social
+@using PTScheduler.Portal.Services.Studio
+@using S = PTScheduler.Portal.Services.Marketing.StartCampaign
+@inject StartCampaignService Plan
+@inject StudioCrew Crew
+@inject AiService Ai
+@inject CampaignService Campaigns
+@inject NavigationManager Nav
+@implements IDisposable
+@rendermode InteractiveServer
+
+@* Kampania Start: jednorazowy plan w osobnym miejscu. Ciemna ramka mówi jedno — co zrobić teraz; niżej analityk AI i osiem etapów.
+   Reguły kroków: StartCampaign.StepOf, zmiany i zamknięcie: StartCampaignService. Reklamy uruchamia się w kreatorze (potwierdzenie kwoty). *@
+
+<PageTitle>@S.Name — Hantly Portal</PageTitle>
+
+<div class="kst">
+    <header class="mkt-wiz-head">
+        <a href="/panel/marketing" class="fw-semibold text-decoration-none"><i class="bi bi-arrow-left me-1"></i>Marketing</a>
+        <h1>@S.Name</h1>
+        @if (_v is not null) { <span class="pp-chip pp-tone-@(_v.Closed ? "muted" : "ok")">@(_v.Closed ? "Zamknięta" : $"Trwa do {S.Day(S.EndsUtc)}")</span> }
+    </header>
+
+    @if (_flash is not null)
+    {
+        <div class="alert @(_flashOk ? "alert-success" : "alert-danger") py-2 small mb-0" role="status">@_flash</div>
+    }
+
+    @if (_v is null)
+    {
+        <div class="text-muted small py-4 text-center"><span class="spinner-border spinner-border-sm me-2"></span>Wczytuję…</div>
+    }
+    else
+    {
+        @Now
+
+        <div class="mk-kpis mt-0">
+            <div><b>@Money(_v.Spend)</b><span>wydane@(_v.Closed ? "" : $" z najwyżej {Money(S.Stages.Sum(s => s.Total))}")</span></div>
+            <div><b>@_v.Clicks.ToString("N0", Pl)</b><span>wejść na stronę</span></div>
+            <div><b>@_v.Signups</b><span>zapisów i kont</span></div>
+            <div><b>@(_v.CostPerSignup is { } cost ? Money(cost) : "—")</b><span>kosztuje jeden zapis</span></div>
+        </div>
+        @if (!_v.Closed && _january > _limit)
+        {
+            <p class="small text-muted mb-0"><i class="bi bi-info-circle me-1"></i>Limit miesięczny reklam to @Money(_limit), a styczeń w planie to najwyżej @Money(_january). Portal nie uruchomi kampanii ponad limit — zmienisz go w <a href="/panel/marketing?t=kampanie">Reklamach</a>.</p>
+        }
+
+        @Analyst
+
+        <section aria-labelledby="kst-etapy">
+            <h2 id="kst-etapy" class="kst-h2">Osiem etapów</h2>
+            <ol class="kst-stages">
+                @for (var i = 0; i < _v.Items.Count; i++)
+                {
+                    var item = _v.Items[i];
+                    var n = i + 1;
+                    @StageView((item, n))
+                }
+            </ol>
+        </section>
+
+        @if (!_v.Closed)
+        {
+            <section class="kst-close">
+                @if (!_confirmClose)
+                {
+                    <p>Plan zamknie się sam po @S.Day(S.EndsUtc) albo kilka dni po ostatniej kampanii. Zostaną wyniki i scenariusze, bez możliwości zmian.</p>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => _confirmClose = true">Zamknij wcześniej…</button>
+                }
+                else
+                {
+                    var running = _v.Items.Where(x => x.Live.Status == AdCampaignStatus.Active).Select(x => $"„{x.Live.Stage.Name}”").ToList();
+                    <p><b>Zamknąć kampanię na stałe?</b> Tego nie da się cofnąć. @(running.Count > 0 ? $"Najpierw wstrzymam działające reklamy: {string.Join(", ", running)}." : "Żadna reklama z planu teraz nie działa.")</p>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-danger btn-sm" disabled="@_busy" @onclick="CloseAsync">Tak, zamknij na stałe</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@_busy" @onclick="() => _confirmClose = false">Zostaw otwartą</button>
+                    </div>
+                }
+            </section>
+        }
+    }
+</div>
+
+@code {
+    private static readonly System.Globalization.CultureInfo Pl = new("pl-PL");
+    private static string Money(decimal v) => v.ToString("#,0.##", Pl) + "\u00a0zł";
+
+    private StartCampaignService.View? _v;
+    private string? _flash, _aiOff;
+    private bool _flashOk, _busy, _reading, _confirmClose, _editModel, _crewOn;
+    private decimal _limit, _january, _crewMax;
+    private string _model = "", _modelUsed = "";
+    private readonly HashSet<string> _open = [];
+    private readonly Dictionary<string, string> _script = [], _notes = [];
+    private PeriodicTimer? _timer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        _aiOff = await Ai.UnavailableReasonAsync();
+        var crew = await Crew.OptionsAsync();
+        (_crewOn, _crewMax) = (crew.Enabled, crew.MaxUsd);
+        _limit = await Campaigns.LimitAsync();
+        _january = _v!.Items.Where(i => i.Live.Stage is { Platforms: "meta", From: { Year: 2027, Month: 1 } } && !i.Live.Skipped).Sum(i => i.Live.Stage.Total);
+        _model = await Plan.OwnAnalystModelAsync();
+        _modelUsed = await Plan.AnalystModelAsync() ?? "domyślny model AI";
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender) _ = WatchAsync();
+    }
+
+    /// <summary>Gdy ekipa pracuje albo film się składa, strona odświeża się sama.</summary>
+    private async Task WatchAsync()
+    {
+        _timer = new PeriodicTimer(TimeSpan.FromSeconds(15));
+        try
+        {
+            while (await _timer.WaitForNextTickAsync())
+                if (!_busy && !_reading && _v is { Closed: false } v && v.Items.Any(i => i.Step.Kind == S.Kind.Wait))
+                    await InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); });
+        }
+        catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException) { /* strona zamknięta */ }
+    }
+
+    public void Dispose() => _timer?.Dispose();
+
+    private async Task LoadAsync() => _v = await Plan.ViewAsync();
+
+    private async Task DoAsync(Func<Task<(bool Ok, string Message)>> act)
+    {
+        _busy = true;
+        (_flashOk, _flash) = await act();
+        await LoadAsync();
+        _busy = false;
+    }
+
+    private async Task CloseAsync()
+    {
+        await DoAsync(() => Plan.CloseAsync(byOwner: true));
+        _confirmClose = false;
+        if (_flashOk && _aiOff is null) await ReadAsync();
+    }
+
+    private async Task ReadAsync()
+    {
+        _reading = true;
+        StateHasChanged();
+        var (ok, message) = await Plan.AnalyzeAsync();
+        _reading = false;
+        if (!ok) (_flashOk, _flash) = (false, message);
+        await LoadAsync();
+    }
+
+    private async Task SaveModelAsync()
+    {
+        await Plan.SaveAnalystModelAsync(_model);
+        _modelUsed = await Plan.AnalystModelAsync() ?? "domyślny model AI";
+        _editModel = false;
+    }
+
+    private void Toggle(string key) { if (!_open.Remove(key)) _open.Add(key); }
+
+    /// <summary>Krok bez własnej strony (scenariusz, potwierdzenie): otwieramy etap na liście albo załatwiamy od razu.</summary>
+    private async Task ActAsync(S.Step step)
+    {
+        if (step.Kind == S.Kind.Confirm) { await DoAsync(() => Plan.ConfirmAsync(step.Stage.Key)); return; }
+        _open.Add(step.Stage.Key);
+        Nav.NavigateTo($"{S.Path}#etap-{step.Stage.Key}");
+    }
+
+    private int No(S.Stage s) => Array.IndexOf(S.Stages, s) + 1;
+
+    // ── Co teraz ─────────────────────────────────────────────────────
+
+    private RenderFragment StepButton(S.Step step, string css) => @<text>
+        @if (step.Button is not null)
+        {
+            if (step.Href is not null) { <a class="@css" href="@step.Href">@step.Button</a> }
+            else { <button type="button" class="@css" disabled="@_busy" @onclick="() => ActAsync(step)">@step.Button</button> }
+        }
+    </text>;
+
+    private RenderFragment Now => @<text>
+        <section class="kst-now" aria-label="Co teraz">
+            @if (_v!.Closed)
+            {
+                <span class="mk-phase-eyebrow">Kampania zakończona @S.Day(_v.State.ClosedAt!.Value)</span>
+                <h2>Plan jest zamknięty</h2>
+                <p>Wyniki, scenariusze i wnioski analityka zostają tu do wglądu. Kolejne kampanie robisz już zwyczajnie, w Reklamach.</p>
+                <div class="kst-now-act"><a class="btn btn-light fw-semibold" href="/panel/marketing?t=kampanie">Przejdź do Reklam</a></div>
+            }
+            else if (_v.Current is { } now)
+            {
+                <span class="mk-phase-eyebrow">Teraz zrób to · etap @No(now.Stage) z @S.Stages.Length: @now.Stage.Name</span>
+                <h2>@now.Title</h2>
+                <p>@now.Text</p>
+                <div class="kst-now-act">@StepButton(now, "btn btn-light fw-semibold")</div>
+            }
+            else
+            {
+                <span class="mk-phase-eyebrow">Na razie nic nie musisz robić</span>
+                <h2>@(_v.Next is { } next ? $"Następny krok {S.Day(next.When!.Value)}" : "Wszystko w toku")</h2>
+                <p>@(_v.Next is { } soon ? $"Etap {No(soon.Stage)}, {soon.Stage.Name}: {Lower(soon.Title)}." : "Zajrzyj tu, gdy dostaniesz e-mail o gotowym filmie.")</p>
+            }
+            <ol class="kst-track" aria-label="Postęp etapów">
+                @foreach (var i in _v.Items)
+                {
+                    <li class="@(i.Live.Done ? "is-done" : i.Live.Running ? "is-running" : _v.Current?.Stage == i.Live.Stage ? "is-now" : "")"><span class="visually-hidden">@i.Live.Stage.Name: @i.Step.Title</span></li>
+                }
+            </ol>
+            @{ var rest = _v.Closed ? [] : _v.Items.Where(i => i.Step.Yours && i.Step != _v.Current).ToList(); }
+            @if (rest.Count > 0)
+            {
+                <p class="kst-then">Potem: @string.Join(" · ", rest.Select(i => $"{i.Live.Stage.Name} — {Lower(i.Step.Title)}"))</p>
+            }
+        </section>
+    </text>;
+
+    private static string Lower(string t) => t.Length == 0 ? t : char.ToLower(t[0], Pl) + t[1..];
+
+    // ── Analityk ─────────────────────────────────────────────────────
+
+    private RenderFragment Analyst => @<text>
+        <section class="pp-card kst-ai" aria-labelledby="kst-ai">
+            <div class="kst-ai-head">
+                <span class="mk-brain-icon" aria-hidden="true"><i class="bi bi-cpu"></i></span>
+                <div class="flex-grow-1 min-w-0">
+                    <h2 id="kst-ai" class="pp-card-title">Analityk kampanii</h2>
+                    <span class="pp-card-sub">
+                        @if (_v!.Report is { } r)
+                        {
+                            <text>@(r.Final ? "Podsumowanie końcowe" : "Czytał") @InstagramRules.ToWarsaw(r.At).ToString("d MMMM, HH:mm", Pl) · @r.Model · @r.CostUsd.ToString("0.00#", Pl) $</text>
+                        }
+                        else { <text>AI czyta scenariusze, odbiorców i wyniki, a potem mówi zwykłym językiem, co z nich wynika.</text> }
+                    </span>
+                </div>
+                @if (!(_v.Closed && _v.Report?.Final == true))
+                {
+                    <button type="button" class="btn @(_v.Report is null ? "btn-primary" : "btn-outline-primary") btn-sm" disabled="@(_reading || _aiOff is not null)" @onclick="ReadAsync">
+                        @if (_reading) { <span class="spinner-border spinner-border-sm me-1"></span><text>Czyta…</text> }
+                        else { @(_v.Report is null ? "Przeczytaj kampanię" : _v.Closed ? "Podsumuj" : "Przeczytaj ponownie") }
+                    </button>
+                }
+            </div>
+            @if (_aiOff is not null) { <p class="small text-muted mb-0 mt-2">Analityk nie może teraz pracować: @_aiOff <a href="/panel/asystent?tab=ai">Ustawienia AI</a></p> }
+            @if (_reading) { <p class="small text-muted mb-0 mt-2" role="status">To potrwa minutę albo dwie. Możesz przewijać stronę.</p> }
+            @if (_v.Report is { } rep)
+            {
+                <div class="kst-ai-body">
+                    @if (rep.Next.Length > 0) { <p class="kst-ai-next"><b>@(rep.Final ? "Na przyszłość" : "Jego rada")</b>@rep.Next</p> }
+                    @if (rep.Summary.Length > 0) { <p><b>Co wynika z wyników</b>@rep.Summary</p> }
+                    @if (rep.Understanding.Length > 0) { <p><b>Jak rozumie kampanię</b>@rep.Understanding</p> }
+                </div>
+                <p class="small text-muted mb-0">Ocena każdego etapu jest niżej, przy etapie. Analityk tylko radzi: niczego nie uruchamia i nie zmienia budżetu.</p>
+            }
+            @if (!_v.Closed)
+            {
+                <div class="kst-ai-model">
+                    @if (_editModel)
+                    {
+                        <label class="form-label small mb-0" for="kst-model">Model z OpenRouter (puste — ten sam co kierownik marketingu albo reżyser ekipy)</label>
+                        <input id="kst-model" class="form-control form-control-sm" maxlength="120" placeholder="np. dostawca/nazwa-modelu" @bind="_model" @bind:event="oninput" />
+                        <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="SaveModelAsync">Zapisz</button>
+                    }
+                    else
+                    {
+                        <span class="small text-muted">Model: @_modelUsed. Czyta raz na dobę, gdy reklama działa.</span>
+                        <button type="button" class="btn btn-link btn-sm p-0" @onclick="() => _editModel = true">Zmień model</button>
+                    }
+                </div>
+            }
+        </section>
+    </text>;
+
+    // ── Etap ─────────────────────────────────────────────────────────
+
+    private static (string Label, string Tone) Chip(S.Step s, S.Live l) => s.Kind switch
+    {
+        S.Kind.Done => l.Skipped ? ("Pominięty", "muted") : ("Zakończony", "muted"),
+        S.Kind.Running => ("Działa", "ok"),
+        S.Kind.Wait => ("W toku", "info"),
+        S.Kind.Later => ("Później", "muted"),
+        S.Kind.Fix => ("Problem", "danger"),
+        _ => ("Czeka na Ciebie", "warn"),
+    };
+
+    private string Dates(StartCampaignService.Item i)
+    {
+        var s = i.Live.Stage;
+        var from = i.Live.Row?.Promotion?.ActivatedAt ?? S.StartUtc(s);
+        var (daily, days) = i.Live.Row is { } r ? (r.Campaign.DailyBudget, r.Campaign.Days) : (s.Daily, s.Days);
+        return $"{(i.Live.Row?.Promotion?.ActivatedAt is null ? "od " : "ruszyła ")}{S.Day(from)} · {Money(daily)} × {days} dni · {(s.Platforms == "google" ? "Google" : "Facebook i Instagram")}";
+    }
+
+    private RenderFragment<(StartCampaignService.Item Item, int No)> StageView => ctx => @<li id="etap-@ctx.Item.Live.Stage.Key" class="kst-stage @(ctx.Item.Live.Done ? "is-done" : "") @(_v!.Current?.Stage == ctx.Item.Live.Stage ? "is-now" : "")" @key="ctx.Item.Live.Stage.Key">
+        @{
+            var (item, no) = ctx;
+            var (live, step) = (item.Live, item.Step);
+            var s = live.Stage;
+            var chip = Chip(step, live);
+            var open = _open.Contains(s.Key);
+            var verdict = _v!.Report?.Stages.FirstOrDefault(x => x.Stage == s.Key);
+        }
+        <span class="kst-no" aria-hidden="true">@if (live.Done && !live.Skipped) { <i class="bi bi-check-lg"></i> } else { @no }</span>
+        <div class="kst-stage-main">
+            <div class="kst-stage-head">
+                <div class="min-w-0">
+                    <h3>@s.Name</h3>
+                    <span class="kst-meta">@Dates(item)</span>
+                </div>
+                <span class="pp-chip pp-tone-@chip.Tone">@chip.Label</span>
+            </div>
+            <p class="kst-step"><b>@step.Title.</b> @step.Text</p>
+            @if (live.Started && live.Row is { } row)
+            {
+                <p class="kst-numbers">
+                    <span><b>@Money(row.Stats.Spend)</b> wydane</span><span><b>@row.Stats.Clicks</b> wejść</span><span><b>@row.Stats.Signups</b> zapisów</span>
+                    @if (row.Stats.CostPerSignup is { } cps) { <span><b>@Money(cps)</b> za zapis</span> }
+                </p>
+            }
+            @if (verdict is not null)
+            {
+                <div class="kst-verdict">
+                    <span class="pp-chip pp-tone-@CampaignAnalyst.Tone(verdict.Mark, live.Started)"><i class="bi bi-cpu me-1" aria-hidden="true"></i>@CampaignAnalyst.Label(verdict.Mark, live.Started)</span>
+                    <p>@verdict.Why @if (verdict.Do.Length > 0) { <b>@verdict.Do</b> }</p>
+                </div>
+            }
+            @if (_v.Warnings.GetValueOrDefault(s.Key) is { } warning && live.CanOrder)
+            {
+                <div class="alert alert-warning py-2 small mb-0">@warning</div>
+            }
+            <div class="kst-acts">
+                @if (step.Kind != S.Kind.Order && _v.Current?.Stage != s) { @StepButton(step, step.Yours && !_v.Closed ? "btn btn-primary btn-sm" : "btn btn-outline-secondary btn-sm") }
+                <button type="button" class="btn btn-link btn-sm" aria-expanded="@(open ? "true" : "false")" @onclick="() => Toggle(s.Key)">@(open ? "Zwiń" : s.Scripts.Length > 0 ? "Scenariusz i szczegóły" : "Szczegóły")</button>
+            </div>
+            @if (open) { @Details(item) }
+        </div>
+    </li>;
+
+    private RenderFragment<StartCampaignService.Item> Details => item => @<div class="kst-details">
+        @{
+            var live = item.Live;
+            var s = live.Stage;
+            var picked = S.FindScript(_script.GetValueOrDefault(s.Key) ?? s.Scripts.FirstOrDefault());
+            var locked = _v!.Closed;
+        }
+        <p class="kst-why"><b>Do kogo:</b> @s.Who. <b>Po co:</b> @s.Why</p>
+
+        @if (live.Row?.Sets is { Count: > 0 } sets)
+        {
+            <div class="table-responsive">
+                <table class="table table-sm mkt-table mb-0">
+                    <thead><tr><th scope="col">Grupa odbiorców</th><th scope="col" class="text-end">Wydane</th><th scope="col" class="text-end">Kliknięcia</th><th scope="col" class="text-end">Zapisy</th></tr></thead>
+                    <tbody>
+                        @foreach (var set in sets)
+                        {
+                            <tr><td>@set.Set.Label@(set.Set.Paused ? " (wstrzymana)" : "")</td><td class="text-end">@Money(set.Set.Spend)</td><td class="text-end">@set.Set.Clicks</td><td class="text-end">@(set.Results?.ToString() ?? "—")</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        @if (s.Scripts.Length > 1)
+        {
+            <div class="mk-chips" role="group" aria-label="Wybierz scenariusz">
+                @foreach (var key in s.Scripts)
+                {
+                    var one = S.FindScript(key)!;
+                    <button type="button" aria-pressed="@(picked == one ? "true" : "false")" @onclick="() => _script[s.Key] = one.Key">@one.Title</button>
+                }
+            </div>
+        }
+
+        @if (picked is not null)
+        {
+            <article class="kst-script">
+                <h4>„@picked.Title”</h4>
+                <p class="kst-benefit">@picked.Benefit <span>ok. @picked.Seconds.ToString("0") s</span></p>
+                <ol class="kst-beats">
+                    @foreach (var beat in picked.Beats)
+                    {
+                        <li><span class="kst-at">@beat.At.ToString("0") s</span><p class="kst-say">„@beat.Say”</p><p class="kst-see">@beat.See</p></li>
+                    }
+                </ol>
+                <dl class="kst-analysis">
+                    <div><dt>Dlaczego powinien zadziałać</dt><dd>@picked.Works</dd></div>
+                    <div><dt>Na co uważać</dt><dd>@picked.Watch</dd></div>
+                    <div><dt>Sprawdzone w aplikacji</dt><dd><ul>@foreach (var fact in picked.Facts) { <li>@fact</li> }</ul></dd></div>
+                </dl>
+            </article>
+        }
+        else if (!s.NeedsFilm)
+        {
+            <p class="mb-0">Ten etap nie potrzebuje filmu. @(s.Platforms == "google" ? "Reklama w wyszukiwarce to sam tekst i link; dostaniesz paczkę do wgrania." : "Reklamą jest zdanie od trenera, najlepiej z jego zdjęciem.")</p>
+        }
+
+        @if (!locked && live.CanOrder)
+        {
+            @if (picked is not null)
+            {
+                var notes = _notes.GetValueOrDefault(s.Key) ?? "";
+                <div class="kst-order">
+                    <label class="form-label small fw-semibold mb-1" for="uwagi-@s.Key">Uwagi dla ekipy (niekoniecznie)</label>
+                    <textarea id="uwagi-@s.Key" class="form-control form-control-sm" rows="2" maxlength="@S.MaxNotes" value="@notes" @oninput="e => _notes[s.Key] = e.Value?.ToString() ?? string.Empty" placeholder="np. W drugiej scenie wolę salę crossową."></textarea>
+                    <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                        <button type="button" class="btn btn-primary btn-sm" disabled="@(_busy || _aiOff is not null)" @onclick="() => DoAsync(() => Plan.OrderAsync(s.Key, picked.Key, notes))">Oddaj ekipie</button>
+                        <span class="small text-muted">@(_aiOff is not null ? $"AI nie może teraz pracować: {_aiOff}" : _crewOn ? $"Narada kosztuje najwyżej {_crewMax.ToString("0.##", Pl)} $. Tekst wróci do Ciebie do akceptacji." : "Ekipa jest wyłączona w Studiu, więc scenariusz opracuje jeden model. Tekst wróci do Ciebie do akceptacji.")</span>
+                    </div>
+                </div>
+            }
+            @foreach (var key in s.Spots)
+            {
+                var spot = SpotCatalog.Find(key)!;
+                <div class="kst-spot">
+                    <span><b>@(picked is null ? "" : "Szybciej: gotowa reklama ")„@spot.Title”</b> (@spot.Seconds.ToString("0") s). @spot.Text</span>
+                    <button type="button" class="btn @(picked is null ? "btn-primary" : "btn-outline-primary") btn-sm" disabled="@_busy" @onclick="() => DoAsync(() => Plan.UseSpotAsync(s.Key, key))">Użyj gotowej</button>
+                </div>
+            }
+        }
+
+        @if (live.Film is { } film) { <p class="mb-0">Film: <a href="/panel/studio/film/@film.Id">@film.Title</a></p> }
+
+        @if (!locked && item.Step.Kind != S.Kind.Running)
+        {
+            <div class="kst-small">
+                @if (live.Film is not null && live.Row is null) { <button type="button" class="btn btn-link btn-sm" disabled="@_busy" @onclick="() => DoAsync(() => Plan.DropFilmAsync(s.Key))">Wybierz inny scenariusz</button> }
+                @if (live.Skipped) { <button type="button" class="btn btn-link btn-sm" disabled="@_busy" @onclick="() => DoAsync(() => Plan.SkipAsync(s.Key, false))">Przywróć etap</button> }
+                else if (!live.Done) { <button type="button" class="btn btn-link btn-sm" disabled="@_busy" @onclick="() => DoAsync(() => Plan.SkipAsync(s.Key, true))">Pomiń etap</button> }
+            </div>
+        }
+        @if (!locked && live.ByHand && !live.Finished)
+        {
+            <div class="kst-small"><button type="button" class="btn btn-link btn-sm" disabled="@_busy" @onclick="() => DoAsync(() => Plan.FinishAsync(s.Key))">Kampania w Google się skończyła</button></div>
+        }
+    </div>;
+}

@@ -314,6 +314,12 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
         public const string BrainSeen = "brain_seen";
         /// <summary>Propozycje kierownika czekające na właściciela (JSON).</summary>
         public const string BrainProposals = "brain_proposals";
+        /// <summary>Kampania Start: pominięte etapy, wybrane filmy i zamknięcie (JSON).</summary>
+        public const string StartCampaign = "start_campaign";
+        /// <summary>Ostatnia analiza Kampanii Start przez AI (JSON).</summary>
+        public const string StartCampaignReport = "start_campaign_report";
+        /// <summary>Model analityka Kampanii Start (puste — model kierownika, reżysera ekipy albo domyślny).</summary>
+        public const string StartCampaignModel = "start_campaign_model";
         /// <summary>Grupa „ciepłych odbiorców” Meta (JSON: id i podpis źródeł).</summary>
         public const string MetaWarmAudience = "meta_warm_audience";
         /// <summary>Grupa „podobnych” (lookalike) do ciepłych odbiorców (JSON: id i id grupy źródłowej).</summary>

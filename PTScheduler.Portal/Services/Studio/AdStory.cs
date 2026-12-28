@@ -48,6 +48,18 @@ public static class AdStory
 
     public static bool IsIntro(string? brief) => brief?.Contains(IntroMarker, StringComparison.Ordinal) == true;
 
+    // ── Gotowy scenariusz wstępny ────────────────────────────────────
+
+    /// <summary>Znacznik w briefie: pomysł jest gotowy (np. Kampania Start) — ekipa go analizuje i projektuje, zamiast wymyślać nowe koncepcje.</summary>
+    public const string ScriptMarker = "SCENARIUSZ WSTĘPNY";
+
+    public static bool IsScript(string? brief) => brief?.StartsWith(ScriptMarker, StringComparison.Ordinal) == true;
+
+    /// <summary>Czego przy gotowym scenariuszu nikt nie zmienia — dla scenarzysty i dla ekipy.</summary>
+    public const string ScriptRule =
+        "To gotowy scenariusz właściciela: zostaje pomysł, jedyna korzyść, kolejność wydarzeń, puenta i rodzaj zakończenia. " +
+        "Słowa, tempo i sposób pokazania scen dopracowujemy; drugiej korzyści nie dokładamy, faktów nie naciągamy.";
+
     public sealed record Concept(string Format, string Hook, string Story, string Feature, string Emotion);
 
     public sealed record Critique(Dictionary<string, int> Scores, List<string> Fixes)

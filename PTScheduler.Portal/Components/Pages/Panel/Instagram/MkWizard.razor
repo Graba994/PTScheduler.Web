@@ -12,6 +12,7 @@
 @inject IDbContextFactory<PortalDbContext> DbFactory
 @inject NavigationManager Nav
 @inject IJSRuntime JS
+@inject PTScheduler.Portal.Services.Marketing.StartCampaignService Plan
 @rendermode InteractiveServer
 
 @* Kreator kampanii: cel → odbiorcy → kreacja → platformy i budżet → podgląd. Szkic zapisuje się przy każdym kroku.
@@ -30,6 +31,8 @@
     {
         <div class="alert @(_flashOk ? "alert-success" : "alert-danger") py-2 small" role="status">@_flash</div>
     }
+
+    @if (_loaded) { <StartPlanLink Campaign="_c" /> }
 
     <div class="mkt-wiz-body">
         <nav class="mkt-steps" aria-label="Kroki kreatora">
@@ -298,6 +301,10 @@
 @code {
     [Parameter] public int? Id { get; set; }
     [SupplyParameterFromQuery(Name = "szablon")] public string? TemplateQuery { get; set; }
+    /// <summary>Etap Kampanii Start: kreator dostaje cel, teksty, budżet i film z planu.</summary>
+    [SupplyParameterFromQuery(Name = "plan")] public string? PlanQuery { get; set; }
+    private PTScheduler.Portal.Services.Marketing.StartCampaign.Stage? _stage;
+    private bool _loaded;
 
     private static readonly string[] Steps = ["Cel", "Odbiorcy", "Kreacja", "Platformy i budżet", "Podgląd"];
 
@@ -358,6 +365,13 @@
     protected override async Task OnInitializedAsync()
     {
         _c = Id is int id && await Campaigns.GetAsync(id) is { } existing ? existing : CampaignService.FromTemplate(TemplateQuery);
+        if (_c.Id == 0 && PlanQuery is { Length: > 0 })
+        {
+            var (prefill, stage, problem) = await Plan.PrefillAsync(PlanQuery);
+            if (prefill is not null) (_c, _stage) = (prefill, stage);
+            else (_flash, _flashOk) = (problem, false);
+        }
+        _loaded = true;
         _cities = _c.Cities.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
         _platforms = CampaignService.PlatformKeys(_c);
         _interests = CampaignService.Interests(_c);
@@ -375,6 +389,14 @@
         _sets = _promotion is null ? [] : await Campaigns.SetStatsAsync(_promotion);
         _room = await Campaigns.RoomAsync(_c.Id == 0 ? null : _c.Id);
         if (Created) _step = Steps.Length;
+    }
+
+    // Odbiorcy etapu z planu: dobór pyta Meta, więc dopiero po pokazaniu strony (i tylko raz, nie przy wstępnym renderze).
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _stage?.Audience is not { } group || _c.Id != 0 || _interests.Count > 0) return;
+        await PickAudienceAsync(group);
+        StateHasChanged();
     }
 
     private static void Toggle(List<string> list, string value)

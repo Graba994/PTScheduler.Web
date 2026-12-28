@@ -150,16 +150,51 @@ public class StudioCrew(AiService ai, StudioService studio, SiteSettingsService 
         return AdStory.ForPrompt(concepts[pick], string.Join(" ", new[] { decision?.Say ?? "" }.Concat(chosen).Where(x => x.Length > 0)));
     }
 
+    // ── Gotowy scenariusz: analiza i projekt ─────────────────────────
+
+    /// <summary>
+    /// Scenariusz wstępny już jest: trener, krytyk i grafik czytają go każdy ze swojej strony, reżyser ustala, co zostaje, a co zmieniamy.
+    /// Zwraca ustalenia dla scenarzysty (gdy ekipa milczy — samą zasadę „nie zmieniaj pomysłu”).
+    /// </summary>
+    public async Task<string> ScenarioAsync(Meeting m, string scenario, R.Knowledge k, CancellationToken ct)
+    {
+        const string phase = "Analiza scenariusza";
+        var facts = "WIEDZA O PRODUKCIE (jedyne źródło faktów):\n" + JsonSerializer.Serialize(k, R.Json);
+        var opinions = await OpinionsAsync(m, phase, [C.Trainer, C.Critic, C.Artist], r => System(r, $"""
+            Czytacie scenariusz wstępny od właściciela, zanim powstaną ujęcia. {AdStory.ScriptRule}
+            {(r switch
+            {
+                C.Trainer => "Powiedz, czy to prawdziwa sytuacja z Twojej pracy, czy tak się mówi na sali i gdzie by Cię to zatrzymało albo znudziło.",
+                C.Critic => "Oceń hak, logikę od sceny do sceny, czytelność bez dźwięku i puentę; sprawdź każdą obietnicę z wiedzą o produkcie.\n" + facts,
+                _ => "Zaprojektuj obraz: co ma być największe w każdej scenie, czego widz nie zdąży przeczytać i który obraz powinien wrócić na końcu.",
+            })}
+            score = jak mocny jest pomysł (0–10), fixes = najwyżej 4 konkretne zmiany: która scena i na co. Odpowiedź: {C.OpinionSchema}
+            """), scenario, 0, ct);
+
+        await ThinkAsync(m, phase, C.Director);
+        var d = await AskAsync(m, C.Director, System(C.Director, $"""
+            {AdStory.ScriptRule}
+            Zdecyduj, które uwagi ekipy bierzemy, i powiedz scenarzyście, jak to zaprojektować. score = pomysł po Waszych zmianach (0–10),
+            fixes = ustalenia dla scenarzysty: scena po scenie, najwyżej 6. Odpowiedź: {C.OpinionSchema}
+            """), $"{scenario}\n\nGłosy ekipy:\n{Fixes(opinions)}", 4000, ct);
+        var decision = C.ParseOpinion(d.Text);
+        if (decision is not null) await SayAsync(m, C.Director, decision.Say.Length > 0 ? decision.Say : "Robimy to.", d, decision.Score, decision.Fixes);
+        await CloseAsync(m);
+
+        var agreed = decision is not null ? Fixes([(C.Director, decision)]) : Fixes(opinions);
+        return AdStory.ScriptRule + (agreed.Length == 0 ? "" : $"\nEkipa przeanalizowała scenariusz. Ustalenia, które masz wprowadzić:\n{agreed}");
+    }
+
     // ── Zwykły film: kolaudacja scenariusza ──────────────────────────
 
     public const int MaxRounds = 2;
 
     /// <summary>
     /// Ekipa czyta scenariusz; gdy ktoś daje mniej niż 8 i mówi, co zmienić, scenarzysta poprawia — najwyżej dwa razy.
-    /// <paramref name="revise"/> dostaje uwagi i zwraca nowy scenariusz (null — zostaje poprzedni).
+    /// <paramref name="revise"/> dostaje uwagi i zwraca nowy scenariusz (null — zostaje poprzedni); <paramref name="rule"/> — czego nie wolno zmienić.
     /// </summary>
     public async Task<AdRules.Draft> ReviewAsync(Meeting m, AdRules.Draft draft, Func<AdRules.Draft, string> json, R.Knowledge k, bool intro,
-        Func<AdRules.Draft, string, Task<(AdRules.Draft? Draft, string Say, Answer Answer)>> revise, CancellationToken ct)
+        Func<AdRules.Draft, string, Task<(AdRules.Draft? Draft, string Say, Answer Answer)>> revise, CancellationToken ct, string? rule = null)
     {
         var knowledge = JsonSerializer.Serialize(k, R.Json);
         for (var round = 1; round <= MaxRounds && !m.OverBudget; round++)
@@ -169,6 +204,7 @@ public class StudioCrew(AiService ai, StudioService studio, SiteSettingsService 
                 Czytacie gotowy scenariusz. score = całość 0–10 (8 = do emisji, 10 = wybitne), fixes = najwyżej 5 zmian, każda: która scena i co dokładnie.
                 {(r == C.Critic ? AdStory.Rubric + "\nWIEDZA O PRODUKCIE (jedyne źródło faktów):\n" + knowledge : "Patrz tylko ze swojej strony, fakty sprawdza krytyk.")}
                 {(intro ? "To PRZEDSTAWIENIE MARKI: powitanie „Cześć! Jestem Hantly — aplikacja dla trenerów personalnych” zostaje na początku." : "")}
+                {rule}
                 Odpowiedź: {C.OpinionSchema}
                 """), "Scenariusz:\n" + json(draft), 0, ct);
             if (!opinions.Any(o => o.Opinion.WantsChange)) break;

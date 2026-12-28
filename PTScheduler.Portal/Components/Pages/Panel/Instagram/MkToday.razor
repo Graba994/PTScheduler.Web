@@ -5,6 +5,7 @@
 @inject LaunchAgent Agent
 @inject InstagramService Ig
 @inject MarketingBrain Brain
+@inject PTScheduler.Portal.Services.Marketing.StartCampaignService StartPlan
 
 @* Dziś: faza startu i cztery liczby, potem kolejka „Czeka na Ciebie” — każdą sprawę kończysz tu, jednym kliknięciem —
    i „W drodze”, czyli to, co powstaje bez Ciebie. Kampanie płatne uruchamia się dalej na ich stronie (potwierdzenie kwoty). *@
@@ -16,6 +17,7 @@
 else
 {
     var o = _o;
+    <StartPlanCard />
     <div class="mk-phase">
         <div class="mk-phase-text">
             <span class="mk-phase-eyebrow">@(o.RegistrationClosed && o.OpensAt is { } opens ? $"Start zapisów · {RegistrationLockService.Friendly(opens)}" : "Po starcie zapisów")</span>
@@ -27,7 +29,8 @@ else
                 }
             </ol>
         </div>
-        @if (o.RegistrationClosed)
+        @* Gdy trwa Kampania Start, prowadzi tylko jej plan — bez drugiej, konkurencyjnej podpowiedzi. *@
+        @if (o.RegistrationClosed && !_planOpen)
         {
             <a class="btn btn-light fw-semibold" href="/panel/marketing/kampania?szablon=odliczanie"><i class="bi bi-megaphone me-1"></i>Kampania „Odliczanie”</a>
         }
@@ -251,8 +254,11 @@ else
 
     private static string Key(MarketingHub.Todo t) => $"{t.Kind}:{t.Key}";
 
+    private bool _planOpen;
+
     protected override async Task OnInitializedAsync()
     {
+        _planOpen = await StartPlan.OpenAsync();
         _o = await Campaigns.OverviewAsync();
         var launch = await Agent.LaunchAtAsync();
         _phase = LaunchPlan.PhaseOf(launch, DateTime.UtcNow);

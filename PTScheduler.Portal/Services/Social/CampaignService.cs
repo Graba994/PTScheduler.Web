@@ -89,11 +89,23 @@ public class CampaignService(
             new("Pamiętasz Hantelka?", "Klienci zapisują się sami, pakiety odliczają się same. Plan Start jest za darmo."),
             new("Twoja aplikacja czeka", "Zbuduj ją w kilka minut — nazwa, kolory i oferta. Cena założycielska tylko dla pierwszych trenerów.")
         ]),
-        new("styczen", "1–21 stycznia", "Styczniowy nawał klientów", "Nowi klienci po Nowym Roku — grafik, płatności i przypomnienia w jednym miejscu.", "rejestracje", "meta,google", 60, 21,
+        new("styczen", "1–21 stycznia", "Styczniowy nawał klientów", "Nowi klienci po Nowym Roku — grafik, płatności i przypomnienia w jednym miejscu.", "rejestracje", "meta", 30, 14,
         [
             new("Nowi klienci po Nowym Roku?", "Grafik, płatności i przypomnienia w jednej aplikacji. Klienci sami wybierają wolne terminy."),
             new("Styczeń bez chaosu w grafiku", "Klienci umawiają się sami, przypomnienia wychodzą automatycznie, płatności są w jednym miejscu."),
             new("Więcej klientów, mniej wiadomości", "Hantly zbiera zapisy, przypomina o treningach i pilnuje płatności za Ciebie.")
+        ]),
+        new("grupy", "osobna grupa odbiorców", "Zajęcia grupowe", "Instruktorzy pilatesu, jogi i crossu: zapisy na zajęcia i lista rezerwowa, która sama oddaje miejsce.", "demo", "meta", 20, 10,
+        [
+            new("Komplet na zajęciach bez dzwonienia", "Ktoś się wypisuje, a miejsce dostaje pierwsza osoba z listy rezerwowej. Zapisy, obecność i pakiety w jednej aplikacji."),
+            new("Zapisy na zajęcia w jednym miejscu", "Klienci zapisują się z telefonu, a Ty widzisz listę obecności. Otwórz demo i sprawdź — bez zakładania konta."),
+            new("Prowadzisz pilates, jogę albo cross?", "Limit miejsc, lista rezerwowa i przypomnienia działają same. Zobacz, jak wygląda to w demo.")
+        ]),
+        new("online", "osobna grupa odbiorców", "Trenerzy online", "Praca na odległość: plan w telefonie klienta i wykonane serie zamiast plików.", "demo", "meta", 20, 10,
+        [
+            new("Jeden plan zamiast siedmiu plików", "Klient ma plan w telefonie i odhacza serie, a Ty widzisz, co jest zrobione i z jakim ciężarem."),
+            new("Prowadzisz klientów na odległość?", "Plany treningowe, wykonane serie i wiadomości w jednej aplikacji. Zobacz demo — bez zakładania konta."),
+            new("Który plan jest aktualny?", "W Hantly zawsze ten w telefonie klienta. Otwórz demo i zobacz, jak to działa.")
         ]),
         new("excel", "po starcie", "Koniec z Excelem", "Zeszyt, WhatsApp, arkusz → jedna aplikacja.", "rejestracje", "google,meta", 25, 30,
         [
