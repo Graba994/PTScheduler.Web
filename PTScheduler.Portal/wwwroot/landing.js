@@ -220,6 +220,32 @@
         });
     }
 
+    // Na telefonie długie sekcje (formularz marki, mapa mięśni, kalkulator) rozwijają się po dotknięciu albo po wejściu z linku #…
+    function folds(root, track) {
+        function set(fold, open) {
+            var btn = fold.querySelector('.hx-fold-btn');
+            fold.classList.toggle('is-open', open);
+            btn.setAttribute('aria-expanded', String(open));
+            btn.querySelector('span').textContent = open ? btn.dataset.less : btn.dataset.more;
+        }
+        function reach(hash) {
+            var target = hash && hash.length > 1 && document.getElementById(hash.slice(1));
+            if (target && target.classList.contains('hx-fold') && root.contains(target)) set(target, true);
+        }
+        root.querySelectorAll('.hx-fold').forEach(function (fold) {
+            set(fold, fold.classList.contains('is-open'));
+            fold.querySelector('.hx-fold-btn').onclick = function () {
+                var open = !fold.classList.contains('is-open');
+                set(fold, open);
+                if (open) track('more');
+            };
+        });
+        root.querySelectorAll('a[href^="#"]').forEach(function (a) {
+            a.addEventListener('click', function () { reach(a.getAttribute('href')); });
+        });
+        reach(location.hash);
+    }
+
     function showcase(root) {
         var dialog = root.querySelector('.hx-dialog');
         if (!dialog) return;
@@ -230,8 +256,12 @@
             fetch('/api/landing/' + key, {method:'POST', credentials:'omit', keepalive:true}).catch(function () {});
         }
         root.querySelectorAll('a[href^="/demo"]').forEach(function (a) {
-            a.onclick = function () { track(a.classList.contains('hx-dock') ? 'dock' : a.closest('.hs-intro') ? 'hero' : 'demo'); };
+            a.onclick = function () { track(a.closest('.hx-dock') ? 'dock' : a.closest('.hs-intro') ? 'hero' : 'demo'); };
         });
+        root.querySelectorAll('a[href^="/register"],a[href="/start"]').forEach(function (a) {
+            a.addEventListener('click', function () { track('signup'); });
+        });
+        folds(root, track);
         root.querySelectorAll('[data-hx-zoom]').forEach(function (link) {
             link.onclick = function (ev) {
                 if (!dialog.showModal || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
@@ -407,13 +437,16 @@
         });
         flow.onclick = function (ev) { if (ev.target.closest('[data-hr-hour]')) track('booking'); };
         var dock = root.querySelector('.hx-dock');
-        if (dock && root.querySelector('#cennik') && window.IntersectionObserver) {
-            var observer = new IntersectionObserver(function () {
-                dock.hidden = root.querySelector('.hs-intro').getBoundingClientRect().bottom > 0 ||
-                    root.querySelector('#cennik').getBoundingClientRect().top <= window.innerHeight;
+        var intro = root.querySelector('.hs-intro'), prices = root.querySelector('#cennik'), end = root.querySelector('.ld-cta');
+        if (dock && intro && prices && end && window.IntersectionObserver) {
+            // Pasek na telefonie chowa się tam, gdzie te same przyciski są już na ekranie: nagłówek, cennik i koniec strony.
+            var observer = new IntersectionObserver(function (entries) {
+                var p = prices.getBoundingClientRect();
+                var inPrices = p.top < innerHeight && p.bottom > 0;
+                dock.hidden = intro.getBoundingClientRect().bottom > 0 || inPrices || end.getBoundingClientRect().top < innerHeight;
+                if (entries.some(function (e) { return e.target === prices && e.isIntersecting; })) track('price');
             });
-            observer.observe(root.querySelector('.hs-intro'));
-            observer.observe(root.querySelector('#cennik'));
+            [intro, prices, end].forEach(function (el) { observer.observe(el); });
             observers.push(observer);
         }
     }
@@ -483,8 +516,24 @@
         focus: function (el) { if (el && el.focus) el.focus({ preventScroll: true }); }
     };
 
+    // Wejście na hantly.pl z zewnątrz: +1 do dziennej sumy, bez cookie i bez zapisu w przeglądarce.
+    // Odświeżenie, powrót i przejście z własnej strony (także z konta testowego w subdomenie) się nie liczą.
+    function arrival() {
+        if (!document.querySelector('.pts-nav')) return;
+        // Logowanie, konto, rachunki i powroty z płatności to obecni trenerzy, nie nowe wejścia.
+        if (/^\/(login|logout|status|moje-konto|zaproszenie-admina|subskrypcja|rachunek|ankieta|register\/)/.test(location.pathname)) return;
+        var nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+        if (nav && nav.type !== 'navigate') return;
+        var from = '';
+        try { from = document.referrer ? new URL(document.referrer).hostname : ''; } catch (e) { }
+        var own = location.hostname.replace(/^www\./, '');
+        if (from === own || from.endsWith('.' + own)) return;
+        fetch('/api/landing/visit', { method: 'POST', credentials: 'same-origin', keepalive: true }).catch(function () { });
+    }
+
     document.addEventListener('DOMContentLoaded', function () {
         init();
+        arrival();
         if (window.Blazor && Blazor.addEventListener) Blazor.addEventListener('enhancedload', init);
     });
 })();

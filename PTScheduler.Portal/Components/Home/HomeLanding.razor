@@ -12,18 +12,14 @@
     <section class="hs-intro" id="rezerwacja" aria-labelledby="hs-title">
         <div class="hs-wrap hs-grid">
             <div class="hs-lead">
-                <div class="hs-kicker">Hantly · grafik i prowadzenie klientów</div>
+                <div class="hs-kicker">Aplikacja dla trenerów personalnych</div>
                 <h1 id="hs-title">
                     @if (CustomTitle is { } title) { @title }
-                    else { <text>Aplikacja dla <em>trenerów personalnych</em></text> }
+                    else { <text>Klienci zapisują się sami. <em>Ty trenujesz.</em></text> }
                 </h1>
                 <p>@HeroSubtitle</p>
                 <div class="hs-actions">
-                    @if (DemoOn)
-                    {
-                        <a class="hs-primary" href="/demo" data-enhance-nav="false">Otwórz demo trenera <i class="bi bi-arrow-up-right"></i></a>
-                    }
-                    else if (_lock.Closed)
+                    @if (_lock.Closed)
                     {
                         <a class="hs-primary" href="/start">Powiadom mnie o starcie <i class="bi bi-arrow-right"></i></a>
                     }
@@ -31,12 +27,28 @@
                     {
                         <a class="hs-primary" href="@_s("hero_cta_url", "/register")">@_s("hero_cta", "Zacznij za darmo") <i class="bi bi-arrow-right"></i></a>
                     }
-                    <a class="hs-link" href="#funkcje">Zobacz, jak działa <i class="bi bi-arrow-down"></i></a>
-                    <a class="hs-link" href="#cennik">Zobacz ceny <i class="bi bi-arrow-down"></i></a>
+                    @if (DemoOn)
+                    {
+                        <a class="hs-second" href="/demo" data-enhance-nav="false"><i class="bi bi-play-circle"></i> Zobacz demo</a>
+                    }
+                    else
+                    {
+                        <a class="hs-second" href="#zapisy">Zobacz, jak działa <i class="bi bi-arrow-down"></i></a>
+                    }
                 </div>
+                @if (_lock.Closed && _lock.OpensAt is DateTime opens && opens > DateTime.UtcNow)
+                {
+                    <div class="hs-when"><i class="bi bi-calendar-event"></i>Zapisy ruszają @RegistrationLockService.FriendlyDay(opens)</div>
+                }
+                <ul class="hs-facts">
+                    @foreach (var fact in HomeShared.HeroFacts(_plans, _trialPlan))
+                    {
+                        <li><i class="bi bi-check2"></i>@fact</li>
+                    }
+                </ul>
                 @if (DemoOn)
                 {
-                    <small>Demo bez rejestracji i karty. Pracujesz na przykładowych danych.</small>
+                    <small>Demo otwiera się od razu, bez rejestracji. Możesz też <a href="/demo?jako=klient" data-enhance-nav="false">zobaczyć je oczami klienta</a>.</small>
                 }
             </div>
             <div class="hx-pair" aria-label="Ekrany aplikacji na danych demonstracyjnych" role="group">
@@ -54,36 +66,16 @@
         <form method="dialog"><button aria-label="Zamknij podgląd"><i class="bi bi-x-lg"></i></button></form>
         <img alt="" />
     </dialog>
-    <nav class="hx-nav hs-wrap" aria-label="Poznaj aplikację"><a href="#funkcje">Dzień trenera</a><a href="#marka">Twoja marka</a><a href="#cwiczenia">Plany i mięśnie</a><a href="#ai">Asystent AI</a><a href="#czas">Kalkulator</a></nav>
-    <section class="hs-wrap hx-tour" id="funkcje" aria-labelledby="hx-day">
-        <div>
-            <div class="hs-kicker">Dzień z Hantly</div>
-            <h2 id="hx-day">Co widzisz Ty,<br />a co Twój klient?</h2>
-            <div class="hx-steps">
-                @foreach (var step in Day)
-                {
-                    <a href="@step.Image" data-hx-step data-alt="@step.Alt" data-role="@step.Role" aria-current="@(step == Day[0] ? "step" : "false")">
-                        <time>@step.Time</time><span><b>@step.Title</b><small>@step.Detail</small></span>
-                    </a>
-                }
-            </div>
-        </div>
-        <div class="hx-show">
-            <a href="@Day[0].Image" data-hx-zoom>
-                <img src="@Day[0].Image" alt="@Day[0].Alt" width="780" height="1688" loading="lazy" />
-                <span aria-live="polite">@Day[0].Role</span><i class="bi bi-arrows-angle-expand"></i>
-            </a>
-        </div>
-    </section>
+    <nav class="hx-nav hs-wrap" aria-label="Poznaj aplikację"><a href="#zapisy">Zapisy online</a><a href="#marka">Twoja marka</a><a href="#funkcje">Dzień trenera</a><a href="#cennik">Cennik</a><a href="#ai">Asystent AI</a><a href="#cwiczenia">Plany i mięśnie</a><a href="#czas">Kalkulator</a></nav>
     <div class="hx-flow">
-    <section class="hx-booking">
+    <section class="hx-booking" id="zapisy">
         <div class="hs-wrap hr-stage">
             <div>
                 <div class="hs-kicker">Zapisy online</div>
                 <h2>„Masz coś w czwartek?”</h2>
                 <p>Wysyłasz klientce link do zapisów. Ola wybiera jedną z godzin, które udostępniasz, a rezerwacja pojawia się w Twoim grafiku.</p>
                 <p><b>Wypróbuj na przykładzie.</b> Wybierz godzinę dla Oli i przewiń niżej. Zobacz, jak trening trafia na jej telefon.</p>
-                <a class="hs-link" href="#marka">Zobacz telefon Oli <i class="bi bi-arrow-down"></i></a>
+                <a class="hs-link" href="#hx-preview">Zobacz telefon Oli <i class="bi bi-arrow-down"></i></a>
             </div>
             <div class="hs-art" role="group" aria-label="Symulacja zapisu na trening">
                 <fieldset class="hr-slots" hidden>
@@ -122,13 +114,14 @@
         </div>
     </section>
     <div class="hx-flight" aria-hidden="true" hidden><i class="bi bi-calendar-check"></i> Ola · czw. <span>18:00</span></div>
-    <section class="hx-studio" id="marka" aria-labelledby="hx-make">
+    <section class="hx-studio hx-fold" id="marka" aria-labelledby="hx-make">
         <div class="hs-wrap hr-stage">
             <div>
                 <div class="hs-kicker">Marka trenera</div>
                 <h2 id="hx-make">Jak wyglądałaby aplikacja Twojego studia?</h2>
                 <p>Wpisz swoje imię i nazwę studia, wybierz kolor i dodaj logo. Tak może wyglądać ekran Twojej klientki.</p>
-                <form class="hx-form" action="@(_lock.Closed ? "/start" : "/register")" method="get" data-enhance="false">
+                <button type="button" class="hx-fold-btn" aria-expanded="false" data-more="Wpisz nazwę i kolor" data-less="Zwiń formularz"><span>Wpisz nazwę i kolor</span> <i class="bi bi-chevron-down"></i></button>
+                <form class="hx-form hx-fold-part" action="@(_lock.Closed ? "/start" : "/register")" method="get" data-enhance="false">
                     <label for="hx-coach">Imię trenera</label>
                     <input id="hx-coach" placeholder="Kasia" maxlength="24" autocomplete="off" />
                     <label for="hx-name">Nazwa studia</label>
@@ -172,145 +165,27 @@
         </div>
     </section>
     </div>
-    <section class="hs-wrap hx-tour hx-ex" id="cwiczenia" aria-labelledby="hx-plans">
+    <section class="hs-wrap hx-tour" id="funkcje" aria-labelledby="hx-day">
         <div>
-            <div class="hs-kicker">Plany treningowe</div>
-            <h2 id="hx-plans">Które mięśnie pracują?</h2>
-            <p>Wybierasz ćwiczenia z biblioteki lub dodajesz własne. Określasz serie i powtórzenia. Możesz też zapisać plan jako szablon i dopasować go do kolejnych klientów.</p>
-            <p><b>Przykładowy plan Oli · trening A</b><br />Wybierz ćwiczenie i zobacz, które mięśnie pracują. Koralowy kolor oznacza mięśnie główne, a turkusowy pomocnicze.</p>
-            <div class="hx-lifts">
-                @foreach (var lift in Lifts)
+            <div class="hs-kicker">Dzień z Hantly</div>
+            <h2 id="hx-day">Co widzisz Ty,<br />a co Twój klient?</h2>
+            <div class="hx-steps">
+                @foreach (var step in Day)
                 {
-                    <button type="button" aria-pressed="@(lift == Lifts[0] ? "true" : "false")" aria-controls="hx-anatomy"
-                            data-exercise="@System.IO.Path.GetFileNameWithoutExtension(lift.File)" data-file="@lift.File" data-main="@lift.Main" data-extra="@lift.Extra">
-                        <span>@lift.Name</span><small>@lift.Sets</small><i class="bi bi-chevron-right"></i>
-                    </button>
+                    <a href="@step.Image" data-hx-step data-alt="@step.Alt" data-role="@step.Role" aria-current="@(step == Day[0] ? "step" : "false")">
+                        <time>@step.Time</time><span><b>@step.Title</b><small>@step.Detail</small></span>
+                    </a>
                 }
             </div>
-            @if (DemoOn)
-            {
-                <a class="hs-link" href="/demo" data-enhance-nav="false">Otwórz demo trenera <i class="bi bi-arrow-up-right"></i></a>
-            }
         </div>
-        <div id="hx-anatomy">
-            <h3 aria-live="polite">@Lifts[0].Name</h3>
-            <div class="mp-view">
-                <img class="mp-map" src="@Lifts[0].File" width="424" height="420" loading="lazy" alt="Mapa mięśni · przód i tył" />
-                <div class="mp-motion" hidden>
-                    <div class="mp-model" role="group" aria-label="Wybierz sylwetkę">
-                        <button type="button" data-model="female" aria-pressed="false">Kobieta</button>
-                        <button type="button" data-model="male" aria-pressed="true">Mężczyzna</button>
-                    </div>
-                    <div class="mp-stage">
-                        <canvas tabindex="0" aria-label="Model 3D. Przeciągnij w bok lub użyj strzałek w lewo i w prawo, żeby obrócić sylwetkę."></canvas>
-                        <small class="mp-phase"></small>
-                        <button type="button" data-reset title="Przywróć kąt widzenia" aria-label="Przywróć kąt widzenia"><i class="bi bi-arrow-counterclockwise"></i></button>
-                    </div>
-                    <div class="mp-key" role="group" aria-label="Widoczne grupy mięśni"><button type="button" aria-pressed="true">Główne</button><button type="button" aria-pressed="true">Pomocnicze</button></div>
-                    <div class="mp-controls">
-                        <button type="button" data-play>Odtwórz</button>
-                        <input type="range" min="0" max="1000" value="0" aria-label="Pozycja w powtórzeniu" />
-                        <button type="button" data-speed aria-label="Połowa tempa" aria-pressed="false">1×</button>
-                    </div>
-                </div>
-                <button type="button" data-detail aria-pressed="false">Zbliżenie mięśni</button>
-                <button type="button" data-mode hidden>Pokaż ruch 3D</button>
-            </div>
-            <div class="mp-info"><small>Główne</small><b>@Lifts[0].Main</b></div>
-            <div class="mp-info"><small>Pomocnicze</small><span>@Lifts[0].Extra</span></div>
-            <small class="mp-note">Kolory pokazują położenie mięśni, nie pomiar ich aktywności.</small>
+        <div class="hx-show">
+            <a href="@Day[0].Image" data-hx-zoom>
+                <img src="@Day[0].Image" alt="@Day[0].Alt" width="780" height="1688" loading="lazy" />
+                <span aria-live="polite">@Day[0].Role</span><i class="bi bi-arrows-angle-expand"></i>
+            </a>
         </div>
     </section>
-    <section class="hs-wrap hs-proof" id="szablony">
-        <div class="hs-visual">
-            <img class="hs-training" src="/img/lp/studio-hantly.jpg" width="1672" height="941" loading="lazy" alt="" />
-            <div class="hs-handset">
-                <img src="/img/lp/klient-trening@3x.webp" loading="lazy" alt="Trening w aplikacji klienta" />
-            </div>
-        </div>
-        <div id="klienci">
-            <div class="hs-kicker">Aplikacja klienta</div>
-            <h2>Tak wygląda aplikacja klienta.</h2>
-            <p>Klient otwiera Twój link i dodaje aplikację do ekranu telefonu bez pobierania jej ze sklepu.</p>
-            <p>Po treningu wraca do planu, sprawdza ćwiczenia i zapisuje wyniki. Na kolejnym spotkaniu oboje widzicie, co się zmieniło.</p>
-            <a class="hs-link" href="#marka">Wypróbuj własne logo i kolory <i class="bi bi-arrow-down"></i></a>
-            <details class="hs-styles">
-                <summary>Obejrzyj przykładowe strony trenerów</summary>
-                <div>
-                    @foreach (var t in HomeShared.Templates.Take(3))
-                    {
-                        <a href="@($"/img/templates/{t.Key}.jpg")" target="_blank" rel="noopener">
-                            <img src="@($"/img/templates/{t.Key}.jpg")" loading="lazy" alt="" />
-                            @t.Name <i class="bi bi-arrow-up-right"></i>
-                        </a>
-                    }
-                </div>
-            </details>
-            @if (DemoOn)
-            {
-                <a class="hs-link" href="/demo?jako=klient" data-enhance-nav="false">Sprawdź widok klienta <i class="bi bi-arrow-up-right"></i></a>
-            }
-        </div>
-    </section>
-
-    <section class="hs-wrap hs-work" id="ai">
-        <div id="dzien">
-            <div class="hs-kicker">Panel trenera</div>
-            <h2>Od czego zacząć dzień?</h2>
-            <p>Otwierasz grafik i widzisz, kto dziś przychodzi. Asystent AI podpowiada, komu kończy się pakiet, kto zalega z płatnością i do kogo warto się odezwać.</p>
-            <div class="hx-ask">
-                <b>Przykładowa rozmowa z asystentem</b>
-                @foreach (var item in Questions)
-                {
-                    <button type="button" aria-pressed="@(item == Questions[0] ? "true" : "false")" data-answer="@item.Answer">@item.Question</button>
-                }
-                <p role="status">@Questions[0].Answer</p>
-            </div>
-            <a class="hs-link" href="#cennik">Sprawdź, który plan obejmuje AI <i class="bi bi-arrow-down"></i></a>
-        </div>
-        <div class="hs-brief">
-            <HomeScene Name="brief" Alt="Przykładowe podsumowanie dnia trenera z zadaniami" AssistantName="@_look.Name" Mascot="@Mascot" />
-        </div>
-    </section>
-
-    <section class="hr-time" id="czas" aria-labelledby="hr-budget">
-        <div class="hs-wrap hr-stage">
-            <div>
-                <div class="hs-kicker">Policz swój czas</div>
-                <h2 id="hr-budget">Ile czasu zajmują Ci zapisy?</h2>
-                <p>Jedna rozmowa o terminie trwa chwilę. Sprawdź, ile takich chwil zbiera się przez cztery tygodnie.</p>
-                <p>W Hantly ustawiasz dostępność i wysyłasz link. Klient sam wybiera wolną godzinę, a Ty widzisz rezerwację w grafiku.</p>
-                @if (DemoOn)
-                {
-                    <a class="hs-primary" href="/demo" data-enhance-nav="false">Przetestuj grafik trenera <i class="bi bi-arrow-up-right"></i></a>
-                }
-                else
-                {
-                    <a class="hs-primary" href="#cennik">Porównaj plany <i class="bi bi-arrow-down"></i></a>
-                }
-            </div>
-            <div class="hr-estimate">
-                <label for="hr-count">Ustalane terminy w tygodniu <b>20</b></label>
-                <input id="hr-count" type="range" min="1" max="100" value="20" disabled />
-                <label for="hr-min">Minuty na ustalenie terminu <b>3</b></label>
-                <input id="hr-min" type="range" min="1" max="15" value="3" disabled />
-                <div>Na rozmowy o terminach w 4 tygodnie</div>
-                <output for="hr-count hr-min">4 godz.</output>
-                <small>Szacunek na podstawie podanych wartości. Faktyczna oszczędność zależy od tego, ilu klientów skorzysta z zapisów online.</small>
-                <details class="hx-income">
-                    <summary>Ile są warte wolne terminy?</summary>
-                    <label for="hx-rate">Cena treningu <b>150 zł</b></label>
-                    <input id="hx-rate" type="range" min="50" max="500" step="10" value="150" />
-                    <label for="hx-free">Wolne terminy tygodniowo <b>2</b></label>
-                    <input id="hx-free" type="range" min="0" max="15" value="2" />
-                    <div>Wartość wolnych terminów w 4 tygodnie</div>
-                    <output for="hx-rate hx-free">1 200 zł</output>
-                    <small>Kwota zakłada sprzedaż wszystkich tych godzin po pełnej cenie. Rzeczywisty przychód zależy od liczby rezerwacji.</small>
-                    <a href="/img/lp/trener-okienka.jpg" data-hx-zoom class="hs-link">Zobacz, kogo możesz zaprosić <i class="bi bi-arrow-up-right"></i></a>
-                </details>
-            </div>
-        </div>
-    </section>
+    <HomeChoice Plans="_plans" />
 
 @if (_reviews.Count >= HomeShared.MinReviews)
 {
@@ -344,10 +219,22 @@
         <h2>Ilu klientów prowadzisz?</h2>
         <p>Każdy plan obejmuje grafik, zapisy online i czat. Możesz zmienić plan, gdy dołączą kolejni klienci.</p>
         <PromoPricing Info="_promo" />
+        @if (HomeShared.TrialOffer(_plans, _trialPlan) is { } offer)
+        {
+            <div class="hs-trial">
+                <i class="bi bi-gift"></i>
+                <div><b>@offer.Title</b><span>@offer.Text</span></div>
+                @if (!_lock.Closed)
+                {
+                    <a class="hs-primary" href="@($"/register?plan={offer.PlanId}")">Zacznij za darmo <i class="bi bi-arrow-right"></i></a>
+                }
+            </div>
+        }
         <div class="hs-plans">
             @foreach (var plan in _plans)
             {
                 <div class="lp-price @(plan.IsFeatured ? "featured" : "")">
+                    @if (plan.IsFeatured) { <span class="lp-price-badge">Polecany</span> }
                     <h3>@plan.Name</h3>
                     <div class="hs-limit">@(plan.MaxClients >= 9999 ? "Bez limitu klientów" : $"Do {plan.MaxClients} klientów")</div>
                     <PlanAmount Plan="plan" Info="_promo" />
@@ -410,6 +297,149 @@
         }
     </div>
 </section>
+
+    <section class="hs-wrap hs-proof" id="szablony">
+        <div class="hs-visual">
+            <img class="hs-training" src="/img/lp/studio-hantly.jpg" width="1672" height="941" loading="lazy" alt="" />
+            <div class="hs-handset">
+                <img src="/img/lp/klient-trening@3x.webp" loading="lazy" alt="Trening w aplikacji klienta" />
+            </div>
+        </div>
+        <div id="klienci">
+            <div class="hs-kicker">Aplikacja klienta</div>
+            <h2>Tak wygląda aplikacja klienta.</h2>
+            <p>Klient otwiera Twój link i dodaje aplikację do ekranu telefonu bez pobierania jej ze sklepu.</p>
+            <p>Po treningu wraca do planu, sprawdza ćwiczenia i zapisuje wyniki. Na kolejnym spotkaniu oboje widzicie, co się zmieniło.</p>
+            <a class="hs-link" href="#marka">Wypróbuj własne logo i kolory <i class="bi bi-arrow-up"></i></a>
+            <details class="hs-styles">
+                <summary>Obejrzyj przykładowe strony trenerów</summary>
+                <div>
+                    @foreach (var t in HomeShared.Templates.Take(3))
+                    {
+                        <a href="@($"/img/templates/{t.Key}.jpg")" target="_blank" rel="noopener">
+                            <img src="@($"/img/templates/{t.Key}.jpg")" loading="lazy" alt="" />
+                            @t.Name <i class="bi bi-arrow-up-right"></i>
+                        </a>
+                    }
+                </div>
+            </details>
+            @if (DemoOn)
+            {
+                <a class="hs-link" href="/demo?jako=klient" data-enhance-nav="false">Sprawdź widok klienta <i class="bi bi-arrow-up-right"></i></a>
+            }
+        </div>
+    </section>
+
+    <section class="hs-wrap hs-work" id="ai">
+        <div id="dzien">
+            <div class="hs-kicker">Panel trenera</div>
+            <h2>Od czego zacząć dzień?</h2>
+            <p>Otwierasz grafik i widzisz, kto dziś przychodzi. Asystent AI podpowiada, komu kończy się pakiet, kto zalega z płatnością i do kogo warto się odezwać.</p>
+            <div class="hx-ask">
+                <b>Przykładowa rozmowa z asystentem</b>
+                @foreach (var item in Questions)
+                {
+                    <button type="button" aria-pressed="@(item == Questions[0] ? "true" : "false")" data-answer="@item.Answer">@item.Question</button>
+                }
+                <p role="status">@Questions[0].Answer</p>
+            </div>
+            <a class="hs-link" href="#cennik">Sprawdź, który plan obejmuje AI <i class="bi bi-arrow-up"></i></a>
+        </div>
+        <div class="hs-brief">
+            <HomeScene Name="brief" Alt="Przykładowe podsumowanie dnia trenera z zadaniami" AssistantName="@_look.Name" Mascot="@Mascot" />
+        </div>
+    </section>
+
+    <section class="hs-wrap hx-tour hx-ex hx-fold" id="cwiczenia" aria-labelledby="hx-plans">
+        <div>
+            <div class="hs-kicker">Plany treningowe</div>
+            <h2 id="hx-plans">Które mięśnie pracują?</h2>
+            <p>Wybierasz ćwiczenia z biblioteki lub dodajesz własne. Określasz serie i powtórzenia. Możesz też zapisać plan jako szablon i dopasować go do kolejnych klientów.</p>
+            <button type="button" class="hx-fold-btn" aria-expanded="false" data-more="Pokaż mapę mięśni" data-less="Zwiń mapę mięśni"><span>Pokaż mapę mięśni</span> <i class="bi bi-chevron-down"></i></button>
+            <p class="hx-fold-part"><b>Przykładowy plan Oli · trening A</b><br />Wybierz ćwiczenie i zobacz, które mięśnie pracują. Koralowy kolor oznacza mięśnie główne, a turkusowy pomocnicze.</p>
+            <div class="hx-lifts hx-fold-part">
+                @foreach (var lift in Lifts)
+                {
+                    <button type="button" aria-pressed="@(lift == Lifts[0] ? "true" : "false")" aria-controls="hx-anatomy"
+                            data-exercise="@System.IO.Path.GetFileNameWithoutExtension(lift.File)" data-file="@lift.File" data-main="@lift.Main" data-extra="@lift.Extra">
+                        <span>@lift.Name</span><small>@lift.Sets</small><i class="bi bi-chevron-right"></i>
+                    </button>
+                }
+            </div>
+            @if (DemoOn)
+            {
+                <a class="hs-link" href="/demo" data-enhance-nav="false">Otwórz demo trenera <i class="bi bi-arrow-up-right"></i></a>
+            }
+        </div>
+        <div id="hx-anatomy" class="hx-fold-part">
+            <h3 aria-live="polite">@Lifts[0].Name</h3>
+            <div class="mp-view">
+                <img class="mp-map" src="@Lifts[0].File" width="424" height="420" loading="lazy" alt="Mapa mięśni · przód i tył" />
+                <div class="mp-motion" hidden>
+                    <div class="mp-model" role="group" aria-label="Wybierz sylwetkę">
+                        <button type="button" data-model="female" aria-pressed="false">Kobieta</button>
+                        <button type="button" data-model="male" aria-pressed="true">Mężczyzna</button>
+                    </div>
+                    <div class="mp-stage">
+                        <canvas tabindex="0" aria-label="Model 3D. Przeciągnij w bok lub użyj strzałek w lewo i w prawo, żeby obrócić sylwetkę."></canvas>
+                        <small class="mp-phase"></small>
+                        <button type="button" data-reset title="Przywróć kąt widzenia" aria-label="Przywróć kąt widzenia"><i class="bi bi-arrow-counterclockwise"></i></button>
+                    </div>
+                    <div class="mp-key" role="group" aria-label="Widoczne grupy mięśni"><button type="button" aria-pressed="true">Główne</button><button type="button" aria-pressed="true">Pomocnicze</button></div>
+                    <div class="mp-controls">
+                        <button type="button" data-play>Odtwórz</button>
+                        <input type="range" min="0" max="1000" value="0" aria-label="Pozycja w powtórzeniu" />
+                        <button type="button" data-speed aria-label="Połowa tempa" aria-pressed="false">1×</button>
+                    </div>
+                </div>
+                <button type="button" data-detail aria-pressed="false">Zbliżenie mięśni</button>
+                <button type="button" data-mode hidden>Pokaż ruch 3D</button>
+            </div>
+            <div class="mp-info"><small>Główne</small><b>@Lifts[0].Main</b></div>
+            <div class="mp-info"><small>Pomocnicze</small><span>@Lifts[0].Extra</span></div>
+            <small class="mp-note">Kolory pokazują położenie mięśni, nie pomiar ich aktywności.</small>
+        </div>
+    </section>
+    <section class="hr-time hx-fold" id="czas" aria-labelledby="hr-budget">
+        <div class="hs-wrap hr-stage">
+            <div>
+                <div class="hs-kicker">Policz swój czas</div>
+                <h2 id="hr-budget">Ile czasu zajmują Ci zapisy?</h2>
+                <p>Jedna rozmowa o terminie trwa chwilę. Sprawdź, ile takich chwil zbiera się przez cztery tygodnie.</p>
+                <button type="button" class="hx-fold-btn" aria-expanded="false" data-more="Policz swój czas" data-less="Zwiń kalkulator"><span>Policz swój czas</span> <i class="bi bi-chevron-down"></i></button>
+                <p class="hx-fold-part">W Hantly ustawiasz dostępność i wysyłasz link. Klient sam wybiera wolną godzinę, a Ty widzisz rezerwację w grafiku.</p>
+                @if (DemoOn)
+                {
+                    <a class="hs-primary hx-fold-part" href="/demo" data-enhance-nav="false">Przetestuj grafik trenera <i class="bi bi-arrow-up-right"></i></a>
+                }
+                else
+                {
+                    <a class="hs-primary hx-fold-part" href="#cennik">Porównaj plany <i class="bi bi-arrow-up"></i></a>
+                }
+            </div>
+            <div class="hr-estimate hx-fold-part">
+                <label for="hr-count">Ustalane terminy w tygodniu <b>20</b></label>
+                <input id="hr-count" type="range" min="1" max="100" value="20" disabled />
+                <label for="hr-min">Minuty na ustalenie terminu <b>3</b></label>
+                <input id="hr-min" type="range" min="1" max="15" value="3" disabled />
+                <div>Na rozmowy o terminach w 4 tygodnie</div>
+                <output for="hr-count hr-min">4 godz.</output>
+                <small>Szacunek na podstawie podanych wartości. Faktyczna oszczędność zależy od tego, ilu klientów skorzysta z zapisów online.</small>
+                <details class="hx-income">
+                    <summary>Ile są warte wolne terminy?</summary>
+                    <label for="hx-rate">Cena treningu <b>150 zł</b></label>
+                    <input id="hx-rate" type="range" min="50" max="500" step="10" value="150" />
+                    <label for="hx-free">Wolne terminy tygodniowo <b>2</b></label>
+                    <input id="hx-free" type="range" min="0" max="15" value="2" />
+                    <div>Wartość wolnych terminów w 4 tygodnie</div>
+                    <output for="hx-rate hx-free">1 200 zł</output>
+                    <small>Kwota zakłada sprzedaż wszystkich tych godzin po pełnej cenie. Rzeczywisty przychód zależy od liczby rezerwacji.</small>
+                    <a href="/img/lp/trener-okienka.jpg" data-hx-zoom class="hs-link">Zobacz, kogo możesz zaprosić <i class="bi bi-arrow-up-right"></i></a>
+                </details>
+            </div>
+        </div>
+    </section>
+
 <section class="hs-wrap hs-faq" id="faq">
     <div><div class="hs-kicker">Pytania i odpowiedzi</div><h2>Przed pierwszym zapisem</h2>
         <a class="hs-link" href="mailto:kontakt@@hantly.pl">kontakt@@hantly.pl <i class="bi bi-arrow-up-right"></i></a>
@@ -429,10 +459,24 @@
 </section>
 
 <!-- CTA -->
-@if (DemoOn)
-{
-    <a class="hx-dock hs-primary" hidden href="/demo" data-enhance-nav="false">Otwórz demo trenera <i class="bi bi-arrow-up-right"></i></a>
-}
+<div class="hx-dock" hidden>
+    @if (_lock.Closed)
+    {
+        <a class="hs-primary" href="/start">Powiadom mnie</a>
+    }
+    else
+    {
+        <a class="hs-primary" href="@_s("hero_cta_url", "/register")">@_s("hero_cta", "Zacznij za darmo")</a>
+    }
+    @if (DemoOn)
+    {
+        <a class="hs-second" href="/demo" data-enhance-nav="false"><i class="bi bi-play-circle"></i> Zobacz demo</a>
+    }
+    else
+    {
+        <a class="hs-second" href="#cennik">Cennik</a>
+    }
+</div>
 <section class="ld-cta" id="demo">
     <div class="lp-container ld-cta-inner">
             @if (_lock.Closed)
@@ -565,7 +609,7 @@
             var custom = _s(SiteSettingsService.Keys.HeroSubtitle, "");
             const string oldDefault = "Grafik i rezerwacje online, karnety, płatności, czat z klientem i plany treningowe — w jednej aplikacji pod Twoją marką. Klienci instalują ją na telefonie jak zwykłą apkę.";
             return string.IsNullOrWhiteSpace(custom) || custom == oldDefault
-                ? "W Hantly prowadzisz grafik, rozliczasz pakiety i układasz plany z gotowych lub własnych ćwiczeń. Klienci sami rezerwują terminy, sprawdzają ćwiczenia i śledzą postępy na telefonie."
+                ? "Wysyłasz link, klient wybiera wolną godzinę, a trening trafia do Twojego grafiku. W tej samej aplikacji masz pakiety, płatności i plany treningowe."
                 : custom;
         }
     }

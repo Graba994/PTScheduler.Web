@@ -111,7 +111,7 @@ else
     <DashboardMarketing />
 
     <div class="pp-section-title">Lejek trenerów</div>
-    <PanelCard Title="Od wejścia do pierwszej płatności" Subtitle="Gdzie trenerzy odpadają — każdy pasek to część osób z kroku wyżej" Icon="bi-funnel" IconClass="pp-icon-cyan" Class="mb-3">
+    <PanelCard Title="Od wejścia na stronę do pierwszej płatności" Subtitle="Gdzie trenerzy odpadają — procent pokazuje, ile osób przeszło z kroku wyżej" Icon="bi-funnel" IconClass="pp-icon-cyan" Class="mb-3">
         <Actions>
             <div class="pp-seg" role="group" aria-label="Okres">
                 @foreach (var d in new[] { 7, 30, 90 })
@@ -125,15 +125,14 @@ else
             @if (_funnel.Count > 0)
             {
                 var top = Math.Max(1, _funnel.Max(f => f.Count));
-                var drop = WorstDrop();
+                var drop = FunnelService.WorstDrop(_funnel);
                 <ol class="pp-funnel">
                     @for (var i = 0; i < _funnel.Count; i++)
                     {
                         var st = _funnel[i];
-                        var prev = i > 0 ? _funnel[i - 1].Count : 0;
-                        // Powyżej 100% wychodzi, gdy zgłoszenia są starsze niż liczniki kreatora — wtedy procentu nie pokazujemy.
-                        var rate = i > 0 && prev > 0 && st.Count <= prev ? (int)Math.Round(st.Count * 100.0 / prev) : (int?)null;
-                        <li class="@(drop?.Key == st.Key ? "drop" : "")">
+                        // Powyżej 100% wychodzi, gdy zgłoszenia są starsze niż liczniki — wtedy procentu nie pokazujemy.
+                        var rate = FunnelService.Rate(_funnel, i);
+                        <li class="@(drop?.Key == st.Key ? "drop" : st.Optional ? "side" : "")">
                             <div class="pp-funnel-label"><b>@st.Label</b><small>@st.Hint</small></div>
                             <div class="pp-funnel-bar"><span style="width:@(Math.Max(2, st.Count * 100 / top))%"></span></div>
                             <div class="pp-funnel-num"><b>@st.Count</b>@if (rate is { } r) { <small>@r%</small> }</div>
@@ -144,9 +143,9 @@ else
                 {
                     <p class="small text-muted mt-3 mb-0"><i class="bi bi-arrow-down-right-circle me-1 text-danger"></i>Najwięcej osób odpada przed krokiem <b>„@worst.Label”</b> — tam warto szukać poprawek.</p>
                 }
-                else if (_funnel[0].Count == 0)
+                else if (_funnel.All(f => f.Count == 0))
                 {
-                    <p class="small text-muted mt-3 mb-0">Nikt jeszcze nie otworzył kreatora w tym okresie. Liczniki ruszą od pierwszych wejść na /register.</p>
+                    <p class="small text-muted mt-3 mb-0">W tym okresie nikt jeszcze nie wszedł na stronę. Liczniki ruszą od pierwszych wejść na hantly.pl.</p>
                 }
             }
             <details class="mt-3">
@@ -331,20 +330,6 @@ else
         _funnelDays = days;
         _funnel = await Funnel.BuildAsync(days);
         _landing = await Funnel.LandingAsync(days);
-    }
-
-    /// <summary>Krok z największym spadkiem względem poprzedniego (gdy jest z czego liczyć).</summary>
-    private FunnelService.Stage? WorstDrop()
-    {
-        FunnelService.Stage? worst = null;
-        var worstRate = 1.0;
-        for (var i = 1; i < _funnel.Count; i++)
-        {
-            if (_funnel[i - 1].Count < 3 || _funnel[i].Count > _funnel[i - 1].Count) continue;
-            var rate = (double)_funnel[i].Count / _funnel[i - 1].Count;
-            if (rate < worstRate) { worstRate = rate; worst = _funnel[i]; }
-        }
-        return worstRate < 0.9 ? worst : null;
     }
 
     protected override async Task OnInitializedAsync()
