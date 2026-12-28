@@ -87,6 +87,8 @@ builder.Services.AddScoped<PTScheduler.Portal.Services.Marketing.ReplyAgent>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Marketing.MarketingBrain>();
 builder.Services.AddHostedService<PTScheduler.Portal.Services.Marketing.MarketingBrainWorker>();
 builder.Services.AddHostedService<PTScheduler.Portal.Services.Marketing.LaunchAgentWorker>();
+builder.Services.AddScoped<PTScheduler.Portal.Services.Marketing.StartCampaignService>();
+builder.Services.AddHostedService<PTScheduler.Portal.Services.Marketing.StartCampaignWorker>();
 builder.Services.AddHostedService<OfferSyncService>();
 builder.Services.AddScoped<SiteSettingsService>();
 builder.Services.AddScoped<NpmService>();

@@ -86,6 +86,7 @@ public static class PanelNav
 
         // Marketing — zakładki
         new("Nowa kampania (kreator)", "Marketing › Reklamy", "/panel/marketing/kampania", "bi-plus-circle", "reklama kampania meta google tiktok linkedin pinterest budżet start"),
+        new("Kampania Start 2027 (plan krok po kroku)", "Marketing › Reklamy", "/panel/marketing/start", "bi-signpost-split", "plan kampania start scenariusze etapy analityk ai co teraz"),
         new("Kampanie i szablony startu", "Marketing › Reklamy", "/panel/marketing?t=kampanie", "bi-megaphone", "reklamy kampanie paczka limit miesięczny wstrzymaj wszystko odliczanie demo styczeń"),
         new("Promowanie postów (Meta)", "Marketing › Reklamy", "/panel/marketing?t=promocje", "bi-meta", "reklamy facebook ads podbij post budżet"),
         new("Czeka na Ciebie (Dziś)", "Marketing › Dziś", "/panel/marketing", "bi-inbox", "akceptacja posty filmy komentarze do zrobienia kolejka zatwierdź"),

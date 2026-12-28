@@ -45,10 +45,14 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
         var briefText = string.IsNullOrWhiteSpace(brief) ? "wybierz najmocniejszą bolączkę trenera i funkcję, która ją rozwiązuje" : brief;
         // Nowy film: najpierw reżyser wybiera najmocniejszą z kilku koncepcji (różne formaty opowieści).
         var intro = AdStory.IsIntro(brief);
+        // Gotowy scenariusz (Kampania Start): w filmie zapisany jest skrót z kluczem, tu wchodzi pełna treść z katalogu.
+        var script = AdStory.IsScript(brief);
+        if (script) briefText = Marketing.StartCampaign.Expand(brief);
         // Przedstawienie marki ma stały format — reżyser nie wybiera innego.
         // Nowy film robi ekipa: narada nad pomysłami i kolaudacja scenariusza. Poprawka z uwagą właściciela — bez narady, tylko to, o co prosi.
         var meeting = previous is null ? await crew.OpenAsync(onMinutes) : null;
         var concept = previous is not null || intro ? ""
+            : script ? meeting is not null ? await crew.ScenarioAsync(meeting, briefText, k, ct) : AdStory.ScriptRule
             : meeting is not null ? await crew.ConceptAsync(meeting, system, ConceptAsk(briefText, comment, existing), k, ct)
             : await DirectAsync(system, briefText, comment, existing, k, ct);
         var user = previous is null
@@ -63,9 +67,10 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
               {DraftJson(previous)}
               """;
         // Nowy film: lista zrobionych, żeby nie powtarzać tematu, haka i układu (przy poprawce — niepotrzebna).
-        if (previous is null && !intro && existing is { Count: > 0 }) user += "\n\n" + AdRules.ExistingForPrompt(existing);
+        if (previous is null && !intro && !script && existing is { Count: > 0 }) user += "\n\n" + AdRules.ExistingForPrompt(existing);
         var demoCta = await settings.GetAsync(K.MarketingDemoCta) != "false";
-        if (previous is null && demoCta) user += "\n\n" + Marketing.DemoCta.PromptRule;
+        // Scenariusz kampanii ma własne zakończenie (reklama prowadzi przyciskiem, nie komentarzem).
+        if (previous is null && demoCta && !script) user += "\n\n" + Marketing.DemoCta.PromptRule;
         user += $"\n\nOdpowiedz JSON-em wg schematu:\n{Schema}";
 
         string text;
@@ -83,7 +88,7 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
 
         // Krytyk ocenia wg kryteriów; gdy coś wypada poniżej progu — jedna poprawka scenarzysty.
         if (meeting is not null)
-            draft = AdRules.Sanitize(await crew.ReviewAsync(meeting, draft, DraftJson, k, intro, (d, fixes) => ReviseAsync(meeting, system, d, fixes, ct), ct),
+            draft = AdRules.Sanitize(await crew.ReviewAsync(meeting, draft, DraftJson, k, intro, (d, fixes) => ReviseAsync(meeting, system, d, fixes, ct), ct, script ? AdStory.ScriptRule : null),
                 usable.Select(s => s.File).ToList(), cta, sounds);
         else if (previous is null) draft = AdRules.Sanitize(await CritiqueAsync(system, draft, k, ct, intro), usable.Select(s => s.File).ToList(), cta, sounds);
 
@@ -225,6 +230,7 @@ public class AdWriter(AiService ai, StudioService studio, StudioScreens screens,
         ## Polska reklama mówiona. Domyślnie 7–9 scen, 95–120 słów lektora, ok. 37–46 s. Uszanuj długość podaną w briefie.
         1. Zacznij w środku sytuacji z sali. W ad-hook pokaż SMS od klienta. Głos odpowiada na SMS albo ujawnia stawkę, maksymalnie 9 słów.
            WYJĄTEK: brief z „{AdStory.IntroMarker}” — zacznij od powitania Hantelka w imieniu marki, dokładnie jak w briefie (bez SMS-ów).
+           WYJĄTEK: brief z „{AdStory.ScriptMarker}” — trzymaj się jego scen i długości: 6–7 scen, jedna funkcja zamiast dwóch, hak i puenta z briefu.
         2. Prowadź jedną historię do końca. Ta sama osoba, godzina i liczby. Widz ma chcieć się dowiedzieć, co było dalej.
         3. Pokaż dwie różne czynności w Hantly. Przy każdej daj ekranowi czas na przeczytanie, wybierz najwyżej dwa trafne zbliżenia z listy.
            Użyj dwóch ad-screen, jeśli są pasujące zrzuty. Jeśli brak trafnego ekranu, wybierz ad-story, ad-compare lub ad-benefits.

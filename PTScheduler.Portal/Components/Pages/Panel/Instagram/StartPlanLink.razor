@@ -1,0 +1,22 @@
+@using PTScheduler.Portal.Services.Marketing
+@inject StartCampaignService Plan
+
+@* „Wróć do planu” przy filmie i kampanii z Kampanii Start — żeby po akceptacji albo uruchomieniu nie szukać, co dalej. *@
+
+@if (_stage is not null)
+{
+    <div class="kst-link">
+        <i class="bi bi-signpost-split" aria-hidden="true"></i>
+        <span>To etap @(Array.IndexOf(StartCampaign.Stages, _stage) + 1) z @StartCampaign.Stages.Length w planie „@StartCampaign.Name”: <b>@_stage.Name</b>.</span>
+        <a href="@StartCampaign.Path#etap-@_stage.Key">Wróć do planu</a>
+    </div>
+}
+
+@code {
+    [Parameter] public int? FilmId { get; set; }
+    [Parameter] public AdCampaign? Campaign { get; set; }
+
+    private StartCampaign.Stage? _stage;
+
+    protected override async Task OnInitializedAsync() => _stage = await Plan.StageOfAsync(FilmId, Campaign);
+}
