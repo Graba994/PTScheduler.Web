@@ -8,6 +8,8 @@
 @inject ISiteContentService SiteContentService
 @inject PlatformInfoService Platform
 @inject LinkPreviewService LinkPreviews
+@inject ISiteStatsService SiteStats
+@inject IGroupClassService GroupClasses
 @inject PTScheduler.Web.Services.MedalService MedalSvc
 @inject IJSRuntime JS
 @rendermode PTScheduler.Web.RenderModes.Server
@@ -38,6 +40,10 @@ else
                 @if (_saving) { <span><span class="spinner-border spinner-border-sm me-1"></span>Zapisuję szkic…</span> }
                 else if (_hasDraft) { <span class="text-warning-emphasis"><i class="bi bi-pencil-square me-1"></i>Masz nieopublikowane zmiany — widzisz je tylko Ty</span> }
                 else { <span class="text-success"><i class="bi bi-check-circle-fill me-1"></i>Strona jest aktualna</span> }
+                @if (!Embedded && _visits is { } v)
+                {
+                    <a class="sb-visits" href="/stats/strona"><i class="bi bi-bar-chart-line"></i>@(v.Since is null ? "Wejścia na stronę" : $"30 dni: wejścia {v.Now.Visits}, zapisy i kontakty {v.Now.Results}")</a>
+                }
             </div>
         </div>
         <div class="sb-top-actions">
@@ -143,6 +149,15 @@ else
                         }
                     </ul>
                     <button type="button" class="sb-add" @onclick="() => _gallery = true"><i class="bi bi-plus-circle-fill"></i>Dodaj widget</button>
+                    @foreach (var (type, why) in Suggestions())
+                    {
+                        var w = SiteWidgets.Find(type)!;
+                        <button type="button" class="sb-suggest" @key="type" @onclick="() => AddSuggestedAsync(type)">
+                            <span class="sb-block-ic"><i class="bi @w.Icon"></i></span>
+                            <span><b>Warto dodać: @w.Name</b><small>@why</small></span>
+                            <i class="bi bi-plus-lg"></i>
+                        </button>
+                    }
                 }
             }
             else if (_tab == "look")
@@ -370,6 +385,33 @@ else
         _hasDraft = await SiteContentService.HasUnpublishedDraftAsync();
         _platform = await Platform.GetAsync();
         await LoadLinkPreviewAsync();
+        try
+        {
+            _visits = await SiteStats.GetReportAsync(30);
+            _hasClasses = (await GroupClasses.GetPublicScheduleAsync()).Count > 0;
+        }
+        catch (Exception) { _visits = null; }
+    }
+
+    private SiteStatsReport? _visits;
+    private bool _hasClasses;
+
+    /// <summary>Nowe widgety, których nie ma na stronach zrobionych wcześniej.</summary>
+    private IEnumerable<(string Type, string Why)> Suggestions()
+    {
+        if (_hasClasses && _content!.Blocks.All(b => b.Type != "classes")) yield return ("classes", "Masz zajęcia grupowe. Pokaż je z liczbą wolnych miejsc i zapisami.");
+        if (_content!.Blocks.All(b => b.Type != "quiz")) yield return ("quiz", "Trzy kliknięcia i wiadomo, który pakiet wybrać i kiedy przyjść.");
+    }
+
+    /// <summary>Od razu w dobrym miejscu: grafik przed cennikiem, pytanie o cel tuż za powitaniem i paskiem haseł.</summary>
+    private async Task AddSuggestedAsync(string type)
+    {
+        var blocks = _content!.Blocks;
+        var at = type == "classes" ? blocks.FindIndex(b => b.Type is "offer" or "contact") : blocks.TakeWhile(b => b.Type is "hero" or "marquee" or "slots" or "classes" or "stats").Count();
+        var block = SiteWidgets.Create(type);
+        blocks.Insert(at < 0 ? blocks.Count : at, block);
+        _selectedId = block.Id;
+        await Changed();
     }
 
     private LinkPreviewService.Info? _link;

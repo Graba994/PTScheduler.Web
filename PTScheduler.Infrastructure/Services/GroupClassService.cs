@@ -494,6 +494,43 @@ public class GroupClassService(
         return result.OrderBy(r => r.Start).ToList();
     }
 
+    public async Task<List<PublicClassDto>> GetPublicScheduleAsync(int? classId = null)
+    {
+        await using var db = dbFactory.CreateDbContext();
+        var classes = await db.GroupClasses.AsNoTracking()
+            .Where(c => c.IsActive && c.Kind == GroupClassKind.Open && (classId == null || c.Id == classId)).ToListAsync();
+        if (classes.Count == 0) return [];
+        var now = clock.LocalNow;
+        var today = DateOnly.FromDateTime(now);
+        var ids = classes.Select(c => c.Id).ToList();
+        var trainerIds = classes.Select(c => c.TrainerUserId).Distinct().ToList();
+        var trainers = await db.Users.AsNoTracking().Where(u => trainerIds.Contains(u.Id)).Select(u => new { u.Id, u.FirstName, u.LastName }).ToListAsync();
+        var seats = await db.Sessions.AsNoTracking()
+            .Where(s => s.GroupClassId != null && ids.Contains(s.GroupClassId.Value) && s.StartTime > now && s.Status != SessionStatus.Cancelled)
+            .GroupBy(s => new { ClassId = s.GroupClassId!.Value, s.StartTime })
+            .Select(g => new { g.Key.ClassId, g.Key.StartTime, Count = g.Count() }).ToListAsync();
+        var waits = await db.GroupWaitlist.AsNoTracking()
+            .Where(w => ids.Contains(w.GroupClassId) && w.StartTime > now && w.PromotedAt == null)
+            .GroupBy(w => new { w.GroupClassId, w.StartTime })
+            .Select(g => new { g.Key.GroupClassId, g.Key.StartTime, Count = g.Count() }).ToListAsync();
+
+        var result = new List<PublicClassDto>();
+        foreach (var c in classes)
+        {
+            var t = trainers.FirstOrDefault(x => x.Id == c.TrainerUserId);
+            var trainer = $"{t?.FirstName} {t?.LastName}".Trim();
+            foreach (var start in GroupSchedule.Occurrences(c, today, today.AddDays(Math.Max(1, c.BookAheadDays))).Where(s => GroupSchedule.CanEnroll(c, s, now)))
+            {
+                // Miejsce, na które ktoś czeka z listy rezerwowej, nie jest wolne dla nowej osoby (tak samo liczy zapis).
+                var taken = (seats.FirstOrDefault(x => x.ClassId == c.Id && x.StartTime == start)?.Count ?? 0)
+                    + (waits.FirstOrDefault(x => x.GroupClassId == c.Id && x.StartTime == start)?.Count ?? 0);
+                result.Add(new(c.Id, c.Name, c.Description, c.Location, start, c.DurationMinutes, c.Capacity,
+                    Math.Max(0, c.Capacity - taken), c.WaitlistEnabled, c.PricePerPerson, c.TrainerUserId, trainer));
+            }
+        }
+        return result.OrderBy(r => r.Start).ThenBy(r => r.Name).ToList();
+    }
+
     // ── Automaty ──
 
     public async Task<int> EnsureScheduleAsync(int? classId = null)

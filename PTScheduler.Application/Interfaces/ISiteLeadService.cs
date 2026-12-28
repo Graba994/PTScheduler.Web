@@ -28,6 +28,7 @@ public sealed class NewSiteLeadDto
     public string? AppUrl { get; set; }
 }
 
-public sealed record SiteLeadResult(bool Ok, string? Error = null);
+/// <param name="Counted">Prawdziwy, nowy kontakt (nie bot i nie poprawka wysłana drugi raz) — dopisujemy go do licznika.</param>
+public sealed record SiteLeadResult(bool Ok, string? Error = null, bool Counted = false);
 
 public sealed record SiteLeadDto(int Id, string Name, string? Phone, string? Email, string? Goal, string? Message, string? Interest, DateTime CreatedAt);

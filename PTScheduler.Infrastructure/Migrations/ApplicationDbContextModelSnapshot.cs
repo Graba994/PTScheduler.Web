@@ -3105,6 +3105,38 @@ namespace PTScheduler.Infrastructure.Migrations
                     b.ToTable("SiteLeads");
                 });
 
+            modelBuilder.Entity("PTScheduler.Domain.Entities.SiteStat", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Count")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Day", "Kind", "Key")
+                        .IsUnique();
+
+                    b.ToTable("SiteStats");
+                });
+
             modelBuilder.Entity("PTScheduler.Domain.Entities.SlotInvitation", b =>
                 {
                     b.Property<int>("Id")

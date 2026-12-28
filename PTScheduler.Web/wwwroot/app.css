@@ -3681,6 +3681,15 @@ body:has(.hantly) .chat-input { padding-right: 96px; }
 .sb-linkcard figcaption { padding: .55rem .7rem .65rem; font-size: .82rem; }
 .sb-linkcard figcaption b { display: block; }
 .sb-linkcard figcaption span { color: var(--bs-secondary-color); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sb-visits { display: inline-flex; align-items: center; gap: .35rem; margin-left: .8rem; font-weight: 600; text-decoration: none; }
+.sb-visits:hover { text-decoration: underline; }
+.sb-suggest { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .7rem; width: 100%; margin-top: .6rem; padding: .7rem .8rem; border-radius: 12px; border: 1px dashed var(--c-primary); background: var(--c-primary-light); color: var(--bs-body-color); text-align: left; }
+.sb-suggest b { display: block; font-size: .88rem; }
+.sb-suggest small { display: block; color: var(--bs-secondary-color); line-height: 1.35; }
+.sb-suggest:hover { border-style: solid; }
+.sb-video { display: flex; flex-wrap: wrap; gap: .7rem; align-items: center; }
+.sb-video video { width: 150px; max-height: 190px; border-radius: 10px; background: #000; object-fit: cover; }
+.sb-video .progress { width: 160px; }
 .sb-hint { font-size: .78rem; color: var(--bs-secondary-color); line-height: 1.4; margin-top: .3rem; }
 .sb-empty { padding: 1rem; text-align: center; color: var(--bs-secondary-color); font-size: .9rem; }
 .sb-section-title { font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--bs-secondary-color); margin: .4rem 0 .5rem; }

@@ -105,6 +105,9 @@ public static class DependencyInjection
         services.AddScoped<IReferralService, ReferralService>();
         services.AddScoped<IReviewService, ReviewService>();
         services.AddScoped<ISiteLeadService, SiteLeadService>();
+        services.AddScoped<ISiteVideoService, SiteVideoService>();
+        // Singleton: sumy zbierają się w pamięci i co minutę idą do bazy.
+        services.AddSingleton<ISiteStatsService, SiteStatsService>();
         services.AddScoped<IGiftVoucherService, GiftVoucherService>();
         services.AddScoped<IAppFeedbackService, AppFeedbackService>();
         services.AddHttpClient<PTScheduler.Infrastructure.Services.Ksef.KsefClient>(c => c.Timeout = TimeSpan.FromSeconds(60));

@@ -20,8 +20,25 @@ public static class SiteLinks
 
     public static string Package(int offerId, bool client) => (client ? "/packages?kup=" : "/book?pakiet=") + offerId;
 
+    /// <summary>Zapis na konkretny termin zajęć grupowych.</summary>
+    public static string Class(int classId, DateTime start, bool client) =>
+        client ? "/my#zajecia" : $"/book?zajecia={classId}&termin={start.ToString(SlotFormat, CultureInfo.InvariantCulture)}";
+
     /// <summary>Formularz „Zostaw kontakt” na stronie, z zapamiętanym pakietem.</summary>
     public static string Lead(int? offerId) => (offerId is int id ? $"/?pakiet={id}" : "/") + "#" + LeadAnchor;
+
+    /// <summary>
+    /// Dopisuje do linku rezerwacji (i pytania o pakiet) źródło wejścia (?z=instagram). Dzięki temu wiadomo, skąd przyszły zapisy,
+    /// a w przeglądarce gościa nic nie zostaje.
+    /// </summary>
+    public static string WithSource(string url, string? source)
+    {
+        if (string.IsNullOrEmpty(source) || source == SiteVisits.Direct) return url;
+        if (!url.StartsWith("/book", StringComparison.Ordinal) && !url.StartsWith("/?", StringComparison.Ordinal)) return url;
+        var hash = url.IndexOf('#');
+        var (path, anchor) = hash < 0 ? (url, "") : (url[..hash], url[hash..]);
+        return $"{path}{(path.Contains('?') ? '&' : '?')}{SiteVisits.Tag}={Uri.EscapeDataString(source)}{anchor}";
+    }
 
     public static DateTime? ParseSlot(string? value) =>
         DateTime.TryParseExact(value, SlotFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var at) ? at : null;
@@ -40,17 +57,17 @@ public static class SiteLinks
     }
 
     /// <summary>
-    /// Kolejność sekcji na telefonie: wolne terminy zaraz pod nagłówkiem (i paskiem haseł), reszta bez zmian.
+    /// Kolejność sekcji na telefonie: wolne terminy i grafik zajęć zaraz pod nagłówkiem (i paskiem haseł), reszta bez zmian.
     /// Zwraca pozycję każdej sekcji; null — kolejność jak na komputerze.
     /// </summary>
-    public static Dictionary<string, int>? PhoneOrder(IReadOnlyList<SiteBlock> shown)
+    /// <param name="withData">Sekcje na żywo, które mają co pokazać (null — wszystkie). Pustej nie wynosimy na górę.</param>
+    public static Dictionary<string, int>? PhoneOrder(IReadOnlyList<SiteBlock> shown, IReadOnlyCollection<string>? withData = null)
     {
-        var slots = shown.FirstOrDefault(b => b.Type == "slots" && b.PhoneTop);
-        if (slots is null) return null;
-        var rest = shown.Where(b => b != slots).ToList();
-        var at = rest.TakeWhile(b => b.Type is "hero" or "marquee").Count();
-        if (shown.Count > at && shown[at] == slots) return null;
-        rest.Insert(at, slots);
+        var top = shown.Where(b => b.Type is "slots" or "classes" && b.PhoneTop && withData?.Contains(b.Type) != false).ToList();
+        if (top.Count == 0) return null;
+        var rest = shown.Where(b => !top.Contains(b)).ToList();
+        rest.InsertRange(rest.TakeWhile(b => b.Type is "hero" or "marquee").Count(), top);
+        if (rest.SequenceEqual(shown)) return null;
         return rest.Select((b, i) => (b.Id, i)).DistinctBy(x => x.Id).ToDictionary(x => x.Id, x => x.i);
     }
 }

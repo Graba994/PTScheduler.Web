@@ -85,6 +85,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<SlotInvitation> SlotInvitations => Set<SlotInvitation>();
     public DbSet<SlotWatch> SlotWatches => Set<SlotWatch>();
     public DbSet<SiteLead> SiteLeads => Set<SiteLead>();
+    public DbSet<SiteStat> SiteStats => Set<SiteStat>();
     public DbSet<GroupClass> GroupClasses => Set<GroupClass>();
     public DbSet<GroupClassMember> GroupClassMembers => Set<GroupClassMember>();
     public DbSet<GroupWaitlistEntry> GroupWaitlist => Set<GroupWaitlistEntry>();
@@ -370,6 +371,12 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             e.HasIndex(x => new { x.ClientId, x.Date });
             e.Property(x => x.Name).HasMaxLength(120);
             e.HasOne(x => x.Client).WithMany().HasForeignKey(x => x.ClientId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<SiteStat>(e =>
+        {
+            e.HasIndex(x => new { x.Day, x.Kind, x.Key }).IsUnique();
+            e.Property(x => x.Kind).HasMaxLength(20);
+            e.Property(x => x.Key).HasMaxLength(60);
         });
         builder.Entity<SiteLead>(e =>
         {

@@ -57,7 +57,7 @@ public class BookingConcurrencyTests
         var email = Mock.Of<IEmailService>();
         var templates = Mock.Of<IEmailTemplateService>();
         var online = new PublicBookingService(factory, users, availability, email, templates, clock,
-            NullLogger<PublicBookingService>.Instance, root.GetRequiredService<IServiceScopeFactory>());
+            NullLogger<PublicBookingService>.Instance, root.GetRequiredService<IServiceScopeFactory>(), Mock.Of<IGroupClassService>());
         var manual = new SessionService(factory, email, templates, Mock.Of<INotificationPreferencesService>(),
             Mock.Of<IGoogleMeetService>(), availability, clock, NullLogger<SessionService>.Instance);
         Task<BookingResultDto> Book(string name, int hour) => online.CreateBookingAsync(new CreatePublicBookingDto

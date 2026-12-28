@@ -72,7 +72,7 @@ public sealed class SiteLeadService(
         await db.SaveChangesAsync();
 
         if (again is null) await NotifyAsync(lead, dto.AppUrl);
-        return new(true);
+        return new(true, Counted: again is null);
     }
 
     public async Task<List<SiteLeadDto>> GetOpenAsync(string userId, bool isAdmin)

@@ -194,7 +194,8 @@ public class PublicBookingServiceTests
         Mock<Microsoft.AspNetCore.Identity.UserManager<ApplicationUser>>? userManager = null,
         Mock<ITrainerAvailabilityService>? availabilityService = null,
         Mock<IEmailService>? emailService = null,
-        IAppClock? clock = null)
+        IAppClock? clock = null,
+        IGroupClassService? groups = null)
     {
         userManager ??= MockUserManagerHelper.Create();
         availabilityService ??= new Mock<ITrainerAvailabilityService>();
@@ -210,6 +211,7 @@ public class PublicBookingServiceTests
             clock,
             NullLogger<PublicBookingService>.Instance,
             new ServiceCollection().AddScoped(_ => factory.CreateDbContext())
-                .AddSingleton(userManager.Object).BuildServiceProvider().GetRequiredService<IServiceScopeFactory>());
+                .AddSingleton(userManager.Object).BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
+            groups ?? new Mock<IGroupClassService>().Object);
     }
 }

@@ -11,10 +11,12 @@
 @inject ILogger<Book> Logger
 @inject IPackageOfferService Packages
 @inject ISiteContentService SiteContent
+@inject IGroupClassService GroupClasses
+@inject ISiteStatsService SiteStats
 @using PTScheduler.Application.Site
 @rendermode PTScheduler.Web.RenderModes.Server
 
-<PageTitle>Umów sesję wstępną</PageTitle>
+<PageTitle>@(ClassQuery is null ? "Umów sesję wstępną" : "Zapisz się na zajęcia")</PageTitle>
 
 <div class="book-page">
 
@@ -24,7 +26,35 @@
             <div class="spinner-border text-primary"></div>
         </div>
     }
-    else if (_offer is null || !_offer.IsAvailable)
+    else if (_classMode && _class is null && _step == Step.Slot)
+    {
+        <div class="book-card">
+            <h2 class="book-h">@(_classTerms.Count > 0 ? _classTerms[0].Name : "Zapisy na te zajęcia są zamknięte")</h2>
+            @if (_slotNotice is not null) { <div role="status" class="alert alert-info">@_slotNotice</div> }
+            @if (_classTerms.Any(t => t.CanSignUp))
+            {
+                <p class="book-lead">Wybierz termin zajęć.</p>
+                <div class="slot-tile-grid">
+                    @foreach (var t in _classTerms.Where(t => t.CanSignUp))
+                    {
+                        <button type="button" class="slot-tile" @key="t.Start" @onclick="() => ChooseClass(t)">
+                            <div class="slot-tile-time">@t.Start.ToString("ddd, d MMM", _pl)</div>
+                            <div class="slot-tile-end">@t.Start.ToString("HH:mm") · @t.SeatsLabel.ToLower(_pl)</div>
+                        </button>
+                    }
+                </div>
+            }
+            else
+            {
+                <p class="book-lead">@(_leadForm ? "Zostaw kontakt, a trener da znać, gdy zwolni się miejsce." : "Zobacz inne zajęcia w grafiku.")</p>
+            }
+            <div class="d-flex flex-wrap gap-2 mt-3">
+                <a class="btn btn-outline-secondary" href="/#grafik">Wróć do grafiku</a>
+                @if (_leadForm) { <a class="btn btn-outline-secondary" href="@ContactUrl">Zostaw kontakt</a> }
+            </div>
+        </div>
+    }
+    else if (!_classMode && (_offer is null || !_offer.IsAvailable))
     {
         <div class="book-card text-center">
             <div class="book-icon-soft">📅</div>
@@ -41,7 +71,7 @@
         <div class="book-card">
             <div class="book-phase">1 z 3 · Oferta</div>
             <h2 class="book-h">Umów się na sesję wstępną</h2>
-            <p class="book-lead">Pierwsze spotkanie z trenerem <strong>@_offer.TrainerName</strong> — porozmawiamy o Twoich celach i sprawdzimy, jak możemy Ci pomóc.</p>
+            <p class="book-lead">Pierwsze spotkanie z trenerem <strong>@_offer!.TrainerName</strong> — porozmawiamy o Twoich celach i sprawdzimy, jak możemy Ci pomóc.</p>
             @PackageBanner
 
             <div class="offer-grid">
@@ -91,7 +121,7 @@
             {
                 <div role="status" class="alert alert-info">@_slotNotice</div>
             }
-            <p class="book-lead">@_offer.DurationMinutes-min spotkanie · trener @_offer.TrainerName</p>
+            <p class="book-lead">@_offer!.DurationMinutes-min spotkanie · trener @_offer.TrainerName</p>
 
             @if (_loadingSlots)
             {
@@ -155,19 +185,37 @@
     else if (_step == Step.Form)
     {
         <div class="book-card">
-            <button class="book-back" disabled="@_submitting" @onclick="() => _step = Step.Slot">
+            <button class="book-back" disabled="@_submitting" @onclick="ChangeTermAsync">
                 <i class="bi bi-chevron-left"></i> Zmień termin
             </button>
-            <div class="book-phase">3 z 3 · Twoje dane</div>
-            <h2 class="book-h">Potwierdź rezerwację</h2>
-            <p class="book-lead">
-                <strong>@FormatSelectedSlot()</strong> <br />@_offer.TrainerName · @_offer.DurationMinutes min · @PriceLabel
-            </p>
+            @if (_class is { } cls)
+            {
+                <h2 class="book-h">@(cls.Free > 0 ? $"Zapisz się: {cls.Name}" : $"Lista rezerwowa: {cls.Name}")</h2>
+                <p class="book-lead">
+                    <strong>@FormatSelectedSlot()</strong> <br />@ClassDetails(cls)
+                </p>
+                @if (cls.Free == 0)
+                {
+                    <div class="alert alert-info py-2 small">Na tym terminie jest komplet. Gdy ktoś się wypisze, miejsce dostaje pierwsza osoba z listy, a Ty wiadomość.</div>
+                }
+                else if (!string.IsNullOrWhiteSpace(cls.Description))
+                {
+                    <div class="offer-desc">@cls.Description</div>
+                }
+            }
+            else
+            {
+                <div class="book-phase">3 z 3 · Twoje dane</div>
+                <h2 class="book-h">Potwierdź rezerwację</h2>
+                <p class="book-lead">
+                    <strong>@FormatSelectedSlot()</strong> <br />@_offer!.TrainerName · @_offer.DurationMinutes min · @PriceLabel
+                </p>
+            }
             @PackageBanner
 
             @if (!string.IsNullOrEmpty(_formError))
             {
-                <div role="alert" class="alert alert-danger">@_formError</div>
+                <div role="alert" class="alert alert-danger">@_formError @if (_result?.AccountExists == true) { <a href="@LoginUrl">Zaloguj się</a> }</div>
             }
 
             <div class="form-stack">
@@ -219,7 +267,7 @@
                 }
                 else
                 {
-                    <span>Rezerwuję · @PriceLabel</span>
+                    <span>@(_class is null ? $"Rezerwuję · {PriceLabel}" : _class.Free > 0 ? "Zapisuję się" : "Zapisz mnie na listę")</span>
                 }
             </button>
         </div>
@@ -228,13 +276,23 @@
     {
         <div class="book-card text-center">
             <div class="book-icon-soft success">🎉</div>
-            <h2 class="book-h">Sesja zarezerwowana</h2>
-
+            <h2 class="book-h">@(_class is null ? "Sesja zarezerwowana" : _result?.WaitPosition is null ? "Masz miejsce na zajęciach" : "Jesteś na liście rezerwowej")</h2>
 
             <div class="confirm-box">
+                @if (_class is not null)
+                {
+                    <div class="confirm-row"><span>👥 Zajęcia</span><strong>@_class.Name</strong></div>
+                }
                 <div class="confirm-row"><span>📅 Termin</span><strong>@FormatSelectedSlot()</strong></div>
-                <div class="confirm-row"><span>⏱️ Czas</span><strong>@_offer.DurationMinutes min</strong></div>
-                <div class="confirm-row"><span>💪 Trener</span><strong>@_offer.TrainerName</strong></div>
+                <div class="confirm-row"><span>⏱️ Czas</span><strong>@_result?.DurationMinutes min</strong></div>
+                @if (_result?.WaitPosition is int place)
+                {
+                    <div class="confirm-row"><span>⏳ Miejsce na liście</span><strong>@place</strong></div>
+                }
+                @if (!string.IsNullOrWhiteSpace(_result?.TrainerName))
+                {
+                    <div class="confirm-row"><span>💪 Trener</span><strong>@_result.TrainerName</strong></div>
+                }
             </div>
 
             @if (_result?.EmailSent == true)
@@ -283,11 +341,22 @@
     [SupplyParameterFromQuery(Name = "termin")] public string? SlotQuery { get; set; }
     [SupplyParameterFromQuery(Name = "dzien")] public string? DayQuery { get; set; }
     [SupplyParameterFromQuery(Name = "pakiet")] public int? PackageQuery { get; set; }
+    /// <summary>Zapis na zajęcia grupowe (razem z „termin”).</summary>
+    [SupplyParameterFromQuery(Name = "zajecia")] public int? ClassQuery { get; set; }
+    // „Jaki masz cel?” na stronie: numer celu, ile razy w tygodniu i kiedy.
+    [SupplyParameterFromQuery(Name = "cel")] public string? GoalQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "tempo")] public string? PaceQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "pora")] public string? TimeQuery { get; set; }
+    [SupplyParameterFromQuery(Name = SiteVisits.Tag)] public string? SourceQuery { get; set; }
+
+    private bool _classMode;
+    private List<PublicClassDto> _classTerms = [];
+    private PublicClassDto? _class;
     private PackageOfferDto? _package;
     private bool _leadForm;
 
-    private string ContactUrl => _leadForm ? SiteLinks.Lead(_package?.Id) : "/";
-    private string LoginUrl => _package is null ? "/Account/Login" : $"/Account/Login?ReturnUrl={Uri.EscapeDataString(SiteLinks.Package(_package.Id, client: true))}";
+    private string ContactUrl => _leadForm ? SiteLinks.WithSource(SiteLinks.Lead(_package?.Id), SourceQuery is null ? null : Source) : "/";
+    private string LoginUrl => _classMode ? $"/Account/Login?ReturnUrl={Uri.EscapeDataString("/my#zajecia")}" : _package is null ? "/Account/Login" : $"/Account/Login?ReturnUrl={Uri.EscapeDataString(SiteLinks.Package(_package.Id, client: true))}";
 
     private RenderFragment PackageBanner => __builder =>
     {
@@ -306,19 +375,64 @@
         try
         {
             _offer = await BookingService.GetActiveOfferAsync();
+            string? goal = null;
             try
             {
                 var site = await SiteContent.GetAsync();
+                _classMode = ClassQuery is not null && ClassSchedule.SignupOpen(site);
+                (goal, _form.TrainingGoal) = GoalPlan.Read(site, GoalQuery, PaceQuery, TimeQuery);
                 _leadForm = site.LayoutVersion >= 2 && site.LeadForm;
                 if (PackageQuery is int id) _package = (await Packages.GetActiveOffersAsync()).FirstOrDefault(o => o.Id == id);
             }
             catch (Exception ex) { Logger.LogWarning(ex, "Booking page extras unavailable."); }
-            await OpenFromLinkAsync();
+            Count(SiteStatKinds.Start, Source);
+            if (goal is not null) Count(SiteStatKinds.Goal, goal);
+            if (_classMode) await OpenClassAsync();
+            else await OpenFromLinkAsync();
         }
         finally
         {
             _loading = false;
         }
+    }
+
+    private string Source => SiteVisits.FromTag(SourceQuery) ?? SiteVisits.Direct;
+
+    /// <summary>Licznik strony (bez ciasteczek): zalogowanych nie liczymy.</summary>
+    private void Count(string kind, string key)
+    {
+        if (HttpContextAccessor.HttpContext?.User.Identity?.IsAuthenticated != true) SiteStats.Count(kind, key);
+    }
+
+    private static string ClassDetails(PublicClassDto c) => string.Join(" · ", new[]
+    {
+        $"{c.DurationMinutes} min", c.Location, c.TrainerName, c.Price is > 0 ? $"{c.Price.Value.ToString("0.##", _pl)} zł, płatne na miejscu" : null
+    }.Where(x => !string.IsNullOrWhiteSpace(x)));
+
+    /// <summary>Kliknięte zajęcia od razu otwierają formularz; gdy termin minął albo jest pełny, pokazujemy inne terminy tych zajęć.</summary>
+    private async Task OpenClassAsync()
+    {
+        _classTerms = await GroupClasses.GetPublicScheduleAsync(ClassQuery);
+        var at = SiteLinks.ParseSlot(SlotQuery);
+        if (_classTerms.FirstOrDefault(t => t.Start == at) is { CanSignUp: true } term) { ChooseClass(term); return; }
+        _step = Step.Slot;
+        if (at is not null && _classTerms.Any(t => t.CanSignUp)) _slotNotice = "Na ten termin nie ma już zapisów. Wybierz inny.";
+    }
+
+    private void ChooseClass(PublicClassDto term)
+    {
+        _class = term;
+        SelectSlot(term.Start);
+        GoToForm();
+    }
+
+    private async Task ChangeTermAsync()
+    {
+        _step = Step.Slot;
+        if (!_classMode) return;
+        _class = null;
+        _slotNotice = null;
+        _classTerms = await GroupClasses.GetPublicScheduleAsync(ClassQuery);
     }
 
     /// <summary>
@@ -386,7 +500,7 @@
 
     private async Task Submit()
     {
-        if (_submitting || _offer is null || !_selectedSlot.HasValue) return;
+        if (_submitting || !_selectedSlot.HasValue || (_class is null && _offer is null)) return;
 
         _formError = null;
 
@@ -399,16 +513,18 @@
 
         _form.SlotStart = _selectedSlot.Value;
         _form.ClientIp = HttpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString();
-        _form.TrainerUserId = _offer.TrainerUserId;
+        _form.TrainerUserId = _class?.TrainerUserId ?? _offer!.TrainerUserId;
+        _form.GroupClassId = _class?.ClassId;
         _form.PackageOfferId = _package?.Id;
 
         _submitting = true;
         try
         {
             var baseUrl = Nav.BaseUri;
-            _result = await BookingService.CreateBookingAsync(_form, baseUrl);
+            _result = _class is null ? await BookingService.CreateBookingAsync(_form, baseUrl) : await BookingService.CreateClassBookingAsync(_form, baseUrl);
             if (_result.Success)
             {
+                Count(_class is null ? SiteStatKinds.Booking : SiteStatKinds.ClassBooking, Source);
                 // Rezerwacja z linku polecającego (/r/{kod}).
                 var refCode = HttpContextAccessor.HttpContext?.Request.Cookies["pt_ref"];
                 if (_result.ClientId is int newClientId && !string.IsNullOrEmpty(refCode) && Entitlements.IsAllowed("ReferralProgram"))
@@ -417,6 +533,12 @@
                     catch (Exception ex) { Logger.LogWarning(ex, "Referral for booking client {ClientId} not recorded.", newClientId); }
                 }
                 _step = Step.Done;
+            }
+            else if (_result.SlotUnavailable && _classMode)
+            {
+                var why = _result.ErrorMessage;
+                await ChangeTermAsync();
+                _slotNotice = $"{why} Wybierz inny termin, Twoje dane są nadal w formularzu.";
             }
             else if (_result.SlotUnavailable)
             {

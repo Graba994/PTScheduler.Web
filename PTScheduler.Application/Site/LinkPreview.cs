@@ -18,7 +18,7 @@ public sealed record LinkPreview(string Title, string Description, LinkPreviewAr
         var headline = (c.LayoutVersion >= 2 ? hero?.Title : c.HeroTitle)?.Trim();
         var sub = (c.LayoutVersion >= 2 ? hero?.Subtitle : c.HeroSubtitle)?.Trim();
         var photo = c.LayoutVersion >= 2
-            ? hero?.ImageUrl ?? c.Blocks.FirstOrDefault(b => b.Type == "about" && b.Visible)?.ImageUrl
+            ? hero?.ImageUrl ?? hero?.PosterUrl ?? c.Blocks.FirstOrDefault(b => b.Type == "about" && b.Visible)?.ImageUrl
             : c.HeroImageUrl ?? c.AboutImageUrl;
 
         var title = !string.IsNullOrWhiteSpace(c.SeoTitle) ? c.SeoTitle.Trim()

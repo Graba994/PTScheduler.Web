@@ -56,7 +56,7 @@
                 <span id="b-@b.Id" class="sp-anchor"></span>
                 @if (ShowSamples && SampleHidesSomething(b))
                 {
-                    <div class="sp-sample-note" role="note"><i class="bi bi-eye-slash"></i><span><b>Przykład z szablonu.</b> Klienci nie widzą @SampleWhat(b), dopóki nie wpiszesz swoich danych w Ustawienia → Twoja strona.</span></div>
+                    <div class="sp-sample-note" role="note"><i class="bi bi-eye-slash"></i><span><b>Przykład z szablonu.</b> Klienci nie widzą @SampleWhat(b), dopóki nie @(b.Type == "classes" ? "dodasz zajęć w Zajęcia grupowe" : "wpiszesz swoich danych w Ustawienia → Twoja strona").</span></div>
                 }
                 @RenderBlock(b)
             </div>
@@ -102,6 +102,10 @@
     [Parameter] public PTScheduler.Application.Marketing.PublicReviewsDto Reviews { get; set; } = new();
     [Parameter] public List<PackageOfferDto> Offers { get; set; } = [];
     [Parameter] public List<BookingDayDto> Slots { get; set; } = [];
+    /// <summary>Otwarte zajęcia grupowe z najbliższych dni.</summary>
+    [Parameter] public List<PublicClassDto> Classes { get; set; } = [];
+    /// <summary>Skąd przyszedł gość (np. „instagram”). Jedzie dalej w linkach do rezerwacji — nic nie zapisujemy w przeglądarce.</summary>
+    [Parameter] public string? Source { get; set; }
     /// <summary>Stopka „Zrobione w …” (null = nie pokazujemy).</summary>
     [Parameter] public PTScheduler.Web.Services.PlatformInfoService.Info? PoweredBy { get; set; }
     /// <summary>Trener ogląda swoją stronę: przykładowe treści widać z oznaczeniem. Goście ich nie widzą.</summary>
@@ -126,7 +130,10 @@
         _theme = SiteWidgets.ThemeOf(Content.Theme);
         _shown = Content.Blocks.Where(x => x.Visible && Shown(x)).ToList();
         // Terminy przesuwamy na górę telefonu tylko wtedy, gdy jest co pokazać.
-        _phoneOrder = Slots.Count > 0 ? SiteLinks.PhoneOrder(_shown) : null;
+        List<string> withData = [];
+        if (Slots.Count > 0) withData.Add("slots");
+        if (Classes.Count > 0) withData.Add("classes");
+        _phoneOrder = SiteLinks.PhoneOrder(_shown, withData);
     }
 
     /// <summary>Zalogowany klient ma czat i grafik — formularz jest dla nowych osób (i w podglądzie trenera).</summary>
@@ -134,11 +141,11 @@
 
     private RenderFragment LeadBox => __builder =>
     {
-        <LeadForm OfferId="LeadOfferId" OfferName="@Offers.FirstOrDefault(o => o.Id == LeadOfferId)?.Name" Sent="@(LeadState == "ok")" Failed="@(LeadState == "blad")" />
+        <LeadForm OfferId="LeadOfferId" OfferName="@Offers.FirstOrDefault(o => o.Id == LeadOfferId)?.Name" Sent="@(LeadState == "ok")" Failed="@(LeadState == "blad")" Source="@Source" />
     };
 
     private string PackageUrl(int offerId) =>
-        IsClient || BookingOpen || !LeadVisible ? SiteLinks.Package(offerId, IsClient) : SiteLinks.Lead(offerId);
+        IsClient || BookingOpen || !LeadVisible ? SiteLinks.WithSource(SiteLinks.Package(offerId, IsClient), Source) : SiteLinks.WithSource(SiteLinks.Lead(offerId), Source);
 
     private string Accent => !string.IsNullOrWhiteSpace(Content.AccentOverride) ? Content.AccentOverride!
         : !string.IsNullOrEmpty(_theme.Accent) ? _theme.Accent
@@ -149,7 +156,7 @@
 
     private string ShortCta => Content.StickyCtaLabel.Length > 22 ? "Umów trening" : Content.StickyCtaLabel;
 
-    private bool Shown(SiteBlock b) => ShowSamples || SiteWidgets.ShownToGuests(b, Reviews.Count, Offers.Count, LeadVisible);
+    private bool Shown(SiteBlock b) => ShowSamples || SiteWidgets.ShownToGuests(b, Reviews.Count, Offers.Count, LeadVisible, Classes.Count);
     /// <summary>Przykład z szablonu oglądany przez gościa — chowamy części, które udają fakty.</summary>
     private bool HideSample(SiteBlock b) => b.Sample && !ShowSamples;
 
@@ -158,6 +165,7 @@
     {
         "offer" => b.UseLiveData ? Offers.Count == 0 : b.Sample,
         "about" => SiteWidgets.IsSampleAbout(b),
+        "classes" => Classes.Count == 0,
         _ when !b.Sample => false,
         "stats" or "transformations" => true,
         "testimonials" => b.Items.Any(x => !string.IsNullOrWhiteSpace(x.Text)),
@@ -171,6 +179,7 @@
         "transformations" => "tych metamorfoz",
         "testimonials" => "przykładowych opinii (zobaczą tylko opinie od Twoich klientów z aplikacji)",
         "about" => "tego opisu",
+        "classes" => "tego grafiku (zobaczą Twoje zajęcia, gdy je dodasz)",
         "offer" => "tych cen (zobaczą Twoje pakiety, gdy je dodasz)",
         "contact" => "przykładowych danych kontaktowych",
         _ => "paska nad tytułem"
@@ -179,7 +188,7 @@
     private IEnumerable<(string Id, string Label)> NavLinks => _shown
         .Select(b => (Anchor(b), b.Type switch
         {
-            "about" => "O mnie", "offer" => "Cennik", "testimonials" => "Opinie", "transformations" => "Efekty",
+            "about" => "O mnie", "classes" => "Grafik", "offer" => "Cennik", "testimonials" => "Opinie", "transformations" => "Efekty",
             "contact" => "Kontakt", "faq" => "Pytania", _ => null
         }))
         .Where(x => x.Item2 is not null).DistinctBy(x => x.Item2).Take(5)!;
@@ -187,7 +196,7 @@
     private static string Anchor(SiteBlock b) => b.Type switch
     {
         "about" => "o-mnie", "offer" => "cennik", "testimonials" => "opinie", "transformations" => "metamorfozy",
-        "contact" => "kontakt", "faq" => "pytania", "slots" => "terminy", _ => "s-" + b.Id
+        "contact" => "kontakt", "faq" => "pytania", "slots" => "terminy", "classes" => "grafik", "quiz" => "cel", _ => "s-" + b.Id
     };
 
     /// <summary>Przycisk z kotwicą do sekcji, której gość nie zobaczy (np. „Zobacz efekty” bez metamorfoz), chowamy.</summary>
@@ -202,7 +211,9 @@
     private static string SecStyle(SiteBlock b) => b.Background == "image" && Img(b.BackgroundImageUrl) is { } u ? $"--sp-sec-img:url('{u}')" : "";
 
     // Adresy tylko bezpieczne: strona, kotwica, http(s), telefon, e-mail.
-    private static string Safe(string? url)
+    private string Safe(string? url) => SiteLinks.WithSource(SafeUrl(url), Source);
+
+    private static string SafeUrl(string? url)
     {
         if (string.IsNullOrWhiteSpace(url)) return "#";
         url = url.Trim();
@@ -265,6 +276,17 @@
         </div>
     };
 
+    /// <summary>
+    /// Film w nagłówku: najpierw kadr, a plik dociąga welcome.js po wczytaniu strony (nie przy oszczędzaniu danych i ograniczonych animacjach).
+    /// </summary>
+    private RenderFragment HeroFilm(string src, string? poster, string css) => __builder =>
+    {
+        <div class="@css sp-film" data-film style="@(poster is null ? null : $"background-image:url('{poster}')")">
+            <video data-src="@src" muted loop playsinline preload="none" disablepictureinpicture tabindex="-1" aria-hidden="true"></video>
+            <button type="button" class="sp-film-btn" data-film-btn aria-label="Zatrzymaj film"><i class="bi bi-pause-fill" aria-hidden="true"></i></button>
+        </div>
+    };
+
     private RenderFragment RenderBlock(SiteBlock b) => __builder =>
     {
         switch (b.Type)
@@ -272,8 +294,11 @@
             case "hero":
                 var heroImg = Img(b.ImageUrl);
                 var variant = b.Variant ?? "split";
+                var film = variant == "center" ? null : HeroVideoRules.Local(b.VideoUrl);
+                if (film is not null) heroImg = Img(b.PosterUrl) ?? heroImg;
                 <section id="start" class="sp-hero sp-hero-@variant @(variant == "full" ? "sp-on-dark" : "")" style="@(variant == "full" && heroImg is not null ? $"--sp-hero-img:url('{heroImg}')" : "")">
                     <div class="sp-blobs" aria-hidden="true"><span></span><span></span><span></span></div>
+                    @if (film is not null && variant == "full") { @HeroFilm(film, null, "sp-hero-bgfilm") }
                     <div class="sp-wrap sp-hero-in">
                         <div class="sp-hero-text">
                             @if (!string.IsNullOrWhiteSpace(b.Eyebrow)) { <span class="sp-eyebrow sp-rise" style="--d:0">@b.Eyebrow</span> }
@@ -304,7 +329,11 @@
                         @if (variant == "split")
                         {
                             <div class="sp-hero-visual">
-                                @if (heroImg is not null)
+                                @if (film is not null)
+                                {
+                                    @HeroFilm(film, heroImg, "sp-hero-photo")
+                                }
+                                else if (heroImg is not null)
                                 {
                                     <div class="sp-hero-photo" style="background-image:url('@heroImg')"></div>
                                 }
@@ -547,9 +576,9 @@
                                         <div class="sp-slot-times">
                                             @foreach (var s in SiteLinks.Spread(day.Slots, 4))
                                             {
-                                                <a href="@SiteLinks.Slot(s.Start, IsClient)" aria-label="@day.Date.ToString("d MMMM", Pl), @s.Label">@s.Label</a>
+                                                <a href="@SiteLinks.WithSource(SiteLinks.Slot(s.Start, IsClient), Source)" aria-label="@day.Date.ToString("d MMMM", Pl), @s.Label">@s.Label</a>
                                             }
-                                            @if (day.Slots.Count > 4) { <a href="@SiteLinks.Day(day.Date, IsClient)" class="sp-slot-more" aria-label="Więcej godzin, @day.Date.ToString("d MMMM", Pl)">Więcej godzin</a> }
+                                            @if (day.Slots.Count > 4) { <a href="@SiteLinks.WithSource(SiteLinks.Day(day.Date, IsClient), Source)" class="sp-slot-more" aria-label="Więcej godzin, @day.Date.ToString("d MMMM", Pl)">Więcej godzin</a> }
                                         </div>
                                     </div>
                                 }
@@ -560,9 +589,27 @@
                         {
                             <div class="sp-slots-empty">
                                 <p>Na najbliższe dni nie ma wolnych godzin.@(LeadVisible ? " Zostaw kontakt, a znajdziemy termin dla Ciebie." : "")</p>
-                                <a href="@(LeadVisible ? "#" + SiteLinks.LeadAnchor : "/book")" class="sp-btn sp-btn-primary">Zapytaj o termin</a>
+                                <a href="@(LeadVisible ? "#" + SiteLinks.LeadAnchor : Safe("/book"))" class="sp-btn sp-btn-primary">Zapytaj o termin</a>
                             </div>
                         }
+                    </div>
+                </section>
+                break;
+
+            case "classes":
+                <section id="@Anchor(b)" class="@SecClass(b)" style="@SecStyle(b)">
+                    <div class="sp-wrap">
+                        @Head(b)
+                        <ClassWeek Classes="@(Classes.Count > 0 ? Classes : ClassSchedule.Samples(DateOnly.FromDateTime(DateTime.Now)))" IsClient="IsClient" GuestSignup="b.GuestSignup" LeadVisible="LeadVisible" Source="@Source" />
+                    </div>
+                </section>
+                break;
+
+            case "quiz":
+                <section id="@Anchor(b)" class="@SecClass(b)" style="@SecStyle(b)">
+                    <div class="sp-wrap">
+                        @Head(b)
+                        <GoalQuiz Block="b" Offers="Offers" Slots="Slots" PackageUrl="PackageUrl" IsClient="IsClient" BookingOpen="BookingOpen" LeadVisible="LeadVisible" Source="@Source" />
                     </div>
                 </section>
                 break;

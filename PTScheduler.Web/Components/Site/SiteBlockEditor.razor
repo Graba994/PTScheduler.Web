@@ -36,6 +36,10 @@
                     <SiteImageField Value="@Block.ImageUrl" ValueChanged="v => Set(() => Block.ImageUrl = v)" />
                     @if (Block.Variant != "full") { <div class="sb-hint">Bez zdjęcia pokażemy animowany podgląd aplikacji.</div> }
                 </div>
+                <div class="sb-row">
+                    <label class="sb-label">Krótki film zamiast zdjęcia (opcjonalnie)</label>
+                    <SiteVideoField Value="@Block.VideoUrl" Poster="@Block.PosterUrl" OnSaved="SetFilm" />
+                </div>
             }
             @Button("Główny przycisk", () => Block.CtaLabel, v => Block.CtaLabel = v, () => Block.CtaUrl, v => Block.CtaUrl = v)
             @Button("Drugi przycisk (opcjonalnie)", () => Block.Cta2Label, v => Block.Cta2Label = v, () => Block.Cta2Url, v => Block.Cta2Url = v)
@@ -121,6 +125,35 @@
             @Bg()
             break;
 
+        case "classes":
+            @Txt("Tytuł", () => Block.Title, v => Block.Title = v)
+            @Txt("Podtytuł", () => Block.Subtitle, v => Block.Subtitle = v)
+            <div class="sb-hint"><i class="bi bi-lightning-charge me-1"></i>Pokazujemy otwarte zajęcia z najbliższego tygodnia: godzinę, cenę i wolne miejsca, bez nazwisk. Dodasz je i zmienisz w <a href="/zajecia">Zajęciach grupowych</a>. Dopóki nie ma żadnych, klienci nie widzą tej sekcji.</div>
+            <div class="sb-row">
+                <label class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" checked="@Block.GuestSignup" @onchange="e => Set(() => Block.GuestSignup = (bool)(e.Value ?? false), content: false)" />
+                    <span class="form-check-label"><b>Nowe osoby zapisują się same</b> — podają imię i e-mail, a u Ciebie pojawia się nowy klient do zatwierdzenia</span>
+                </label>
+                @if (!Block.GuestSignup) { <div class="sb-hint">Zamiast „Zapisz się” pokażemy „Zapytaj”, które prowadzi do formularza kontaktu.</div> }
+            </div>
+            <div class="sb-row">
+                <label class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" checked="@Block.PhoneTop" @onchange="e => Set(() => Block.PhoneTop = (bool)(e.Value ?? false), content: false)" />
+                    <span class="form-check-label"><b>Na telefonie zaraz pod nagłówkiem</b> — kolejność na komputerze się nie zmienia</span>
+                </label>
+            </div>
+            @Bg()
+            break;
+
+        case "quiz":
+            @Txt("Tytuł", () => Block.Title, v => Block.Title = v)
+            @Txt("Podtytuł", () => Block.Subtitle, v => Block.Subtitle = v)
+            @Items("Cele do wyboru", "Cel", max: 6, fields: GoalItem)
+            <div class="sb-hint"><i class="bi bi-lightning-charge me-1"></i>Potem pytamy, ile razy w tygodniu i kiedy, a na końcu pokazujemy pakiet z Twojej oferty i do trzech wolnych godzin. Odpowiedzi zobaczysz przy rezerwacji albo kontakcie.</div>
+            @if (Block.Items.Count(i => !string.IsNullOrWhiteSpace(i.Title)) < 2) { <div class="sb-hint text-warning-emphasis">Wpisz co najmniej dwa cele, inaczej sekcja jest ukryta.</div> }
+            @Bg()
+            break;
+
         case "testimonials":
             @Txt("Tytuł", () => Block.Title, v => Block.Title = v)
             <div class="sb-row">
@@ -194,6 +227,14 @@
                 <input class="form-control form-control-sm" placeholder="np. 4,9 / 5" value="@it.Title" @onchange="e => Set(() => it.Title = e.Value?.ToString())" />
                 <input class="form-control form-control-sm" placeholder="np. opinie klientów" value="@it.Text" @onchange="e => Set(() => it.Text = e.Value?.ToString())" />
     </div>;
+
+    private RenderFragment<SiteBlockItem> GoalItem => it => @<div class="sb-item-fields">
+
+                @IconPick(it)
+                <input class="form-control form-control-sm" maxlength="40" placeholder="np. Schudnąć" value="@it.Title" @onchange="e => Set(() => it.Title = e.Value?.ToString())" />
+    </div>;
+
+    private Task SetFilm(PTScheduler.Application.Interfaces.SiteVideoResult? film) => Set(() => (Block.VideoUrl, Block.PosterUrl) = (film?.VideoUrl, film?.PosterUrl));
 
     private RenderFragment<SiteBlockItem> StatItem => it => @<div class="sb-item-fields">
 
@@ -382,6 +423,7 @@
         "benefits" => new() { Icon = "bi-check2-circle", Title = "Nowa korzyść", Text = "Krótki opis" },
         "contact" => new() { Icon = "bi-telephone" },
         "hero" => new() { Icon = "bi-star-fill" },
+        "quiz" => new() { Icon = "bi-bullseye" },
         _ => new()
     };
 

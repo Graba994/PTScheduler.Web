@@ -16,6 +16,10 @@
         <h3>Zostaw kontakt, odezwiemy się</h3>
         <p class="sp-lead-sub">Bez zakładania konta. Wystarczy imię i telefon albo e-mail.</p>
         <form method="post" action="/api/kontakt" data-lead>
+            @if (!string.IsNullOrEmpty(Source)) { <input type="hidden" name="@SiteVisits.Tag" value="@Source" /> }
+            @* Odpowiedzi z „Jaki masz cel?” wpisuje welcome.js. *@
+            <input type="hidden" name="plan" data-lead-plan />
+            <p class="sp-lead-offer" data-lead-plan-note hidden><i class="bi bi-signpost-2"></i><span></span></p>
             @if (OfferId is int id) { <input type="hidden" name="pakiet" value="@id" /> }
             @if (!string.IsNullOrWhiteSpace(OfferName))
             {
@@ -47,4 +51,6 @@
     /// <summary>Powrót po wysłaniu bez JavaScriptu.</summary>
     [Parameter] public bool Sent { get; set; }
     [Parameter] public bool Failed { get; set; }
+    /// <summary>Skąd przyszedł gość — do licznika kontaktów.</summary>
+    [Parameter] public string? Source { get; set; }
 }
