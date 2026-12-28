@@ -474,6 +474,24 @@ public class EmailTemplateService(
             "Wiadomość automatyczna — nie odpowiadaj na ten email.",
             ["TrainerName", "ClientName", "ClientEmail", "ClientPhone", "PhoneRow", "SessionDate", "Duration", "TrainingGoal", "GoalRow"]),
 
+        ["trainer-new-lead"] = new(
+            "trainer-new-lead", "Kontakt ze strony", "bi-chat-left-text",
+            "Nowy kontakt ze strony: {{LeadName}}",
+            "Ktoś zostawił kontakt na Twojej stronie",
+            """
+            <p style="color:#374151;font-size:15px">Cześć{{TrainerName}}, na Twojej stronie ktoś poprosił o kontakt:</p>
+            <div style="background:#f3f4f6;border-radius:8px;padding:16px;margin:20px 0">
+              <p style="margin:6px 0"><strong>Imię:</strong> {{LeadName}}</p>
+              {{ContactRow}}
+              {{DetailRows}}
+            </div>
+            <p style="color:#374151;font-size:15px">Im szybciej odpowiesz, tym większa szansa na pierwszy trening.</p>
+            <p style="text-align:center;margin:24px 0"><a href="{{AppLink}}" style="background:{{AccentColor}};color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:8px;font-weight:bold;display:inline-block">Otwórz „Dziś”</a></p>
+            """,
+            "#16A34A",
+            "Wiadomość automatyczna — nie odpowiadaj na ten email.",
+            ["TrainerName", "LeadName", "ContactRow", "DetailRows", "AppLink"]),
+
         ["password-reset"] = new(
             "password-reset", "Reset hasła", "bi-key",
             "Reset hasła",

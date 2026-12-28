@@ -69,6 +69,7 @@
             <TodayOverviewCard @key="_userId" UserId="@_userId" Role="@_role" Now="_now" Revision="_revision"
                 Next="active.FirstOrDefault(v => v.S.Id == _nextId)?.S"
                 Unpaid="active.Select(v => v.S).Where(s => s.UnpaidAtTrainer && s.Status != SessionStatus.NoShow).ToList()" />
+            <TodayLeadsCard UserId="@_userId" Role="@_role" />
             <FirstWeekCard UserId="@_userId" />
         }
 

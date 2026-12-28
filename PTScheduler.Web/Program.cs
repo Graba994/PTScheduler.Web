@@ -132,6 +132,7 @@ builder.Services.Configure<SecurityStampValidatorOptions>(options =>
 });
 builder.Services.AddScoped<PTScheduler.Web.Services.AccountSwitchService>();
 builder.Services.AddScoped<PTScheduler.Web.Services.AdminDashboardService>();
+builder.Services.AddScoped<PTScheduler.Web.Services.LinkPreviewService>();
 builder.Services.AddScoped<PTScheduler.Web.Services.StudioLegalService>();
 builder.Services.AddMemoryCache();
 builder.Services.AddScoped<PTScheduler.Web.Services.UpsellService>();
@@ -225,6 +226,7 @@ builder.Services.AddScoped<PTScheduler.Application.Interfaces.IGroupNotifier, PT
 builder.Services.AddHostedService<PTScheduler.Web.Services.GroupClassBackgroundService>();
 builder.Services.AddHostedService<PTScheduler.Web.Services.AccountantPackSender>();
 builder.Services.AddHostedService<PTScheduler.Web.Services.AutomationBackgroundService>();
+builder.Services.AddHostedService<PTScheduler.Web.Services.SiteLeadCleanupService>();
 builder.Services.AddHostedService<PTScheduler.Web.Services.KsefStatusService>();
 builder.Services.AddHostedService<PTScheduler.Web.Services.OffPackageHoldService>();
 builder.Services.AddHostedService<PTScheduler.Web.Services.SessionAutoCompleteService>();
@@ -444,6 +446,41 @@ app.MapGet("/robots.txt", (HttpContext ctx, PTScheduler.Web.Services.PublicDemoS
 app.MapGet("/sitemap.xml", (HttpContext ctx, PTScheduler.Web.Services.PublicDemoService demo) =>
     demo.IsOn ? Results.NotFound()
         : Results.Content(PTScheduler.Web.Services.SearchIndexRules.SitemapXml($"{ctx.Request.Scheme}://{ctx.Request.Host}"), "application/xml; charset=utf-8"));
+
+// Obrazek do podglądu linku (WhatsApp, Messenger, Facebook). Adres ma wersję (?v=), więc może długo leżeć w pamięci.
+app.MapGet(PTScheduler.Web.Services.LinkPreviewService.ImagePath, async (HttpContext ctx, PTScheduler.Web.Services.LinkPreviewService previews) =>
+{
+    if (await previews.ImageAsync() is not { } jpeg) return Results.Redirect("/icons/icon-512.png");
+    ctx.Response.Headers.CacheControl = ctx.Request.Query.ContainsKey("v") ? "public, max-age=604800" : "public, max-age=600";
+    return Results.File(jpeg, "image/jpeg");
+});
+
+// „Zostaw kontakt” ze strony trenera. Anonimowy formularz: bez tokenu antiforgery (nie działa w imieniu zalogowanej osoby),
+// za to z polem-pułapką i limitami. Z JavaScriptem odpowiada JSON-em, bez niego wraca na stronę z podziękowaniem.
+app.MapPost("/api/kontakt", async (HttpContext ctx, PTScheduler.Application.Interfaces.ISiteLeadService leads,
+    PTScheduler.Application.Interfaces.ISiteContentService site, PTScheduler.Web.Services.PublicDemoService demo) =>
+{
+    var json = ctx.Request.Headers.Accept.ToString().Contains("application/json");
+    IResult Answer(bool ok, string? message) => json
+        ? Results.Json(new { ok, message }, statusCode: ok ? 200 : 400)
+        : Results.Redirect($"/?kontakt={(ok ? "ok" : "blad")}#{PTScheduler.Application.Site.SiteLinks.LeadAnchor}");
+
+    if (!ctx.Request.HasFormContentType || ctx.Request.ContentLength is > 16_384
+        || ctx.Request.Headers["Sec-Fetch-Site"].ToString() == "cross-site") return Answer(false, "Nie udało się wysłać formularza.");
+    if (!(await site.GetAsync()).LeadForm) return Answer(false, "Ten formularz jest wyłączony.");
+    // Demo oglądają obce osoby — nie zapisujemy tam niczyich danych.
+    if (demo.IsOn) return Answer(true, "To wersja demo, więc nic nie zapisujemy. W Twojej aplikacji kontakt trafi prosto do „Dziś”.");
+
+    var form = await ctx.Request.ReadFormAsync();
+    var result = await leads.SubmitAsync(new()
+    {
+        Name = form["imie"], Contact = form["kontakt"], Goal = form["cel"], Website = form["www"],
+        PackageOfferId = int.TryParse(form["pakiet"], out var offer) ? offer : null,
+        ClientIp = ctx.Connection.RemoteIpAddress?.ToString(),
+        AppUrl = PTScheduler.Web.Services.AppUrls.PublicBase() ?? $"{ctx.Request.Scheme}://{ctx.Request.Host}"
+    });
+    return Answer(result.Ok, result.Error);
+}).DisableAntiforgery();
 
 app.MapGet("/db-error", (StartupHealth h, IHostEnvironment env) =>
     Results.Content(RenderDbErrorPage(h, env.IsDevelopment()), "text/html; charset=utf-8"));

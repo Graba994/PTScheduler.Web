@@ -290,7 +290,8 @@
 .sp-slot-times { display: flex; flex-wrap: wrap; gap: .45rem; }
 .sp-slot-times a { padding: .45rem .75rem; border-radius: 10px; border: 1.5px solid var(--sp-line); color: var(--sp-ink); text-decoration: none; font-weight: 700; font-variant-numeric: tabular-nums; transition: all .2s ease; }
 .sp-slot-times a:hover { background: var(--sp-accent); border-color: var(--sp-accent); color: var(--sp-on-accent); transform: translateY(-2px); }
-.sp-slot-more { color: var(--sp-muted) !important; }
+.sp-slot-times .sp-slot-more { flex-basis: 100%; border-color: transparent; padding-left: 0; color: var(--sp-accent); font-size: .88rem; }
+.sp-slot-times .sp-slot-more:hover { background: none; border-color: transparent; color: var(--sp-accent); text-decoration: underline; transform: none; }
 .sp-slots-note { display: flex; align-items: center; justify-content: center; gap: .5rem; margin: 1.4rem 0 0; color: var(--sp-muted); font-size: .92rem; }
 .sp-slots-empty { text-align: center; max-width: 520px; margin: 0 auto; color: var(--sp-muted); }
 .sp-live-dot { width: 9px; height: 9px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 0 rgba(34, 197, 94, .6); flex-shrink: 0; }
@@ -357,6 +358,35 @@ a.sp-contact:hover { transform: translateY(-4px); border-color: var(--sp-accent)
 .sp-contact small { display: block; color: var(--sp-muted); font-size: .8rem; }
 .sp-contact b { word-break: break-word; }
 
+/* ---------- Zostaw kontakt ---------- */
+.sp-contact-split { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: clamp(20px, 4vw, 44px); align-items: start; margin-top: 2rem; }
+.sp-contact-split > :only-child { grid-column: 1 / -1; width: 100%; max-width: 640px; margin-inline: auto; }
+.sp-contact-split .sp-contacts { margin-top: 0; grid-template-columns: 1fr; }
+.sp-leadbox { scroll-margin-top: 84px; padding: clamp(20px, 3vw, 32px); border-radius: var(--sp-radius); background: var(--sp-surface); border: 1px solid var(--sp-line); color: var(--sp-ink); }
+.sp-leadbox h3 { font-size: clamp(1.3rem, 2.6vw, 1.6rem); margin: 0 0 .3rem; }
+.sp-lead-sub { color: var(--sp-muted); margin: 0 0 1.2rem; }
+.sp-lead-offer { display: flex; gap: .5rem; align-items: center; padding: .6rem .85rem; border-radius: 12px; background: var(--sp-accent-soft); margin: 0 0 1rem; }
+.sp-lead-row { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; }
+.sp-lead-row label { display: grid; gap: .35rem; font-weight: 700; font-size: .92rem; }
+.sp-lead-row input { width: 100%; min-height: 50px; padding: .65rem .9rem; border-radius: 12px; border: 1.5px solid color-mix(in srgb, var(--sp-ink) 32%, transparent);
+    background: var(--sp-bg); color: var(--sp-ink); font: inherit; font-weight: 500; font-size: 1rem; }
+.sp-lead-row input:focus-visible { outline: 3px solid color-mix(in srgb, var(--sp-accent) 45%, transparent); outline-offset: 1px; border-color: var(--sp-accent); }
+.sp-leadbox fieldset { border: 0; padding: 0; margin: 1.1rem 0 1.2rem; display: flex; flex-wrap: wrap; gap: .5rem; }
+.sp-leadbox legend { font-weight: 700; font-size: .92rem; margin-bottom: .45rem; float: none; width: auto; padding: 0; }
+.sp-lead-goal { position: relative; cursor: pointer; }
+.sp-lead-goal input { position: absolute; inset: 0; opacity: 0; cursor: pointer; margin: 0; }
+.sp-lead-goal span { display: inline-flex; align-items: center; min-height: 44px; padding: .4rem 1rem; border-radius: 999px; border: 1.5px solid var(--sp-line); font-weight: 600; font-size: .94rem; transition: background .15s ease, color .15s ease; }
+.sp-lead-goal input:checked + span { background: var(--sp-accent); border-color: var(--sp-accent); color: var(--sp-on-accent); }
+.sp-lead-goal input:focus-visible + span { outline: 3px solid var(--sp-accent); outline-offset: 2px; }
+.sp-lead-trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.sp-lead-error { padding: .6rem .85rem; border-radius: 12px; background: #fee2e2; color: #991b1b !important; font-weight: 600; margin: 0 0 .9rem; }
+.sp .sp-lead-note { color: var(--sp-muted); font-size: .84rem; margin: .8rem 0 0; text-align: center; }
+.sp-lead-note a { color: inherit; text-decoration: underline; }
+.sp-leadbox button:disabled { opacity: .6; cursor: progress; }
+.sp-lead-done { text-align: center; padding: 1.4rem 0; outline: none; }
+.sp-lead-done i { font-size: 2.6rem; color: var(--sp-accent); }
+.sp-lead-done p { color: var(--sp-muted); margin: 0; }
+
 /* ---------- Stopka i przycisk na telefonie ---------- */
 .sp-foot { border-top: 1px solid var(--sp-line); padding: 1.6rem 0 5.5rem; color: var(--sp-muted); font-size: .9rem; }
 .sp-foot-in { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
@@ -371,6 +401,7 @@ a.sp-contact:hover { transform: translateY(-4px); border-color: var(--sp-accent)
 .sp-foot .sp-made b { font-weight: 700; color: var(--sp-ink); }
 .sp-made-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--sp-accent); }
 .sp-sticky { display: none; }
+.sp-sticky-off { visibility: hidden; }
 .sp a.sp-sticky, .sp a.sp-btn { text-decoration: none; }
 
 /* ---------- Telefon ---------- */
@@ -388,6 +419,7 @@ a.sp-contact:hover { transform: translateY(-4px); border-color: var(--sp-accent)
     .sp-about-right .sp-about-media { order: 0; }
     .sp-about-photo { aspect-ratio: 16 / 13; }
     .sp-steps li::before { display: none; }
+    .sp-contact-split { grid-template-columns: 1fr; }
     .sp-gallery { grid-template-columns: repeat(2, 1fr); grid-auto-rows: 160px; }
 }
 @media (max-width: 600px) {
@@ -409,6 +441,44 @@ a.sp-contact:hover { transform: translateY(-4px); border-color: var(--sp-accent)
     .sp-mock { transform: none; }
     .sp-benefit-list { grid-template-columns: 1fr; }
     .sp-stats { grid-template-columns: repeat(2, 1fr); }
+    /* Krótsza strona: mniejsze odstępy, terminy pod nagłówkiem, karty przesuwane palcem w bok. */
+    .sp-reorder { display: flex; flex-direction: column; }
+    .sp-reorder > .sp-b { order: var(--po, 0); min-width: 0; }
+    .sp-sec { padding: 44px 0; }
+    .sp-hero { padding: 32px 0 40px; }
+    .sp-head { margin-bottom: 22px; }
+    .sp-eyebrow { margin-bottom: .7rem; }
+    .sp-hero-sub { margin-bottom: 1.4rem; }
+    .sp-benefits, .sp-prices, .sp-slots {
+        --edge: clamp(16px, 4vw, 40px);
+        display: flex; gap: .75rem; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var(--edge);
+        margin-inline: calc(-1 * var(--edge)); padding: 16px var(--edge) 14px; scrollbar-width: none; overscroll-behavior-x: contain;
+    }
+    .sp-benefits::-webkit-scrollbar, .sp-prices::-webkit-scrollbar, .sp-slots::-webkit-scrollbar { display: none; }
+    .sp-benefits > *, .sp-prices > * { flex: 0 0 78%; scroll-snap-align: start; }
+    .sp-slots > * { flex: 0 0 min(212px, 60%); scroll-snap-align: start; }
+    .sp-benefits > :only-child, .sp-prices > :only-child, .sp-slots > :only-child { flex-basis: 100%; }
+    .sp-benefit { padding: 1.2rem; gap: .7rem; }
+    .sp-price { padding: 1.5rem 1.2rem 1.2rem; }
+    .sp-price-hot { box-shadow: none; }
+    .sp-price ul { margin: 1rem 0 1.2rem; }
+    .sp-slot-times { display: grid; grid-template-columns: 1fr 1fr; }
+    .sp-slot-times a { min-height: 44px; display: grid; place-items: center; }
+    .sp-slot-times .sp-slot-more { grid-column: 1 / -1; min-height: 36px; padding: 0; }
+    .sp-slots-note { margin-top: .4rem; }
+    .sp-steps { gap: 1.1rem; }
+    .sp-steps li { display: grid; grid-template-columns: 42px 1fr; column-gap: .9rem; padding: 0; }
+    .sp-step-n { grid-row: 1 / 3; width: 42px; height: 42px; font-size: 1.05rem; margin: 0; box-shadow: none !important; }
+    .sp-about-mono { aspect-ratio: 16 / 7; }
+    .sp-mock { grid-template-columns: 96px 1fr; align-items: end; gap: .9rem; }
+    .sp-anim .sp-mock { animation-name: spRise; }
+    .sp-hero-visual { margin-top: 2.4rem; }
+    .sp-hero-visual .sp-float-1 { top: -36px; }
+    .sp-mock-head, .sp-mock-btn { grid-column: 1 / -1; }
+    .sp-mock-ring { width: 96px; height: 96px; }
+    .sp-mock-ring span { font-size: 1.15rem; }
+    .sp-lead-row { grid-template-columns: 1fr; }
+    .sp-contact { padding: .8rem 1rem; }
     .sp-stat { padding: 1.2rem .6rem; }
     .sp-sticky {
         display: flex; align-items: center; justify-content: center; gap: .5rem; position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom));

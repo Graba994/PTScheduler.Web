@@ -100,13 +100,39 @@ public static class SiteWidgets
     /// Czy goście zobaczą ten widget. Przykładowe liczby i metamorfozy czekają na prawdziwe dane trenera;
     /// przykładowe opinie znikają (zostają tylko te od klientów z aplikacji).
     /// </summary>
-    public static bool ShownToGuests(SiteBlock b, int liveReviews) => !b.Sample || b.Type switch
+    /// <param name="liveOffers">Ile aktywnych pakietów ma trener.</param>
+    /// <param name="leadForm">Czy w sekcji Kontakt jest formularz „Zostaw kontakt”.</param>
+    public static bool ShownToGuests(SiteBlock b, int liveReviews, int liveOffers = 0, bool leadForm = false) => b.Type switch
     {
-        "stats" or "transformations" => false,
-        "testimonials" => b.UseLiveData && liveReviews > 0,
-        "contact" => b.Items.Any(i => !IsPlaceholderContact(i)),
+        "stats" or "transformations" => !b.Sample,
+        "testimonials" => !b.Sample || (b.UseLiveData && liveReviews > 0),
+        // Przykładowy cennik to nie są ceny trenera — gość zobaczy pakiety dopiero, gdy trener je doda.
+        "offer" => b.UseLiveData ? liveOffers > 0 : !b.Sample,
+        // Opis z szablonu bez zdjęcia i kwalifikacji nie mówi nic prawdziwego o trenerze.
+        "about" => !string.IsNullOrWhiteSpace(b.ImageUrl) || GuestQualifications(b).Count > 0
+            || (!IsSampleAbout(b) && !string.IsNullOrWhiteSpace(b.Text)),
+        "contact" => leadForm || !b.Sample || b.Items.Any(i => !IsPlaceholderContact(i)),
         _ => true
     };
+
+    private const string SampleAboutClaim = "Od lat pomagam ludziom wrócić do formy — bez skrajności i katowania się. Stawiam na technikę, systematyczność i plan, który da się utrzymać przy pracy i rodzinie.";
+
+    /// <summary>Opis „O mnie” nadal z szablonu (także po zmianie samego zdjęcia albo tytułu).</summary>
+    public static bool IsSampleAbout(SiteBlock b) =>
+        b.Type == "about" && (b.Sample || (b.Text ?? "").Contains(SampleAboutClaim, StringComparison.Ordinal));
+
+    private static readonly string[] SampleQualifications = ["Certyfikowany trener", "Dietetyka sportowa", "Trening funkcjonalny"];
+
+    /// <summary>Kwalifikacje pod opisem dla gości: bez trójki z szablonu, której nikt nie potwierdził.</summary>
+    public static List<string> GuestQualifications(SiteBlock b)
+    {
+        var titles = b.Items.Where(i => !string.IsNullOrWhiteSpace(i.Title)).Select(i => i.Title!).ToList();
+        return b.Sample || (IsSampleAbout(b) && titles.SequenceEqual(SampleQualifications)) ? [] : titles;
+    }
+
+    /// <summary>Opis dla gości: bez zdania, którego trener nie napisał.</summary>
+    public static string? GuestAboutText(SiteBlock b) =>
+        IsSampleAbout(b) ? (b.Text ?? "").Replace(SampleAboutClaim, "").Trim() : b.Text;
 
     /// <summary>Dane kontaktowe z szablonu (numer 600 000 000, „twojadomena”, „Przykładowa”) — nie pokazujemy ich gościom.</summary>
     public static bool IsPlaceholderContact(SiteBlockItem i)
@@ -199,15 +225,15 @@ public static class SiteWidgets
             [
                 new() { Icon = "bi-bullseye", Title = "Plan pod Twój cel", Text = "Bez gotowców z internetu — ćwiczenia dobrane do Ciebie i Twojego dnia." },
                 new() { Icon = "bi-graph-up-arrow", Title = "Widoczne postępy", Text = "Pomiary, ciężary i zdjęcia w aplikacji. Widzisz, że działa." },
-                new() { Icon = "bi-calendar2-check", Title = "Rezerwacja w 10 sekund", Text = "Wolne terminy online, przypomnienie SMS dzień wcześniej." },
+                new() { Icon = "bi-calendar2-check", Title = "Rezerwacja w 10 sekund", Text = "Wolne terminy online i przypomnienie dzień wcześniej." },
                 new() { Icon = "bi-chat-heart", Title = "Wsparcie między treningami", Text = "Masz pytanie? Piszesz w aplikacji, odpowiadam." },
             ]
         },
         "about" => new()
         {
             Type = "about", Variant = "left", Title = "Cześć, jestem Twoim trenerem",
-            Text = "Od lat pomagam ludziom wrócić do formy — bez skrajności i katowania się. Stawiam na technikę, systematyczność i plan, który da się utrzymać przy pracy i rodzinie.\n\nNa pierwszym spotkaniu poznamy Twój cel i sprawdzimy, od czego zacząć.",
-            Items = [new() { Title = "Certyfikowany trener" }, new() { Title = "Dietetyka sportowa" }, new() { Title = "Trening funkcjonalny" }]
+            Text = SampleAboutClaim + "\n\n" + PTScheduler.Application.Site.AboutComposer.Closing,
+            Items = SampleQualifications.Select(q => new SiteBlockItem { Title = q }).ToList()
         },
         "transformations" => new()
         {
@@ -256,7 +282,7 @@ public static class SiteWidgets
                 new() { Title = "Nie mam kondycji. Czy dam radę?", Text = "Tak. Zaczynamy od Twojego poziomu, a obciążenie rośnie razem z formą." },
                 new() { Title = "Ile treningów w tygodniu?", Text = "Najczęściej 2–3. Ustalimy to na pierwszym spotkaniu, pod Twój grafik." },
                 new() { Title = "Co jeśli nie mogę przyjść?", Text = "Odwołasz trening w aplikacji — bez telefonów i tłumaczenia się." },
-                new() { Title = "Czy mogę trenować w parze?", Text = "Tak, jest pakiet dla pary — kupuje jedna osoba, trenujecie razem." },
+                new() { Title = "Czy mogę trenować w parze?", Text = "Tak. Daj znać przy pierwszym spotkaniu — ustalimy wspólny termin i plan dla dwóch osób." },
             ]
         },
         "cta" => new()
@@ -326,7 +352,7 @@ public static class SiteWidgets
                 B("hero", b => { b.Eyebrow = "Aktywny senior 60+"; b.Title = "Sprawność na co dzień. Bezpiecznie i spokojnie."; b.Subtitle = "Ćwiczenia, które ułatwiają zwykłe czynności: wstawanie, chodzenie po schodach, zakupy. Pod okiem trenera, w Twoim tempie."; b.CtaLabel = "Zadzwoń i umów się"; b.CtaUrl = "tel:+48600000000"; b.Cta2Label = "Zapisz się online"; b.Cta2Url = "/book"; b.Items = [new() { Icon = "bi-telephone-fill", Title = "Zapisy telefoniczne", Text = "+48 600 000 000" }, new() { Icon = "bi-heart-pulse-fill", Title = "Bezpiecznie", Text = "po konsultacji zdrowia" }]; }),
                 B("benefits", b => { b.Title = "Co zyskasz"; b.Items = [new() { Icon = "bi-person-walking", Title = "Pewny krok", Text = "Lepsza równowaga to mniejsze ryzyko upadku." }, new() { Icon = "bi-bag", Title = "Siła na co dzień", Text = "Łatwiej nieść zakupy i wnosić je po schodach." }, new() { Icon = "bi-emoji-smile", Title = "Dobre samopoczucie", Text = "Ruch poprawia nastrój i sen." }, new() { Icon = "bi-people", Title = "Towarzystwo", Text = "Zajęcia indywidualne albo w małej grupie." }]; }),
                 B("about"), B("steps"), B("testimonials", b => b.Variant = "grid"),
-                B("faq", b => b.Items = [new() { Title = "Mam nadciśnienie / cukrzycę. Czy mogę ćwiczyć?", Text = "Najczęściej tak. Zaczynamy od rozmowy o zdrowiu i dopasowujemy ćwiczenia do zaleceń lekarza." }, new() { Title = "Nie mam smartfona. Jak się zapisać?", Text = "Wystarczy zadzwonić — zapiszę Cię i przypomnę o zajęciach SMS-em." }, new() { Title = "Czy potrzebuję sprzętu?", Text = "Nie. Wszystko jest na miejscu, wystarczy wygodny strój." }]),
+                B("faq", b => b.Items = [new() { Title = "Mam nadciśnienie / cukrzycę. Czy mogę ćwiczyć?", Text = "Najczęściej tak. Zaczynamy od rozmowy o zdrowiu i dopasowujemy ćwiczenia do zaleceń lekarza." }, new() { Title = "Nie mam smartfona. Jak się zapisać?", Text = "Wystarczy zadzwonić — zapiszę Cię i przypomnę o zajęciach." }, new() { Title = "Czy potrzebuję sprzętu?", Text = "Nie. Wszystko jest na miejscu, wystarczy wygodny strój." }]),
                 B("contact")),
             "duo" => Seq(
                 B("hero", b => { b.Eyebrow = "Treningi w parze"; b.Title = "We dwoje raźniej — i taniej"; b.Subtitle = "Trenuj z partnerem, przyjaciółką albo mamą. Jeden trener, dwa plany, podwójna motywacja."; b.CtaLabel = "Umów trening dla dwojga"; b.Items = [new() { Icon = "bi-people-fill", Title = "Motywacja x2", Text = "trudniej odpuścić" }, new() { Icon = "bi-piggy-bank-fill", Title = "Taniej", Text = "na osobę w pakiecie Duet" }]; }),

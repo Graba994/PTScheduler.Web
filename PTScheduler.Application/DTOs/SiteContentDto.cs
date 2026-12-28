@@ -17,8 +17,12 @@ public class SiteContentDto
     public bool StickyCta { get; set; } = true;
     public string StickyCtaLabel { get; set; } = "Umów pierwszy trening";
     public string StickyCtaUrl { get; set; } = "/book";
-    /// <summary>Opis strony dla Google i podglądu linku (meta description).</summary>
+    /// <summary>Opis strony dla Google i podglądu linku (meta description). Puste — podtytuł z powitania.</summary>
     public string? SeoDescription { get; set; }
+    /// <summary>Tytuł karty przeglądarki, w Google i w podglądzie linku. Puste — nazwa studia i etykieta z powitania.</summary>
+    public string? SeoTitle { get; set; }
+    /// <summary>Formularz „Zostaw kontakt”: w sekcji Kontakt, a gdy jej nie ma — na końcu strony.</summary>
+    public bool LeadForm { get; set; } = true;
 
     // ---- Global style ----
     public string Template { get; set; } = "classic";       // classic | gradient | dark | minimal
@@ -203,6 +207,8 @@ public class SiteBlock
     public string? CtaUrl { get; set; }
     public string? Cta2Label { get; set; }
     public string? Cta2Url { get; set; }
+    /// <summary>Wolne terminy: na telefonie zaraz pod nagłówkiem, niezależnie od kolejności na komputerze.</summary>
+    public bool PhoneTop { get; set; } = true;
     /// <summary>Dane na żywo z aplikacji (pakiety z oferty, opinie klientów).</summary>
     public bool UseLiveData { get; set; } = true;
     public List<SiteBlockItem> Items { get; set; } = [];

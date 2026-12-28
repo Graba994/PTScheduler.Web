@@ -7,6 +7,7 @@
 @inject AuthenticationStateProvider AuthState
 @inject Microsoft.AspNetCore.Identity.UserManager<PTScheduler.Infrastructure.Data.ApplicationUser> UserManager
 @inject IUserManagementService UserService
+@inject ISiteLeadService Leads
 @using PTScheduler.Domain.Rules
 @using PTScheduler.Domain.Constants
 @using PTScheduler.Application.DTOs
@@ -162,6 +163,11 @@
     private EmailOwnerDto? _owner;
     private bool _emailChecked;
 
+    /// <summary>Kontakt ze strony („Dodaj klienta” w Dziś) — dane bierzemy z bazy, w adresie jest tylko numer.</summary>
+    [SupplyParameterFromQuery(Name = "kontakt")] public int? LeadId { get; set; }
+    private string _leadOwner = "";
+    private bool _leadAdmin;
+
     private bool OwnerBlocks => _owner is { Kind: "staff" }
         || (_owner is { Kind: "client", TrainerUserId: { } t } && t != dto.TrainerUserId && !string.IsNullOrEmpty(dto.TrainerUserId));
 
@@ -188,6 +194,19 @@
         {
             _trainers = (await UserService.GetTrainersAsync()).OrderBy(t => t.FullName).ToList();
             if (_trainers.Count == 1) dto.TrainerUserId = _trainers[0].Id;
+        }
+
+        _leadAdmin = principal.IsInRole(Roles.Admin);
+        _leadOwner = dto.TrainerUserId ?? me?.Id ?? "";
+        if (LeadId is int leadId && await Leads.GetAsync(leadId, _leadOwner, _leadAdmin) is { } lead)
+        {
+            var parts = lead.Name.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            dto.FirstName = parts.ElementAtOrDefault(0) ?? "";
+            dto.LastName = parts.ElementAtOrDefault(1) ?? "";
+            dto.Phone = lead.Phone;
+            dto.Email = lead.Email ?? "";
+            dto.TrainingGoal = string.Join(". ", new[] { lead.Goal, lead.Interest is null ? null : $"Pytanie o pakiet: {lead.Interest}", lead.Message }.Where(x => !string.IsNullOrWhiteSpace(x)));
+            if (dto.Email.Length > 0) await CheckEmailAsync();
         }
     }
 
@@ -228,6 +247,7 @@
             var result = await ClientService.AddClientAsync(dto);
             if (!result.Ok) { error = result.Error ?? "Nie udało się dodać klienta."; isBusy = false; return; }
             var client = result.Client!;
+            if (LeadId is int leadId) await Leads.SetHandledAsync(leadId, true, _leadOwner, _leadAdmin);
             if (result.Notice is { } notice)
             {
                 Nav.NavigateTo($"/clients/{client.Id}?info={Uri.EscapeDataString(notice)}");

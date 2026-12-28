@@ -1,15 +1,12 @@
 @* Publiczna strona trenera złożona z widgetów (kreator w Ustawienia → Twoja strona).
    Renderowana statycznie; animacje to CSS + mały skrypt welcome.js (pojawianie się przy przewijaniu, liczniki). *@
 @using PTScheduler.Application.DTOs
+@using PTScheduler.Application.Site
 @using System.Globalization
 @using System.Text.RegularExpressions
 
 <HeadContent>
     <link rel="stylesheet" href="/css/site-page.css" />
-    @if (!string.IsNullOrWhiteSpace(Content.SeoDescription))
-    {
-        <meta name="description" content="@Content.SeoDescription" />
-    }
 </HeadContent>
 
 <div class="sp sp-theme-@_theme.Key @(_theme.Dark ? "sp-dark" : "") @(Content.Animations ? "sp-anim" : "") @(Content.StickyCta && !IsAuthenticated ? "sp-has-sticky" : "")" style="@RootStyle">
@@ -52,15 +49,24 @@
         </div>
     </header>
 
-    <main>
-        @foreach (var b in Content.Blocks.Where(x => x.Visible && Shown(x)))
+    <main class="@(_phoneOrder is null ? null : "sp-reorder")">
+        @foreach (var b in _shown)
         {
-            <span id="b-@b.Id" class="sp-anchor"></span>
-            @if (b.Sample && ShowSamples && SampleHidesSomething(b))
-            {
-                <div class="sp-sample-note" role="note"><i class="bi bi-eye-slash"></i><span><b>Przykład z szablonu.</b> Klienci nie widzą @SampleWhat(b), dopóki nie wpiszesz swoich danych w Ustawienia → Twoja strona.</span></div>
-            }
-            @RenderBlock(b)
+            <div class="sp-b" style="@(_phoneOrder is { } order ? $"--po:{order.GetValueOrDefault(b.Id)}" : null)">
+                <span id="b-@b.Id" class="sp-anchor"></span>
+                @if (ShowSamples && SampleHidesSomething(b))
+                {
+                    <div class="sp-sample-note" role="note"><i class="bi bi-eye-slash"></i><span><b>Przykład z szablonu.</b> Klienci nie widzą @SampleWhat(b), dopóki nie wpiszesz swoich danych w Ustawienia → Twoja strona.</span></div>
+                }
+                @RenderBlock(b)
+            </div>
+        }
+        @* Strona bez sekcji „Kontakt”: formularz i tak jest, na samym końcu. *@
+        @if (LeadVisible && _shown.All(b => b.Type != "contact"))
+        {
+            <section id="kontakt" class="sp-sec sp-w-contact sp-b" style="--po:999">
+                <div class="sp-wrap sp-narrow">@LeadBox</div>
+            </section>
         }
     </main>
 
@@ -100,11 +106,39 @@
     [Parameter] public PTScheduler.Web.Services.PlatformInfoService.Info? PoweredBy { get; set; }
     /// <summary>Trener ogląda swoją stronę: przykładowe treści widać z oznaczeniem. Goście ich nie widzą.</summary>
     [Parameter] public bool ShowSamples { get; set; }
+    /// <summary>Zalogowany klient: godziny prowadzą do jego grafiku, pakiety do sklepu.</summary>
+    [Parameter] public bool IsClient { get; set; }
+    /// <summary>Zapisy na pierwsze spotkanie są włączone. Bez nich „Wybieram” prowadzi do formularza kontaktu.</summary>
+    [Parameter] public bool BookingOpen { get; set; } = true;
+    /// <summary>Pakiet, o który pyta gość (z adresu ?pakiet=ID).</summary>
+    [Parameter] public int? LeadOfferId { get; set; }
+    /// <summary>Powrót z formularza bez JavaScriptu: „ok” albo „blad”.</summary>
+    [Parameter] public string? LeadState { get; set; }
 
     private static readonly CultureInfo Pl = new("pl-PL");
     private SiteWidgets.ThemeInfo _theme = SiteWidgets.Themes[0];
 
-    protected override void OnParametersSet() => _theme = SiteWidgets.ThemeOf(Content.Theme);
+    private List<SiteBlock> _shown = [];
+    private Dictionary<string, int>? _phoneOrder;
+
+    protected override void OnParametersSet()
+    {
+        _theme = SiteWidgets.ThemeOf(Content.Theme);
+        _shown = Content.Blocks.Where(x => x.Visible && Shown(x)).ToList();
+        // Terminy przesuwamy na górę telefonu tylko wtedy, gdy jest co pokazać.
+        _phoneOrder = Slots.Count > 0 ? SiteLinks.PhoneOrder(_shown) : null;
+    }
+
+    /// <summary>Zalogowany klient ma czat i grafik — formularz jest dla nowych osób (i w podglądzie trenera).</summary>
+    private bool LeadVisible => Content.LeadForm && (!IsAuthenticated || ShowSamples);
+
+    private RenderFragment LeadBox => __builder =>
+    {
+        <LeadForm OfferId="LeadOfferId" OfferName="@Offers.FirstOrDefault(o => o.Id == LeadOfferId)?.Name" Sent="@(LeadState == "ok")" Failed="@(LeadState == "blad")" />
+    };
+
+    private string PackageUrl(int offerId) =>
+        IsClient || BookingOpen || !LeadVisible ? SiteLinks.Package(offerId, IsClient) : SiteLinks.Lead(offerId);
 
     private string Accent => !string.IsNullOrWhiteSpace(Content.AccentOverride) ? Content.AccentOverride!
         : !string.IsNullOrEmpty(_theme.Accent) ? _theme.Accent
@@ -115,16 +149,18 @@
 
     private string ShortCta => Content.StickyCtaLabel.Length > 22 ? "Umów trening" : Content.StickyCtaLabel;
 
-    private bool Shown(SiteBlock b) => ShowSamples || SiteWidgets.ShownToGuests(b, Reviews.Count);
+    private bool Shown(SiteBlock b) => ShowSamples || SiteWidgets.ShownToGuests(b, Reviews.Count, Offers.Count, LeadVisible);
     /// <summary>Przykład z szablonu oglądany przez gościa — chowamy części, które udają fakty.</summary>
     private bool HideSample(SiteBlock b) => b.Sample && !ShowSamples;
 
     /// <summary>Czy gość zobaczy ten przykład inaczej niż trener (wtedy trener dostaje notkę).</summary>
-    private static bool SampleHidesSomething(SiteBlock b) => b.Type switch
+    private bool SampleHidesSomething(SiteBlock b) => b.Type switch
     {
+        "offer" => b.UseLiveData ? Offers.Count == 0 : b.Sample,
+        "about" => SiteWidgets.IsSampleAbout(b),
+        _ when !b.Sample => false,
         "stats" or "transformations" => true,
         "testimonials" => b.Items.Any(x => !string.IsNullOrWhiteSpace(x.Text)),
-        "about" => b.Items.Any(x => !string.IsNullOrWhiteSpace(x.Title)),
         "contact" => b.Items.Any(SiteWidgets.IsPlaceholderContact),
         "cta" => !string.IsNullOrWhiteSpace(b.Eyebrow),
         _ => false
@@ -134,12 +170,13 @@
         "stats" => "tych liczb",
         "transformations" => "tych metamorfoz",
         "testimonials" => "przykładowych opinii (zobaczą tylko opinie od Twoich klientów z aplikacji)",
-        "about" => "przykładowych certyfikatów pod opisem",
+        "about" => "tego opisu",
+        "offer" => "tych cen (zobaczą Twoje pakiety, gdy je dodasz)",
         "contact" => "przykładowych danych kontaktowych",
         _ => "paska nad tytułem"
     };
 
-    private IEnumerable<(string Id, string Label)> NavLinks => Content.Blocks.Where(b => b.Visible && Shown(b))
+    private IEnumerable<(string Id, string Label)> NavLinks => _shown
         .Select(b => (Anchor(b), b.Type switch
         {
             "about" => "O mnie", "offer" => "Cennik", "testimonials" => "Opinie", "transformations" => "Efekty",
@@ -363,6 +400,7 @@
 
             case "about":
                 var aboutImg = Img(b.ImageUrl);
+                var quals = ShowSamples ? b.Items.Where(x => !string.IsNullOrWhiteSpace(x.Title)).Select(x => x.Title!).ToList() : SiteWidgets.GuestQualifications(b);
                 <section id="@Anchor(b)" class="@SecClass(b)" style="@SecStyle(b)">
                     <div class="sp-wrap sp-about @(b.Variant == "right" ? "sp-about-right" : "") wp-reveal">
                         <div class="sp-about-media">
@@ -378,16 +416,16 @@
                         </div>
                         <div class="sp-about-body">
                             @Head(b, center: false)
-                            @foreach (var p in Paragraphs(b.Text))
+                            @foreach (var p in Paragraphs(ShowSamples ? b.Text : SiteWidgets.GuestAboutText(b)))
                             {
                                 <p>@p</p>
                             }
-                            @if (b.Items.Count > 0 && !HideSample(b))
+                            @if (quals.Count > 0)
                             {
                                 <div class="sp-chips">
-                                    @foreach (var it in b.Items.Where(x => !string.IsNullOrWhiteSpace(x.Title)))
+                                    @foreach (var q in quals)
                                     {
-                                        <span><i class="bi bi-patch-check-fill"></i>@it.Title</span>
+                                        <span><i class="bi bi-patch-check-fill"></i>@q</span>
                                     }
                                 </div>
                             }
@@ -448,7 +486,7 @@
                 <section id="@Anchor(b)" class="@SecClass(b)" style="@SecStyle(b)">
                     <div class="sp-wrap">
                         @Head(b)
-                        <div class="sp-prices wp-reveal">
+                        <div class="sp-prices wp-reveal" data-enhance-nav="false">
                             @if (live)
                             {
                                 var featured = Offers.Any(o => o.IsFeatured);
@@ -466,7 +504,7 @@
                                             @if (!string.IsNullOrWhiteSpace(o.Description)) { <li><i class="bi bi-check2"></i>@o.Description</li> }
                                             <li><i class="bi bi-check2"></i>Rezerwacja i płatność online</li>
                                         </ul>
-                                        <a href="/packages" class="sp-btn @(hot ? "sp-btn-primary" : "sp-btn-ghost") sp-btn-block">Wybieram</a>
+                                        <a href="@PackageUrl(o.Id)" class="sp-btn @(hot ? "sp-btn-primary" : "sp-btn-ghost") sp-btn-block">Wybieram</a>
                                     </article>
                                 }
                             }
@@ -500,17 +538,18 @@
                         @Head(b)
                         @if (Slots.Count > 0)
                         {
-                            <div class="sp-slots wp-reveal">
+                            @* Pełne przejście (bez „enhanced navigation”): inaczej strona rezerwacji startowała ze starym adresem i nie znała wybranej godziny. *@
+                            <div class="sp-slots wp-reveal" data-enhance-nav="false">
                                 @foreach (var (day, i) in Slots.Take(5).Select((x, i) => (x, i)))
                                 {
                                     <div class="sp-slot-day sp-stagger" style="--i:@i">
                                         <div class="sp-slot-date"><b>@day.Date.ToString("ddd", Pl)</b><span>@day.Date.ToString("d MMM", Pl)</span></div>
                                         <div class="sp-slot-times">
-                                            @foreach (var s in day.Slots.Take(4))
+                                            @foreach (var s in SiteLinks.Spread(day.Slots, 4))
                                             {
-                                                <a href="/book">@s.Label</a>
+                                                <a href="@SiteLinks.Slot(s.Start, IsClient)" aria-label="@day.Date.ToString("d MMMM", Pl), @s.Label">@s.Label</a>
                                             }
-                                            @if (day.Slots.Count > 4) { <a href="/book" class="sp-slot-more">+@(day.Slots.Count - 4)</a> }
+                                            @if (day.Slots.Count > 4) { <a href="@SiteLinks.Day(day.Date, IsClient)" class="sp-slot-more" aria-label="Więcej godzin, @day.Date.ToString("d MMMM", Pl)">Więcej godzin</a> }
                                         </div>
                                     </div>
                                 }
@@ -520,8 +559,8 @@
                         else
                         {
                             <div class="sp-slots-empty">
-                                <p>W tej chwili terminy uzupełniają się na bieżąco. Zostaw kontakt, a znajdziemy godzinę dla Ciebie.</p>
-                                <a href="/book" class="sp-btn sp-btn-primary">Zapytaj o termin</a>
+                                <p>Na najbliższe dni nie ma wolnych godzin.@(LeadVisible ? " Zostaw kontakt, a znajdziemy termin dla Ciebie." : "")</p>
+                                <a href="@(LeadVisible ? "#" + SiteLinks.LeadAnchor : "/book")" class="sp-btn sp-btn-primary">Zapytaj o termin</a>
                             </div>
                         }
                     </div>
@@ -624,28 +663,36 @@
                 break;
 
             case "contact":
+                var form = LeadVisible && b == _shown.First(x => x.Type == "contact"); // jeden formularz na stronie
+                var contacts = b.Items.Where(x => !HideSample(b) || !SiteWidgets.IsPlaceholderContact(x)).ToList();
                 <section id="@Anchor(b)" class="@SecClass(b)" style="@SecStyle(b)">
                     <div class="sp-wrap">
                         @Head(b)
                         @if (!string.IsNullOrWhiteSpace(b.Text)) { <p class="sp-lead sp-center">@b.Text</p> }
-                        <div class="sp-contacts wp-reveal">
-                            @foreach (var (it, i) in b.Items.Where(x => !HideSample(b) || !SiteWidgets.IsPlaceholderContact(x)).Select((x, i) => (x, i)))
+                        <div class="@(form ? "sp-contact-split" : null)">
+                            @if (form) { @LeadBox }
+                            @if (contacts.Count > 0)
                             {
-                                var href = string.IsNullOrWhiteSpace(it.Url) ? null : Safe(it.Url);
-                                @if (href is not null)
-                                {
-                                    <a class="sp-contact sp-stagger" style="--i:@i" href="@href" target="@(External(href) ? "_blank" : null)" rel="@(External(href) ? "noopener" : null)">
-                                        <span class="sp-contact-ic"><i class="bi @(it.Icon ?? "bi-link-45deg")"></i></span>
-                                        <span><small>@it.Title</small><b>@it.Value</b></span>
-                                    </a>
-                                }
-                                else
-                                {
-                                    <div class="sp-contact sp-stagger" style="--i:@i">
-                                        <span class="sp-contact-ic"><i class="bi @(it.Icon ?? "bi-info-circle")"></i></span>
-                                        <span><small>@it.Title</small><b>@it.Value</b></span>
-                                    </div>
-                                }
+                                <div class="sp-contacts wp-reveal">
+                                    @foreach (var (it, i) in contacts.Select((x, i) => (x, i)))
+                                    {
+                                        var href = string.IsNullOrWhiteSpace(it.Url) ? null : Safe(it.Url);
+                                        @if (href is not null)
+                                        {
+                                            <a class="sp-contact sp-stagger" style="--i:@i" href="@href" target="@(External(href) ? "_blank" : null)" rel="@(External(href) ? "noopener" : null)">
+                                                <span class="sp-contact-ic"><i class="bi @(it.Icon ?? "bi-link-45deg")"></i></span>
+                                                <span><small>@it.Title</small><b>@it.Value</b></span>
+                                            </a>
+                                        }
+                                        else
+                                        {
+                                            <div class="sp-contact sp-stagger" style="--i:@i">
+                                                <span class="sp-contact-ic"><i class="bi @(it.Icon ?? "bi-info-circle")"></i></span>
+                                                <span><small>@it.Title</small><b>@it.Value</b></span>
+                                            </div>
+                                        }
+                                    }
+                                </div>
                             }
                         </div>
                     </div>

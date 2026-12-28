@@ -597,9 +597,10 @@
                                 }
                                 @if (About is { } about)
                                 {
+                                    <PTScheduler.Web.Components.Site.AboutQuestions @key="about.Id" Block="about" OnApplied="SaveSiteDraftAsync" />
                                     <div class="wz-field mb-2">
                                         <label class="form-label" for="wz-about">O Tobie</label>
-                                        <textarea id="wz-about" class="form-control" rows="4" maxlength="1200" @onchange="e => SiteEditAsync(() => SetAboutText(about, Val(e)))">@about.Text</textarea>
+                                        <textarea id="wz-about" class="form-control" rows="4" maxlength="1200" placeholder="Kilka zdań o sobie. Bez nich ta część strony jest ukryta dla klientów." @onchange="e => SiteEditAsync(() => SetAboutText(about, Val(e)))">@(SiteWidgets.IsSampleAbout(about) ? null : about.Text)</textarea>
                                     </div>
                                     <div class="wz-field mb-2">
                                         <label class="form-label" for="wz-quals">Kwalifikacje <span class="text-muted fw-normal">(po przecinku, opcjonalnie)</span></label>
@@ -2098,12 +2099,13 @@
 
     private static string? Val(ChangeEventArgs e) => string.IsNullOrWhiteSpace(e.Value?.ToString()) ? null : e.Value!.ToString()!.Trim();
 
-    private static string Quals(SiteBlock about) => about.Sample ? "" : string.Join(", ", about.Items.Select(i => i.Title).Where(t => !string.IsNullOrWhiteSpace(t)));
+    private static string Quals(SiteBlock about) => string.Join(", ", SiteWidgets.GuestQualifications(about));
 
     /// <summary>Własny tekst „O mnie” zdejmuje przykład — razem z przykładowymi certyfikatami z szablonu.</summary>
     private static void SetAboutText(SiteBlock about, string? text)
     {
         if (about.Sample) about.Items = [];
+        else if (SiteWidgets.IsSampleAbout(about)) about.Items = SiteWidgets.GuestQualifications(about).Select(q => new SiteBlockItem { Title = q }).ToList();
         about.Text = text;
         about.Sample = false;
     }
