@@ -54,7 +54,8 @@ public class MarketingHubTests
     {
         var order = Enum.GetValues<MarketingHub.TodoKind>().OrderBy(MarketingHub.Order).ToList();
         order[0].Should().Be(MarketingHub.TodoKind.Problem);
-        order[1].Should().Be(MarketingHub.TodoKind.Post);
+        order[1].Should().Be(MarketingHub.TodoKind.Undelivered, "osoba, która napisała DEMO, czeka na link");
+        order[2].Should().Be(MarketingHub.TodoKind.Post);
         MarketingHub.Order(MarketingHub.TodoKind.Comment).Should().BeLessThan(MarketingHub.Order(MarketingHub.TodoKind.Campaign));
     }
 

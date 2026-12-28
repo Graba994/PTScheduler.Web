@@ -911,32 +911,86 @@ public class InstagramService(
         var added = 0;
         try
         {
-            foreach (var mediaId in recent)
-            {
-                var comments = await client.CommentsAsync(token!, mediaId, ct);
-                var ids = comments.Select(c => c.Id).ToList();
-                var known = await db.InstagramComments.Where(c => ids.Contains(c.Id)).ToDictionaryAsync(c => c.Id, ct);
-                foreach (var c in comments)
-                {
-                    var own = string.Equals(c.Username, a!.Username, StringComparison.OrdinalIgnoreCase);
-                    if (known.TryGetValue(c.Id, out var row)) { row.Hidden = c.Hidden; continue; }
-                    db.InstagramComments.Add(new InstagramComment
-                    {
-                        Id = c.Id, MediaId = mediaId, ParentId = c.ParentId, Username = c.Username, Text = c.Text, At = c.At, Hidden = c.Hidden,
-                        IsOwn = own, Done = own
-                    });
-                    if (!own) added++;
-                }
-                // Wątek z naszą odpowiedzią = obsłużony.
-                var answered = comments.Where(c => c.ParentId is not null && string.Equals(c.Username, a!.Username, StringComparison.OrdinalIgnoreCase)).Select(c => c.ParentId!).ToHashSet();
-                foreach (var row in db.ChangeTracker.Entries<InstagramComment>().Select(e => e.Entity).Where(x => answered.Contains(x.Id))) row.Done = true;
-                foreach (var row in known.Values.Where(x => answered.Contains(x.Id))) row.Done = true;
-            }
-            await db.SaveChangesAsync(ct);
+            foreach (var mediaId in recent) added += await StoreCommentsAsync(db, token!, a!.Username, mediaId, ct);
         }
         catch (InstagramApiException ex) { return (added, ex.Message); }
         if (added > 0 && (await AutopilotAsync()).CommentMode == "auto") await AutoReplyAsync(ct);
         return (added, null);
+    }
+
+    /// <summary>Ile stron po 50 komentarzy czytamy najwyżej, gdy pod rolką przybyło ich dużo naraz.</summary>
+    private const int MaxCommentPages = 6;
+
+    /// <summary>Komentarze jednego posta. Dalsze strony tylko wtedy, gdy cała poprzednia była nowa — przy popularnej rolce nic nie ucieka, a zwykle wystarcza jedno zapytanie.</summary>
+    private async Task<int> StoreCommentsAsync(PortalDbContext db, string token, string username, string mediaId, CancellationToken ct)
+    {
+        var added = 0;
+        string? after = null;
+        var seen = new HashSet<string>();
+        for (var page = 0; page < MaxCommentPages; page++)
+        {
+            var (comments, next) = await client.CommentsPageAsync(token, mediaId, after, ct);
+            comments = comments.Where(c => seen.Add(c.Id)).ToList();
+            var ids = comments.Select(c => c.Id).ToList();
+            var known = await db.InstagramComments.Where(c => ids.Contains(c.Id)).ToDictionaryAsync(c => c.Id, ct);
+            foreach (var c in comments)
+            {
+                var own = string.Equals(c.Username, username, StringComparison.OrdinalIgnoreCase);
+                if (known.TryGetValue(c.Id, out var row)) { row.Hidden = c.Hidden; continue; }
+                db.InstagramComments.Add(new InstagramComment
+                {
+                    Id = c.Id, MediaId = mediaId, ParentId = c.ParentId, Username = c.Username, Text = c.Text, At = c.At, Hidden = c.Hidden,
+                    IsOwn = own, Done = own
+                });
+                if (!own) added++;
+            }
+            // Wątek z naszą odpowiedzią = obsłużony.
+            var answered = comments.Where(c => c.ParentId is not null && string.Equals(c.Username, username, StringComparison.OrdinalIgnoreCase)).Select(c => c.ParentId!).ToHashSet();
+            foreach (var row in db.ChangeTracker.Entries<InstagramComment>().Select(e => e.Entity).Where(x => answered.Contains(x.Id))) row.Done = true;
+            await db.SaveChangesAsync(ct);
+            if (next is null || known.Count > 0 || comments.Count == 0) break;
+            after = next;
+        }
+        return added;
+    }
+
+    /// <summary>
+    /// Szybkie sprawdzenie między pełnymi przebiegami: jedno zapytanie o ostatnie posty, a komentarze tylko tam, gdzie zmieniła się ich liczba.
+    /// Widzi też rolkę wrzuconą ręcznie z telefonu. <paramref name="counts"/> pamięta liczby między przebiegami.
+    /// </summary>
+    /// <returns>False, gdy Meta odrzuciła zapytanie — wtedy warto zrobić dłuższą przerwę.</returns>
+    public async Task<bool> SyncFreshCommentsAsync(IDictionary<string, int> counts, CancellationToken ct = default)
+    {
+        var added = 0;
+        var ok = true;
+        var (a, token, error) = await ConnectedAsync();
+        if (error is null)
+        {
+            try
+            {
+                var since = DateTime.UtcNow.AddDays(-PTScheduler.Portal.Services.Social.DmService.PrivateReplyDays);
+                await using var db = await dbFactory.CreateDbContextAsync(ct);
+                foreach (var m in (await client.MediaAsync(token!, a!.IgUserId, 10, ct)).Where(m => m.ProductType != "STORY" && m.Timestamp > since))
+                {
+                    if (counts.TryGetValue(m.Id, out var before) ? before == m.Comments : m.Comments == 0) continue;
+                    if (!await db.InstagramMedia.AnyAsync(x => x.Id == m.Id, ct))
+                        db.InstagramMedia.Add(new InstagramMedia
+                        {
+                            Id = m.Id, MediaType = m.MediaType, ProductType = m.ProductType, Caption = m.Caption, Permalink = m.Permalink,
+                            ThumbnailUrl = m.MediaType == "VIDEO" ? m.ThumbnailUrl ?? m.MediaUrl : m.MediaUrl ?? m.ThumbnailUrl,
+                            PostedAt = m.Timestamp, Likes = m.Likes, Comments = m.Comments,
+                            PostId = await db.InstagramPosts.Where(p => p.IgMediaId == m.Id).Select(p => (int?)p.Id).FirstOrDefaultAsync(ct)
+                        });
+                    added += await StoreCommentsAsync(db, token!, a.Username, m.Id, ct);
+                    counts[m.Id] = m.Comments;
+                }
+            }
+            catch (InstagramApiException ex) { ok = false; logger.LogInformation("Szybkie sprawdzenie komentarzy (Instagram): {Message}", ex.Message); }
+        }
+        var (fb, fbError) = await social.SyncFreshCommentsAsync(counts, ct);
+        if (added > 0 && (await AutopilotAsync()).CommentMode == "auto") await AutoReplyAsync(ct);
+        if (added + fb > 0) logger.LogInformation("Szybkie sprawdzenie komentarzy: {Count} nowych.", added + fb);
+        return ok && fbError is null;
     }
 
     public async Task<List<InstagramComment>> CommentsAsync(bool openOnly)
@@ -1206,7 +1260,7 @@ public class InstagramService(
             .Where(p => (p.Status == InstagramPostStatus.Scheduled || p.Status == InstagramPostStatus.ToApprove) && p.ScheduledAt != null)
             .OrderBy(p => p.ScheduledAt).Take(4).ToListAsync();
         await AttachAssetsAsync(db, next);
-        var open = await db.InstagramComments.CountAsync(c => !c.Done && !c.Hidden && !c.IsOwn);
+        var open = await db.InstagramComments.CountAsync(c => !c.Done && !c.Hidden && !c.IsOwn && (c.RuleId == null || c.PrivateReplyAt != null)); // te z reguły obsługuje DmService
         var lastPublished = allMedia.Where(m => m.ProductType != "STORY").Select(m => (DateTime?)m.PostedAt).FirstOrDefault();
         var ap = await AutopilotAsync();
 
@@ -1287,12 +1341,16 @@ public class InstagramService(
 }
 
 /// <summary>
-/// W tle: co minutę publikacja zaplanowanych, co 15 min komentarze, co 3 h statystyki,
+/// W tle: co minutę publikacja zaplanowanych, co 15 min komentarze (gdy działa reguła „komentarz → wiadomość”, świeże posty co 2 min), co 3 h statystyki,
 /// raz dziennie (od 7:00) odnowienie tokenu i autopilot.
 /// </summary>
 public class InstagramBackgroundService(IServiceScopeFactory scopes, ILogger<InstagramBackgroundService> logger) : BackgroundService
 {
-    private DateTime _comments = DateTime.MinValue, _sync = DateTime.MinValue, _dm = DateTime.MinValue, _ads = DateTime.MinValue;
+    /// <summary>Co ile zaglądamy pod świeże posty, gdy działa reguła „komentarz → wiadomość”. Trochę mniej niż 2 min, bo pętla budzi się co minutę.</summary>
+    private static readonly TimeSpan FreshEvery = TimeSpan.FromSeconds(110);
+
+    private readonly Dictionary<string, int> _commentCounts = [];
+    private DateTime _fresh = DateTime.MinValue, _comments = DateTime.MinValue, _sync = DateTime.MinValue, _dm = DateTime.MinValue, _ads = DateTime.MinValue;
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -1312,7 +1370,13 @@ public class InstagramBackgroundService(IServiceScopeFactory scopes, ILogger<Ins
                     var now = DateTime.UtcNow;
                     if (hasIg && now - _sync > TimeSpan.FromHours(3)) { _sync = now; await ig.SyncAsync(ct); }
                     var dm = scope.ServiceProvider.GetRequiredService<PTScheduler.Portal.Services.Social.DmService>();
-                    if (now - _comments > TimeSpan.FromMinutes(15)) { _comments = now; await ig.SyncCommentsAsync(ct); await dm.ApplyRulesAsync(ct); }
+                    if (now - _comments > TimeSpan.FromMinutes(15)) { _comments = _fresh = now; await ig.SyncCommentsAsync(ct); await dm.ApplyRulesAsync(ct); }
+                    else if (now - _fresh > FreshEvery && await dm.HasRulesAsync())
+                    {
+                        // Po odmowie Meta (np. limit zapytań) czekamy na pełny przebieg, ale zaległe wiadomości i tak próbujemy wysłać.
+                        _fresh = await ig.SyncFreshCommentsAsync(_commentCounts, ct) ? now : now.AddMinutes(13);
+                        await dm.ApplyRulesAsync(ct);
+                    }
                     if (now - _dm > TimeSpan.FromMinutes(5))
                     {
                         _dm = now;

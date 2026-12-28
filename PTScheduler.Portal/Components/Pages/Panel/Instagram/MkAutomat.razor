@@ -36,7 +36,7 @@
             {
                 <p class="small mt-2 mb-0">
                     <span class="pp-chip pp-tone-@(rule.Enabled ? "ok" : "muted")">@(rule.Enabled ? "reguła działa" : "reguła wyłączona")</span>
-                    <span class="ms-2">Link wysłany @rule.Uses @(rule.Uses == 1 ? "raz" : "razy") · tekst wiadomości zmienisz w <a href="/panel/marketing?t=wiadomosci">Rozmowy → Wiadomości</a>.</span>
+                    <span class="ms-2">Link wysłany @rule.Uses @(rule.Uses == 1 ? "raz" : "razy")@(_demo.Undelivered > 0 ? $", nie dotarł do {_demo.Undelivered} {MarketingHub.Pl(_demo.Undelivered, "osoby", "osób", "osób")} (powód w „Dziś”)" : "") · nowe komentarze sprawdzam co 2 minuty · tekst wiadomości zmienisz w <a href="/panel/marketing?t=wiadomosci">Rozmowy → Wiadomości</a>.</span>
                 </p>
             }
         </div>

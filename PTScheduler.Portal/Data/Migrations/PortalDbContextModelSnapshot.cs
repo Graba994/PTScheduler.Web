@@ -1739,6 +1739,19 @@ namespace PTScheduler.Portal.Data.Migrations
                     b.Property<DateTime?>("PrivateReplyAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("ReplyError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<bool>("ReplyNeedsYou")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("ReplyNextAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("ReplyTries")
+                        .HasColumnType("integer");
+
                     b.Property<int?>("RuleId")
                         .HasColumnType("integer");
 

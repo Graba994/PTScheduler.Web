@@ -357,59 +357,168 @@ public partial class DmService(
     public static bool Matches(string comment, string keyword) =>
         Regex.IsMatch(comment ?? "", $@"(?<![\p{{L}}\p{{N}}]){Regex.Escape(keyword)}(?![\p{{L}}\p{{N}}])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    /// <summary>Jeden przebieg naraz: tło i przycisk w panelu nie wyślą tej samej osobie dwóch wiadomości.</summary>
+    private static readonly SemaphoreSlim RulesGate = new(1, 1);
+
+    public async Task<bool> HasRulesAsync()
+    {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        return await db.CommentRules.AnyAsync(r => r.Enabled);
+    }
+
     /// <summary>
     /// Nowe komentarze ze słowem-kluczem → prywatna wiadomość do autora (+ opcjonalna odpowiedź pod komentarzem).
     /// Tylko komentarze po utworzeniu reguły i nie starsze niż 7 dni; jeden komentarz — jedna wiadomość.
+    /// Nieudane próby wracają do kolejki (<see cref="AfterError"/>), a te, które wymagają człowieka, widać w „Dziś”.
     /// </summary>
     public async Task<int> ApplyRulesAsync(CancellationToken ct = default)
+    {
+        await RulesGate.WaitAsync(ct);
+        try { return await RunRulesAsync(ct); }
+        finally { RulesGate.Release(); }
+    }
+
+    private async Task<int> RunRulesAsync(CancellationToken ct)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var rules = await db.CommentRules.Where(r => r.Enabled).ToListAsync(ct);
         if (rules.Count == 0) return 0;
+        var now = DateTime.UtcNow;
+        var since = now.AddDays(-PrivateReplyDays);
+
+        // 1. Przypisanie: wszystkie nowe komentarze ze słowem-kluczem od razu trafiają do kolejki reguły (asystent AI już ich nie rusza).
         var oldest = rules.Min(r => r.CreatedAt);
-        var since = DateTime.UtcNow.AddDays(-PrivateReplyDays);
-        var comments = await db.InstagramComments
+        var fresh = await db.InstagramComments.AsNoTracking()
             .Where(c => !c.IsOwn && !c.Hidden && c.PrivateReplyAt == null && c.RuleId == null && c.At >= since && c.At >= oldest)
-            .OrderBy(c => c.At).Take(200).ToListAsync(ct);
+            .Select(c => new { c.Id, c.Text, c.At }).ToListAsync(ct);
+        var matched = fresh.Select(c => (c.Id, Rule: rules.FirstOrDefault(r => c.At >= r.CreatedAt && Matches(c.Text, r.Keyword))?.Id))
+            .Where(x => x.Rule is not null).ToDictionary(x => x.Id, x => x.Rule);
+        if (matched.Count > 0)
+        {
+            var ids = matched.Keys.ToList();
+            foreach (var c in await db.InstagramComments.Where(c => ids.Contains(c.Id)).ToListAsync(ct)) (c.RuleId, c.Done) = (matched[c.Id], false);
+            await db.SaveChangesAsync(ct);
+        }
+
+        // 2. Wysyłka: najpierw nowe osoby, potem ponowienia, których czas nadszedł.
+        var ruleIds = rules.Select(r => (int?)r.Id).ToList();
+        var queue = await db.InstagramComments
+            .Where(c => ruleIds.Contains(c.RuleId) && c.PrivateReplyAt == null && !c.IsOwn && !c.Hidden && !c.Done && c.At >= since
+                        && (c.ReplyTries == 0 || (c.ReplyNextAt != null && c.ReplyNextAt <= now)))
+            .OrderBy(c => c.ReplyTries).ThenBy(c => c.At).Take(MaxRulesPerRun).ToListAsync(ct);
+        if (queue.Count == 0) return 0;
         var boxes = await BoxesAsync();
         var linkIds = rules.Where(r => r.LinkId != null).Select(r => r.LinkId!.Value).ToList();
         var linkCodes = await db.TrackedLinks.AsNoTracking().Where(l => linkIds.Contains(l.Id)).ToDictionaryAsync(l => l.Id, l => l.Code, ct);
+        var down = new Dictionary<string, InstagramApiException>(); // skrzynka, do której w tym przebiegu nie ma sensu pukać dalej
         var sent = 0;
-        foreach (var c in comments)
+        foreach (var c in queue)
         {
-            if (sent >= MaxRulesPerRun) break;
-            var rule = rules.FirstOrDefault(r => c.At >= r.CreatedAt && Matches(c.Text, r.Keyword));
-            if (rule is null) continue;
-            var box = boxes.FirstOrDefault(b => b.Platform == c.Platform);
-            if (box is null) continue;
-            var text = rule.Message.Contains(LinkService.Placeholder, StringComparison.OrdinalIgnoreCase) && rule.LinkId is int lid && linkCodes.TryGetValue(lid, out var code)
-                ? Regex.Replace(rule.Message, Regex.Escape(LinkService.Placeholder), links.Url(code), RegexOptions.IgnoreCase)
-                : rule.Message;
-            c.RuleId = rule.Id;
-            try
+            var rule = rules.First(r => r.Id == c.RuleId);
+            var url = rule.LinkId is int lid && linkCodes.TryGetValue(lid, out var code) ? links.Url(code) : null;
+            var error = down.GetValueOrDefault(c.Platform);
+            if (error is null)
             {
-                await client.PrivateReplyAsync(box, c.Id, text, ct);
-                c.PrivateReplyAt = DateTime.UtcNow;
-                rule.Uses++;
-                sent++;
+                try
+                {
+                    var box = boxes.FirstOrDefault(b => b.Platform == c.Platform) ?? throw new InstagramApiException(NoBox, AccessCode);
+                    await client.PrivateReplyAsync(box, c.Id, url is null ? rule.Message : Regex.Replace(rule.Message, Regex.Escape(LinkService.Placeholder), url, RegexOptions.IgnoreCase), ct);
+                    rule.Uses++;
+                    sent++;
+                }
+                // Meta: ta osoba już dostała prywatną odpowiedź na ten komentarz (np. poprzednia próba doszła mimo przerwanego połączenia).
+                catch (InstagramApiException ex) when (ex.Code == AlreadyRepliedCode) { if (c.ReplyTries > 0) rule.Uses++; }
+                catch (InstagramApiException ex) { error = ex; }
             }
-            catch (InstagramApiException ex)
+            if (error is not null)
             {
-                // Np. minęło 7 dni albo osoba już dostała prywatną odpowiedź — nie ponawiamy.
-                logger.LogInformation("Reguła {Keyword}: prywatna odpowiedź nieudana: {Message}", rule.Keyword, ex.Message);
+                var f = AfterError(error, ++c.ReplyTries, c.At, now);
+                (c.ReplyError, c.ReplyNextAt, c.ReplyNeedsYou) = (f.Text.Length > 500 ? f.Text[..500] : f.Text, f.NextAt, f.NeedsYou);
+                if (f.NeedsYou || f.NextAt is null) c.Suggestion ??= PublicFallback(c.Platform, url);
+                if (f.StopsBox) down[c.Platform] = error;
+                logger.LogInformation("Reguła {Keyword}: prywatna odpowiedź nieudana (próba {Try}): {Message}", rule.Keyword, c.ReplyTries, error.Message);
+                await db.SaveChangesAsync(ct);
+                continue;
             }
+            c.PrivateReplyAt = DateTime.UtcNow;
+            (c.ReplyError, c.ReplyNextAt, c.ReplyNeedsYou, c.Suggestion) = (null, null, false, null);
+            c.Done = rule.PublicReply is not { Length: > 0 };
             await db.SaveChangesAsync(ct);
-            if (c.PrivateReplyAt is not null && rule.PublicReply is { Length: > 0 } pub)
+            if (rule.PublicReply is { Length: > 0 } pub)
             {
                 try { await ig.ReplyAsync(c.Id, pub); }
                 catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogInformation(ex, "Reguła {Keyword}: odpowiedź pod komentarzem nieudana.", rule.Keyword); }
             }
-            else if (c.PrivateReplyAt is not null)
-            {
-                await db.InstagramComments.Where(x => x.Id == c.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.Done, true), ct);
-            }
         }
         return sent;
+    }
+
+    private const int AlreadyRepliedCode = 10900, AccessCode = 10;
+    private const string NoBox = "Portal nie ma połączenia ze skrzynką wiadomości — połącz konto ponownie w zakładce Kanały.";
+
+    /// <param name="NextAt">Kiedy spróbować znowu; null — koniec prób.</param>
+    /// <param name="NeedsYou">Samo czekanie nie pomoże — właściciel musi coś zrobić.</param>
+    /// <param name="StopsBox">Błąd dotyczy całego konta (limit, token, sieć), więc w tym przebiegu nie pytamy o następne osoby.</param>
+    public sealed record Failure(string Text, DateTime? NextAt, bool NeedsYou, bool StopsBox);
+
+    /// <summary>
+    /// Co dalej po nieudanej wiadomości: chwilowe błędy ponawiamy szybko i coraz rzadziej, brak zgody Meta co godzinę (ruszy samo po naprawie),
+    /// odmowę dla konkretnej osoby trzy razy. Po 7 dniach od komentarza Meta i tak nie przyjmie wiadomości.
+    /// </summary>
+    public static Failure AfterError(InstagramApiException ex, int tries, DateTime commentAt, DateTime now)
+    {
+        static int Step(int[] minutes, int tries) => minutes[Math.Min(tries, minutes.Length) - 1];
+        var f = (ex.Code, ex.Subcode) switch
+        {
+            (_, 2534022) or (_, 2018278) => new Failure("Minął czas, w którym Meta pozwala wysłać wiadomość do tej osoby.", null, false, false),
+            (190, _) => new(ex.Message, now.AddMinutes(15), true, true),
+            (AccessCode, _) when ex.Message == NoBox => new(NoBox, now.AddMinutes(60), true, false),
+            (3 or 10 or (>= 200 and <= 299), _) => new("Meta nie pozwala Portalowi wysłać wiadomości do tej osoby. Połącz konto ponownie ze zgodą na wiadomości, a jeśli to nie pomoże, aplikacja w Meta potrzebuje rozszerzonego dostępu do wiadomości.",
+                now.AddMinutes(60), true, false),
+            (null or 1 or 2 or 4 or 17 or 32 or 341 or 613, _) => new(ex.Message, now.AddMinutes(Step([2, 5, 15, 60, 180, 360], tries)), false, true),
+            _ => new($"Meta nie przyjęła wiadomości do tej osoby: {ex.Message}", tries > 3 ? null : now.AddMinutes(Step([30, 360, 1440], tries)), false, false),
+        };
+        return f.NextAt is { } next && next > commentAt.AddDays(PrivateReplyDays) ? f with { NextAt = null } : f;
+    }
+
+    /// <summary>Gotowa odpowiedź pod komentarzem, gdy wiadomość nie dochodzi — wysyła ją człowiek jednym kliknięciem.</summary>
+    public static string PublicFallback(string platform, string? url) =>
+        "Nie mogę wysłać Ci wiadomości 🙈 " + (platform == "facebook" && url is not null ? $"Link jest tutaj: {url}" : "Link znajdziesz w naszym bio. Możesz też napisać do nas, a podeślę go od razu.");
+
+    /// <summary>Od której nieudanej próby pokazujemy chwilowy błąd (pierwsze trzy to około 20 minut — zwykle mija samo).</summary>
+    public const int ShowAfterTries = 4;
+
+    /// <summary>Osoby, do których wiadomość z reguły nie dotarła i trzeba o tym wiedzieć (ostatnie 14 dni).</summary>
+    public async Task<List<InstagramComment>> UndeliveredAsync()
+    {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        var since = DateTime.UtcNow.AddDays(-2 * PrivateReplyDays);
+        return await db.InstagramComments.AsNoTracking()
+            .Where(c => c.RuleId != null && c.PrivateReplyAt == null && c.ReplyTries > 0 && !c.Done && !c.Hidden && c.At >= since
+                        && (c.ReplyNeedsYou || c.ReplyNextAt == null || c.ReplyTries >= ShowAfterTries))
+            .OrderByDescending(c => c.At).ToListAsync();
+    }
+
+    /// <summary>„Spróbuj ponownie”: wszystkie niedostarczone wracają do kolejki od razu. Komentarzy starszych niż 7 dni Meta już nie przyjmie.</summary>
+    public async Task<(int Sent, List<InstagramComment> Left)> RetryAsync(CancellationToken ct = default)
+    {
+        var ids = (await UndeliveredAsync()).Select(c => c.Id).ToList();
+        await using (var db = await dbFactory.CreateDbContextAsync(ct))
+        {
+            var now = DateTime.UtcNow;
+            var since = now.AddDays(-PrivateReplyDays);
+            foreach (var c in await db.InstagramComments.Where(c => ids.Contains(c.Id) && c.At >= since).ToListAsync(ct)) c.ReplyNextAt = now;
+            await db.SaveChangesAsync(ct);
+        }
+        var sent = 0;
+        // Partiami po MaxRulesPerRun, dopóki coś dochodzi.
+        for (var i = 0; i < 5; i++)
+        {
+            var n = await ApplyRulesAsync(ct);
+            sent += n;
+            if (n < MaxRulesPerRun) break;
+        }
+        return (sent, await UndeliveredAsync());
     }
 
     // ── Porządki ─────────────────────────────────────────────────────

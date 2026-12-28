@@ -17,7 +17,7 @@
     <div class="pp-card"><div class="pp-empty">
         <i class="bi bi-chat-heart"></i>
         <div class="pp-empty-title">@(_open ? "Wszystko obsłużone" : "Brak komentarzy")</div>
-        <p>Komentarze pod ostatnimi 15 postami pobieram co 15 minut. Szybka odpowiedź (w ciągu godziny) podbija zasięg posta.</p>
+        <p>Komentarze pod ostatnimi 15 postami pobieram co 15 minut, a gdy działa reguła „komentarz → wiadomość”, świeże posty co 2 minuty. Szybka odpowiedź (w ciągu godziny) podbija zasięg posta.</p>
     </div></div>
 }
 else
@@ -40,10 +40,15 @@ else
                         @if (comment.ParentId is not null) { <span class="pp-chip">odpowiedź w wątku</span> }
                         @if (comment.Hidden) { <span class="pp-chip pp-tone-muted">ukryty</span> }
                         @if (comment.PrivateReplyAt is not null) { <span class="pp-chip pp-tone-ok" title="Reguła „komentarz → wiadomość”"><i class="bi bi-envelope-check me-1"></i>wiadomość wysłana</span> }
+                        else if (comment.Undelivered) { <span class="pp-chip pp-tone-warn"><i class="bi bi-envelope-x me-1"></i>wiadomość nie dotarła</span> }
                         @if (comment.Done && !comment.Hidden) { <span class="pp-chip pp-tone-ok">obsłużony</span> }
                         @if (InstagramRules.IsSimplePraise(comment.Text)) { <span class="pp-chip pp-tone-info" title="Krótka pochwała — autopilot może na nią odpowiedzieć sam">pochwała</span> }
                     </div>
                     <div class="ig-comment-text">@comment.Text</div>
+                    @if (comment.Undelivered && !comment.Done)
+                    {
+                        <div class="small text-muted mt-1">@comment.ReplyError @(comment.ReplyNextAt is { } next ? $"Następna próba: {IgUi.When(next)}." : "Portal już nie ponawia — odpisz pod komentarzem.")</div>
+                    }
                     @if (!comment.Done)
                     {
                         <textarea class="form-control form-control-sm mt-2" rows="2" placeholder="Twoja odpowiedź…" value="@(_drafts.GetValueOrDefault(comment.Id) ?? comment.Suggestion)"

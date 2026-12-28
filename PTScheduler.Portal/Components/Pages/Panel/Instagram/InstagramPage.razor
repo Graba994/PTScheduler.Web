@@ -189,7 +189,7 @@ else
     private int CountOf(string tab) => tab switch
     {
         "plan" => _toApprove,
-        "komentarze" => _openComments,
+        "komentarze" => _openComments + _lost,
         "wiadomosci" => _openDms,
         "filmy" => _filmsWaiting,
         _ => 0
@@ -197,14 +197,14 @@ else
 
     private int AreaCount(string area) => area switch
     {
-        "dzis" => _toApprove + _openComments + _openDms + _filmsWaiting,
-        "rozmowy" => _openComments + _openDms,
+        "dzis" => _toApprove + _openComments + _openDms + _filmsWaiting + Math.Min(_lost, 1), // „link nie dotarł” to jedna pozycja
+        "rozmowy" => _openComments + _lost + _openDms,
         _ => 0
     };
 
     private string _tab = "dzis";
     private int? _postId;
-    private int _toApprove, _openComments, _openDms, _filmsWaiting, _ver;
+    private int _toApprove, _openComments, _openDms, _filmsWaiting, _lost, _ver;
     private string _automat = LaunchAgent.Off;
     private bool _create;
     private string? _flash;
@@ -225,6 +225,7 @@ else
         _toApprove = o.ToApprove;
         _openComments = o.OpenComments;
         _openDms = await Dm.OpenCountAsync();
+        _lost = (await Dm.UndeliveredAsync()).Count;
         _filmsWaiting = await Hub.FilmsWaitingAsync();
         _automat = await Hub.AutomatAsync();
     }

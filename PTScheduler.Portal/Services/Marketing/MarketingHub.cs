@@ -27,7 +27,7 @@ public class MarketingHub(
     // ── Kolejka ──────────────────────────────────────────────────────
 
     /// <summary>Rodzaj sprawy — decyduje o przycisku w kolejce.</summary>
-    public enum TodoKind { Post, Script, Video, Publish, Comment, Messages, Campaign, Group, Problem, Similar }
+    public enum TodoKind { Post, Script, Video, Publish, Comment, Messages, Campaign, Group, Problem, Similar, Undelivered }
 
     /// <summary>Jedna sprawa do załatwienia. <paramref name="Key"/> — id posta, filmu, kampanii, komentarza albo zakładka.</summary>
     public sealed record Todo(TodoKind Kind, string Key, string Title, string Detail, string? Suggestion = null, InstagramPost? Post = null, StudioVideo? Video = null);
@@ -73,8 +73,12 @@ public class MarketingHub(
         var drafts = await ig.PostsAsync(q => q.Where(p => p.Status == InstagramPostStatus.ToApprove).OrderBy(p => p.ScheduledAt).Take(20));
         todo.AddRange(drafts.Select(p => new Todo(TodoKind.Post, p.Id.ToString(), PostName(p), PostLine(p), Post: p)));
 
-        // Komentarze — z gotową odpowiedzią, jeśli AI już ją przygotowało.
-        var comments = (await ig.CommentsAsync(openOnly: true)).Where(c => c.ParentId is null).OrderByDescending(c => c.At).Take(MaxComments).ToList();
+        // Ktoś napisał DEMO, a wiadomość z linkiem nie doszła — jedna pozycja na wszystkich.
+        if (await dm.UndeliveredAsync() is { Count: > 0 } lost)
+            todo.Add(new(TodoKind.Undelivered, "wiadomosci-z-regul", UndeliveredTitle(lost.Count), UndeliveredLine(lost)));
+
+        // Komentarze — z gotową odpowiedzią, jeśli AI już ją przygotowało. Te z reguły „komentarz → wiadomość” obsługuje reguła.
+        var comments = (await ig.CommentsAsync(openOnly: true)).Where(c => c.ParentId is null && (c.RuleId is null || c.PrivateReplyAt is not null)).OrderByDescending(c => c.At).Take(MaxComments).ToList();
         todo.AddRange(comments.Select(c => new Todo(TodoKind.Comment, c.Id, $"@{c.Username}", c.Text, c.Suggestion)));
 
         var dms = await dm.OpenCountAsync();
@@ -117,16 +121,42 @@ public class MarketingHub(
     public static int Order(TodoKind k) => k switch
     {
         TodoKind.Problem => 0,
-        TodoKind.Post => 1,
-        TodoKind.Script => 2,
-        TodoKind.Video => 3,
-        TodoKind.Publish => 4,
-        TodoKind.Comment => 5,
-        TodoKind.Messages => 6,
-        TodoKind.Campaign => 7,
-        TodoKind.Similar => 8,
-        _ => 9
+        TodoKind.Undelivered => 1,
+        TodoKind.Post => 2,
+        TodoKind.Script => 3,
+        TodoKind.Video => 4,
+        TodoKind.Publish => 5,
+        TodoKind.Comment => 6,
+        TodoKind.Messages => 7,
+        TodoKind.Campaign => 8,
+        TodoKind.Similar => 9,
+        _ => 10
     };
+
+    public static string UndeliveredTitle(int n) => $"Wiadomość z linkiem nie dotarła do {n} {Pl(n, "osoby", "osób", "osób")}";
+
+    /// <summary>Kto czeka i dlaczego (najczęstszy powód).</summary>
+    public static string UndeliveredLine(IReadOnlyList<InstagramComment> lost)
+    {
+        var names = lost.Select(c => c.Username).Where(u => u.Length > 0).Distinct().Take(3).Select(u => "@" + u).ToList();
+        var more = lost.Count - names.Count;
+        var who = names.Count == 0 ? "" : string.Join(", ", names) + (more > 0 ? $" i {more} {Pl(more, "inna osoba", "inne osoby", "innych osób")}" : "") + ". ";
+        return who + lost.Where(c => c.ReplyError is not null).GroupBy(c => c.ReplyError!).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
+    }
+
+    /// <summary>Ponawia wszystkie niedostarczone wiadomości z reguł.</summary>
+    public async Task<(bool Ok, string Message)> RetryUndeliveredAsync()
+    {
+        var (sent, left) = await dm.RetryAsync();
+        if (left.Count == 0) return (true, $"Wysłane: {sent}");
+        return (false, sent > 0 ? $"Wysłane: {sent}. Nadal nie doszło: {left.Count}." : "Sprawdzone przed chwilą — nadal nie dochodzi.");
+    }
+
+    /// <summary>Koniec prób dla wszystkich z tej pozycji.</summary>
+    public async Task SkipUndeliveredAsync()
+    {
+        foreach (var c in await dm.UndeliveredAsync()) await ig.MarkDoneAsync(c.Id);
+    }
 
     public static string FilmName(StudioVideo v) =>
         v.TipKey is { } k && TipCatalog.Find(k) is { } tip ? $"Poradnik: {tip.Title}"
@@ -221,14 +251,15 @@ public class MarketingHub(
 
     // ── „Napisz DEMO w komentarzu” ───────────────────────────────────
 
-    public sealed record DemoState(bool On, CommentRule? Rule);
+    /// <param name="Undelivered">Do ilu osób wiadomość z reguły nie dotarła.</param>
+    public sealed record DemoState(bool On, CommentRule? Rule, int Undelivered = 0);
 
     /// <summary>Stan wezwania DEMO; przy włączonym — reguła powstaje od razu, jeśli jej jeszcze nie ma.</summary>
     public async Task<DemoState> DemoAsync()
     {
         var on = await settings.GetAsync(SiteSettingsService.Keys.MarketingDemoCta) != "false";
         if (on) await dm.EnsureDemoRuleAsync(await agent.PromoLineAsync());
-        return new(on, await dm.DemoRuleAsync());
+        return new(on, await dm.DemoRuleAsync(), on ? (await dm.UndeliveredAsync()).Count : 0);
     }
 
     /// <summary>Wezwanie DEMO w filmach i opisach; włączenie tworzy regułę (jeśli jej nie ma), wyłączenie wyłącza i regułę.</summary>

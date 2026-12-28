@@ -452,6 +452,62 @@ public class SocialService(
 
     // ── Komentarze i statystyki (Facebook, Threads) ──────────────────
 
+    private async Task<int> StoreCommentsAsync(PortalDbContext db, SocialChannel ch, string token, string postId, CancellationToken ct)
+    {
+        var added = 0;
+        var comments = await facebook.CommentsAsync(postId, token, ct);
+        var cids = comments.Select(c => c.Id).ToList();
+        var knownC = await db.InstagramComments.Where(c => cids.Contains(c.Id)).Select(c => c.Id).ToListAsync(ct);
+        foreach (var c in comments.Where(c => !knownC.Contains(c.Id)))
+        {
+            var own = c.Author == ch.Name;
+            db.InstagramComments.Add(new InstagramComment
+            {
+                Id = c.Id, Platform = "facebook", MediaId = postId, ParentId = c.ParentId, Username = Trim(c.Author, 64), Text = Trim(c.Text, 2200),
+                At = c.At, Hidden = c.Hidden, IsOwn = own, Done = own
+            });
+            if (!own) added++;
+        }
+        var answered = comments.Where(c => c.ParentId is not null && c.Author == ch.Name).Select(c => c.ParentId!).ToHashSet();
+        if (answered.Count > 0)
+            await db.InstagramComments.Where(c => answered.Contains(c.Id)).ExecuteUpdateAsync(u => u.SetProperty(c => c.Done, true), ct);
+        return added;
+    }
+
+    /// <summary>Szybkie sprawdzenie strony na Facebooku: jedno zapytanie o posty, komentarze tylko tam, gdzie zmieniła się ich liczba.</summary>
+    public async Task<(int New, string? Error)> SyncFreshCommentsAsync(IDictionary<string, int> counts, CancellationToken ct = default)
+    {
+        var added = 0;
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        foreach (var ch in await db.SocialChannels.AsNoTracking().Where(c => c.Platform == SocialPlatform.Facebook && c.Api && c.Enabled && c.Token != null && c.ExternalId != null).ToListAsync(ct))
+        {
+            if (Unprotect(ch.Token) is not { } token) continue;
+            try
+            {
+                var since = DateTime.UtcNow.AddDays(-DmService.PrivateReplyDays);
+                foreach (var p in (await facebook.PostsAsync(ch.ExternalId!, token, 10, ct)).Where(p => p.CreatedAt > since))
+                {
+                    if (counts.TryGetValue(p.Id, out var before) ? before == p.Comments : p.Comments == 0) continue;
+                    if (!await db.InstagramMedia.AnyAsync(m => m.Id == p.Id, ct))
+                        db.InstagramMedia.Add(new InstagramMedia
+                        {
+                            Id = p.Id, Platform = "facebook", MediaType = "FB_POST", Caption = p.Message, Permalink = p.Permalink, ThumbnailUrl = p.Picture,
+                            PostedAt = p.CreatedAt, Likes = p.Reactions, Comments = p.Comments, Shares = p.Shares
+                        });
+                    added += await StoreCommentsAsync(db, ch, token, p.Id, ct);
+                    await db.SaveChangesAsync(ct);
+                    counts[p.Id] = p.Comments;
+                }
+            }
+            catch (InstagramApiException ex)
+            {
+                logger.LogInformation("Szybkie sprawdzenie komentarzy (Facebook): {Message}", ex.Message);
+                return (added, ex.Message);
+            }
+        }
+        return (added, null);
+    }
+
     /// <summary>Ostatnie posty strony z reakcjami i komentarze pod nimi (do wspólnej skrzynki). Zwraca liczbę nowych komentarzy.</summary>
     public async Task<(int New, string? Error)> SyncAsync(CancellationToken ct = default)
     {
@@ -478,23 +534,7 @@ public class SocialService(
                         m.MediaType = "FB_POST"; m.Caption = p.Message; m.Permalink = p.Permalink; m.ThumbnailUrl = p.Picture; m.PostedAt = p.CreatedAt;
                         m.Likes = p.Reactions; m.Comments = p.Comments; m.Shares = p.Shares; m.InsightsAt = DateTime.UtcNow;
                         if (linked.TryGetValue(p.Id, out var pid)) m.PostId = pid;
-                        if (p.Comments == 0) continue;
-                        var comments = await facebook.CommentsAsync(p.Id, token, ct);
-                        var cids = comments.Select(c => c.Id).ToList();
-                        var knownC = await db.InstagramComments.Where(c => cids.Contains(c.Id)).Select(c => c.Id).ToListAsync(ct);
-                        foreach (var c in comments.Where(c => !knownC.Contains(c.Id)))
-                        {
-                            var own = c.Author == ch.Name;
-                            db.InstagramComments.Add(new InstagramComment
-                            {
-                                Id = c.Id, Platform = "facebook", MediaId = p.Id, ParentId = c.ParentId, Username = Trim(c.Author, 64), Text = Trim(c.Text, 2200),
-                                At = c.At, Hidden = c.Hidden, IsOwn = own, Done = own
-                            });
-                            if (!own) added++;
-                        }
-                        var answered = comments.Where(c => c.ParentId is not null && c.Author == ch.Name).Select(c => c.ParentId!).ToHashSet();
-                        if (answered.Count > 0)
-                            await db.InstagramComments.Where(c => answered.Contains(c.Id)).ExecuteUpdateAsync(u => u.SetProperty(c => c.Done, true), ct);
+                        if (p.Comments > 0) added += await StoreCommentsAsync(db, ch, token, p.Id, ct);
                     }
                 }
                 else if (ch.Platform == SocialPlatform.Threads)
