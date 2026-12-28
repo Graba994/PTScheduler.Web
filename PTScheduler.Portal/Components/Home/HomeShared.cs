@@ -64,6 +64,33 @@ public static class HomeShared
         : plan.YearlyPrice is > 0 ? $"lub {PromotionService.Money(PromotionService.YearlyPrice(promo, plan) ?? plan.YearlyPrice.Value)} zł rocznie" + (plan.TrialDays > 0 ? $" · {plan.TrialDays} dni za darmo" : "")
         : plan.TrialDays > 0 ? $"{plan.TrialDays} dni za darmo na start" : "";
 
+    /// <summary>Krótkie fakty pod przyciskami nagłówka — tylko to, co wynika z cennika i działa u każdego trenera.</summary>
+    public static IEnumerable<string> HeroFacts(IReadOnlyList<Plan> plans, Plan? trialPlan)
+    {
+        if (FreePlan(plans) is not null)
+        {
+            if (trialPlan is { TrialDays: > 0 } t)
+            {
+                yield return $"{t.TrialDays} dni planu {t.Name} za darmo, bez karty";
+                yield return "Potem od 0 zł";
+            }
+            else yield return "Plan za 0 zł, bez karty";
+        }
+        yield return "iPhone i Android";
+        yield return "Bez prowizji od płatności";
+    }
+
+    public sealed record Offer(string Title, string Text, string PlanId);
+
+    /// <summary>Baner nad cennikiem: okres próbny wyższego planu przy darmowym koncie (karty wtedy nie bierzemy).</summary>
+    public static Offer? TrialOffer(IReadOnlyList<Plan> plans, Plan? trialPlan) =>
+        FreePlan(plans) is { } free && trialPlan is { TrialDays: > 0 } t
+            ? new($"Zacznij od {t.TrialDays} dni planu {t.Name} za darmo",
+                $"Bez karty. Potem wybierasz płatny plan albo zostajesz na planie {free.Name} za 0 zł{(free.MaxClients < 9999 ? $" (do {free.MaxClients} klientów)" : "")}.", free.Id)
+            : null;
+
+    private static Plan? FreePlan(IReadOnlyList<Plan> plans) => plans.FirstOrDefault(p => p.IsActive && p.MonthlyPrice == 0);
+
     /// <summary>Funkcja istnieje na platformie (Garmin włączony, bramka SMS podłączona).</summary>
     public static bool Available(string key, bool garmin, bool sms) =>
         (garmin || key != "Wearables") && (sms || key is not ("SmsReminders" or "MaxSmsPerMonth"));

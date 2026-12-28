@@ -56,4 +56,67 @@ public class HomeSalesTests
         HomeLinks.RegisterLink("https://hantly.pl", null, "\"><script>").Should().Be("https://hantly.pl/register?utm_source=link-email");
         HomeLinks.Clean("  Studio\u0007 Siła  ", 40).Should().Be("Studio Siła");
     }
+
+    private static readonly Plan Trial = new() { Id = "pro", Name = "Pro", MonthlyPrice = 119, TrialDays = 14, CustomLogo = true, PaymentsEnabled = true };
+
+    [Fact]
+    public void Header_promises_trial_without_card_only_when_free_plan_exists()
+    {
+        HomeShared.HeroFacts([Start, Trial], Trial).Should().StartWith("14 dni planu Pro za darmo, bez karty").And.Contain("Potem od 0 zł");
+        HomeShared.HeroFacts([Start, Trial], null).Should().StartWith("Plan za 0 zł, bez karty");
+        // Bez darmowego planu karta jest potrzebna od razu — nie obiecujemy nic o karcie ani o 0 zł.
+        HomeShared.HeroFacts([Trial], Trial).Should().NotContain(f => f.Contains("bez karty") || f.Contains("0 zł"));
+
+        var offer = HomeShared.TrialOffer([Start, Trial], Trial)!;
+        offer.Title.Should().Be("Zacznij od 14 dni planu Pro za darmo");
+        offer.Text.Should().Contain("planie Start za 0 zł (do 10 klientów)");
+        offer.PlanId.Should().Be("start", "okres próbny bez karty daje tylko darmowe konto");
+        HomeShared.TrialOffer([Trial], Trial).Should().BeNull();
+        HomeShared.TrialOffer([Start, Trial], null).Should().BeNull();
+    }
+
+    [Fact]
+    public void Choice_section_names_cheapest_plan_with_logo_and_payments()
+    {
+        var solo = new Plan { Name = "Solo", MonthlyPrice = 59, CustomLogo = true, PaymentsEnabled = true };
+        HomeChoice.LowestWithBrandAndPayments([Start, Trial, solo])!.Name.Should().Be("Solo");
+        HomeChoice.LowestWithBrandAndPayments([Trial, solo]).Should().BeNull("każdy plan ma już logo i płatności");
+    }
+
+    [Fact]
+    public void Launch_date_at_midnight_is_shown_without_hour()
+    {
+        RegistrationLockService.FriendlyDay(new DateTime(2026, 12, 31, 23, 0, 0, DateTimeKind.Utc)).Should().Be("1 stycznia");
+        RegistrationLockService.FriendlyDay(new DateTime(2027, 1, 1, 9, 30, 0, DateTimeKind.Utc)).Should().Be("1 stycznia, 10:30");
+    }
+
+    [Fact]
+    public void Funnel_skips_optional_demo_and_hides_impossible_rates()
+    {
+        FunnelService.Stage S(string key, int count, bool optional = false) => new(key, key, "", count, optional);
+        List<FunnelService.Stage> f = [S("visit", 200), S("demo", 50, true), S("view", 40), S("start", 30), S("account", 6), S("published", 8)];
+
+        FunnelService.Rate(f, 0).Should().BeNull();
+        FunnelService.Rate(f, 1).Should().Be(25);
+        FunnelService.Rate(f, 2).Should().Be(20, "kreator liczymy względem wejść, nie względem demo");
+        FunnelService.Rate(f, 5).Should().BeNull("więcej zgłoszeń niż kont to starsze dane, nie 133%");
+        FunnelService.WorstDrop(f)!.Key.Should().Be("account");
+        FunnelService.WorstDrop([S("visit", 200), S("demo", 1, true), S("view", 10), S("start", 10)]).Should().BeNull();
+    }
+
+    [Fact]
+    public void Every_event_sent_by_the_page_is_accepted_by_the_server()
+    {
+        var js = File.ReadAllText(Path.Combine(RepoRoot(), "PTScheduler.Portal", "wwwroot", "landing.js"));
+        var keys = System.Text.RegularExpressions.Regex.Matches(js, @"track\('(\w+)'\)").Select(m => m.Groups[1].Value).Distinct().ToList();
+        keys.Should().Contain(["price", "signup", "more"]);
+        FunnelService.Landing.Keys.Should().Contain(keys);
+    }
+
+    private static string RepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "PTScheduler.Portal"))) dir = dir.Parent;
+        return dir!.FullName;
+    }
 }

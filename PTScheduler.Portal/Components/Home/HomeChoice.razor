@@ -1,0 +1,45 @@
+@* „Na co patrzeć, wybierając aplikację?” — cztery pytania, na których trenerzy najczęściej się zawodzą, i nasze odpowiedzi.
+   Bez nazw konkurencji. Ograniczenia planów piszemy wprost (najtańszy plan z logo i płatnościami liczymy z cennika). *@
+<section class="hx-choice" id="wybor" aria-labelledby="hx-choice-title">
+    <div class="hs-wrap">
+        <div class="hs-kicker">Zanim wybierzesz</div>
+        <h2 id="hx-choice-title">Na co patrzeć, wybierając aplikację?</h2>
+        <p>Zadaj te cztery pytania każdej firmie, którą bierzesz pod uwagę. Poniżej nasze odpowiedzi.</p>
+        <dl>
+            @foreach (var (question, answer) in Items)
+            {
+                <div>
+                    <dt>@question</dt>
+                    <dd>@answer</dd>
+                </div>
+            }
+        </dl>
+        @if (Paid is { } plan)
+        {
+            <small>Własne logo i płatności online są w planach od @plan.Name wzwyż. <a href="#cennik">Porównaj plany</a></small>
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<Plan> Plans { get; set; } = [];
+
+    public static readonly (string Question, string Answer)[] Items =
+    [
+        ("Czy zadziała na telefonie każdego klienta?",
+         "Hantly otwiera się z linku na iPhonie i na Androidzie. Klient dodaje ikonę do ekranu i nie szuka niczego w sklepie z aplikacjami."),
+        ("Czy klient zapisze się bez pisania do Ciebie?",
+         "Tak. Wybiera jedną z godzin, które udostępniasz, a trening trafia do Twojego grafiku. Zasady odwoływania też ustalasz Ty."),
+        ("Czyją markę widzi klient?",
+         "Twoją. Aplikacja i strona z zapisami mają nazwę, logo i kolory Twojego studia. To nie jest katalog, w którym obok widać innych trenerów."),
+        ("Kto zarabia na płatnościach klientów?",
+         "Ty. Pieniądze trafiają prosto na Twoje konto PayU albo Przelewy24, a my nie pobieramy prowizji. Zostaje tylko opłata operatora płatności.")
+    ];
+
+    private Plan? Paid => LowestWithBrandAndPayments(Plans);
+
+    /// <summary>Najtańszy plan z logo i płatnościami; brak podpisu, gdy ma je już każdy plan.</summary>
+    public static Plan? LowestWithBrandAndPayments(IReadOnlyList<Plan> plans) =>
+        plans.All(p => p.CustomLogo && p.PaymentsEnabled) ? null
+            : plans.Where(p => p.CustomLogo && p.PaymentsEnabled).OrderBy(p => p.MonthlyPrice).FirstOrDefault();
+}

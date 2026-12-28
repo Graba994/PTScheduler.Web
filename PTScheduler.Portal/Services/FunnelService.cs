@@ -5,8 +5,8 @@ using PTScheduler.Portal.Entities;
 namespace PTScheduler.Portal.Services;
 
 /// <summary>
-/// Lejek trenerów na Pulpicie: wejście do kreatora → start → konto → zgłoszenie → uruchomienie →
-/// aktywacja (3 klientów i pierwszy trening) → pierwsza płatność. Pierwsze trzy kroki to dzienne
+/// Lejek trenerów na Pulpicie: wejście na hantly.pl → (demo) → kreator → start → konto → zgłoszenie → uruchomienie →
+/// aktywacja (3 klientów i pierwszy trening) → pierwsza płatność. Kroki do konta to dzienne
 /// liczniki (bez danych osobowych), reszta wynika z dat zapisanych przy trenerach.
 /// </summary>
 public class FunnelService(IDbContextFactory<PortalDbContext> dbFactory, ILogger<FunnelService> logger)
@@ -15,6 +15,7 @@ public class FunnelService(IDbContextFactory<PortalDbContext> dbFactory, ILogger
     {
         ["hero"] = "Demo na początku strony", ["dock"] = "Demo z przycisku mobilnego", ["demo"] = "Pozostałe wejścia do demo",
         ["tour"] = "Dzień trenera", ["zoom"] = "Powiększenie ekranu", ["brand"] = "Personalizacja", ["exercise"] = "Mapa mięśni",
+        ["price"] = "Cennik na ekranie", ["signup"] = "Przycisk zakładania konta lub powiadomienia", ["more"] = "Rozwinięta sekcja na telefonie",
         ["assistant"] = "Pytania do AI", ["income"] = "Wartość terminów", ["booking"] = "Symulacja zapisu", ["film"] = "Film z Hantelkiem"
     };
 
@@ -49,7 +50,26 @@ public class FunnelService(IDbContextFactory<PortalDbContext> dbFactory, ILogger
         catch (Exception ex) { logger.LogDebug(ex, "Licznik lejka {Kind} nie zapisany.", kind); }
     }
 
-    public sealed record Stage(string Key, string Label, string Hint, int Count);
+    /// <param name="Optional">Krok obok głównej drogi (demo) — kto go pominie, nie „odpada”.</param>
+    public sealed record Stage(string Key, string Label, string Hint, int Count, bool Optional = false);
+
+    /// <summary>Poprzedni krok głównej drogi (demo pomijamy) — względem niego liczymy procent.</summary>
+    public static Stage? Previous(IReadOnlyList<Stage> stages, int index) =>
+        stages.Take(index).LastOrDefault(s => !s.Optional);
+
+    /// <summary>Procent osób z poprzedniego kroku. Pusty, gdy nie ma z czego liczyć albo wychodzi ponad 100% (licznik młodszy niż dane).</summary>
+    public static int? Rate(IReadOnlyList<Stage> stages, int index) =>
+        Previous(stages, index) is { Count: > 0 } prev && stages[index].Count <= prev.Count
+            ? (int)Math.Round(stages[index].Count * 100.0 / prev.Count) : null;
+
+    /// <summary>
+    /// Krok z największym spadkiem (od 3 osób w poprzednim kroku, spadek ponad 10%). Bez przejścia ze strony do kreatora:
+    /// większość gości tylko ogląda, więc zasłaniałoby to kroki, które da się poprawić.
+    /// </summary>
+    public static Stage? WorstDrop(IReadOnlyList<Stage> stages) =>
+        stages.Select((s, i) => (Stage: s, Prev: Previous(stages, i)))
+            .Where(x => !x.Stage.Optional && x.Prev is { Count: >= 3, Key: not "visit" } && x.Stage.Count < x.Prev.Count * 0.9)
+            .OrderBy(x => (double)x.Stage.Count / x.Prev!.Count).Select(x => x.Stage).FirstOrDefault();
 
     public async Task<List<Stage>> BuildAsync(int days)
     {
@@ -64,6 +84,8 @@ public class FunnelService(IDbContextFactory<PortalDbContext> dbFactory, ILogger
         var tenants = db.Tenants.AsNoTracking().Where(t => t.SetupMode == "self" && t.CreatedAt >= since);
         return
         [
+            new("visit", "Weszli na hantly.pl", "z reklam, wyszukiwarki i linków", C(FunnelKinds.Visit)),
+            new("demo", "Otworzyli demo", "krok dodatkowy, można go pominąć", C(FunnelKinds.Demo), Optional: true),
             new("view", "Otworzyli kreator", "wejścia na /register", C(FunnelKinds.View)),
             new("start", "Zaczęli budować", "wpisali nazwę i „Dalej”", C(FunnelKinds.Start)),
             new("account", "Doszli do konta", "ostatni krok kreatora", C(FunnelKinds.Account)),

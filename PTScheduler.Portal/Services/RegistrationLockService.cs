@@ -95,6 +95,10 @@ public class RegistrationLockService(
     /// <summary>„15 stycznia, 12:00” — data otwarcia na stronie.</summary>
     public static string Friendly(DateTime utc) => ToPoland(utc).ToString("d MMMM, HH:mm", new CultureInfo("pl-PL"));
 
+    /// <summary>Jak <see cref="Friendly"/>, ale przy północy sama data („1 stycznia”).</summary>
+    public static string FriendlyDay(DateTime utc) =>
+        ToPoland(utc) is { TimeOfDay.Ticks: 0 } day ? day.ToString("d MMMM", new CultureInfo("pl-PL")) : Friendly(utc);
+
     /// <summary>Ile zostało (do napisu bez JavaScriptu): dni, godziny, minuty, sekundy.</summary>
     public static (int D, int H, int M, int S) Left(DateTime target, DateTime utcNow)
     {

@@ -1092,7 +1092,6 @@ html:not(.ld-js) .sc :is(.sc-push, .sc-card, .sc-tips li, .sc-chips, .sc-note, .
 .hx-income { margin-top:22px; border-top:1px solid #e4dff2 }
 .hx-income summary { padding:16px 0; font-weight:800; cursor:pointer; color:#5721bf }
 .hx-income a { margin-top:12px }
-.sales .hx-dock { display:none }
 @media(prefers-reduced-motion:no-preference) {
     .hx-pair img { transition:transform .35s ease; animation:hx-enter .65s backwards }
     .hx-pair a:nth-child(2) img { animation-delay:.1s }
@@ -1137,8 +1136,7 @@ html:not(.ld-js) .sc :is(.sc-push, .sc-card, .sc-tips li, .sc-chips, .sc-note, .
     .hx-steps,.hx-lifts { margin-bottom:0 }
     #hx-anatomy .mp-info { grid-template-columns:109px 1fr; font-size:.87rem }
     .hx-ex .hs-link { margin-top:16px }
-    .sales .hx-dock:not([hidden]) { display:flex; position:fixed; z-index:12; left:50%; transform:translateX(-50%); bottom:calc(10px + env(safe-area-inset-bottom)); width:max-content; max-width:95vw; font-size:.86rem }
-    .sales:has(.hx-flow:focus-within,.hx-flow .hx-flight:not([hidden]),.hx-form:focus-within) .hx-dock { display:none }
+    .sales:has(.hx-flow:focus-within,.hx-flow .hx-flight:not([hidden]),.hx-form:focus-within) .hx-dock:not([hidden]) { display:none }
 }
 @media(prefers-reduced-motion:reduce) {
     .sales .hx-flight { display:none }
@@ -1156,7 +1154,6 @@ html:not(.ld-js) .sc :is(.sc-push, .sc-card, .sc-tips li, .sc-chips, .sc-note, .
 .hx-form fieldset span { pointer-events:none }
 .hx-mobile:focus-within .hx-book,.hx-studio:focus-within .hx-identity,.hx-studio:focus-within .hx-training,.hx-studio:focus-within .hx-pack { opacity:1 }
 @media(max-width:760px) {
-    .sales:has(.hx-flow:focus-within) .hx-dock { display:none }
     .hx-steps a { scroll-margin-block:85px }
     .hx-mobile { background:#f7f9fc }
 }
@@ -1213,3 +1210,67 @@ html:not(.ld-js) .sc :is(.sc-push, .sc-card, .sc-tips li, .sc-chips, .sc-note, .
 @media(max-width:480px){
     .mp-view [data-mode],.mp-view [data-detail] { font-size:.76rem; padding:7px; margin-block:5px }
 }
+
+/* ── Oferta: dwa przyciski, fakty pod nimi, pasek na telefonie, zwijane sekcje, „Na co patrzeć” ── */
+.hs-second { display:inline-flex; align-items:center; justify-content:center; gap:9px; padding:15px 22px; border:2px solid #cfc3f3; border-radius:13px; background:#fff; color:#4a1fb0; font-weight:750; line-height:1.35; text-decoration:none }
+.hs-second:hover { border-color:#6434d5; color:#4a1fb0; background:#f8f5ff }
+.sales .hs-lead>.hs-when { display:flex; align-items:center; gap:9px; margin:16px 0 0; font-size:.95rem; font-weight:700; color:var(--ink) }
+.hs-when i { color:var(--purple) }
+.hs-facts { list-style:none; display:flex; flex-wrap:wrap; gap:8px 20px; margin:20px 0 0; padding:0; max-width:520px; font-size:.93rem; font-weight:600; color:#3d3950 }
+.hs-facts li { display:inline-flex; align-items:center; gap:7px }
+.hs-facts i { color:#167960; font-size:1.05rem }
+.hs-lead>small a { color:#4a1fb0; font-weight:700; white-space:nowrap }
+
+.hx-fold-btn { display:none }
+.sales .hx-dock { display:none }
+
+.hx-choice { background:#fff; border-top:1px solid #ece8f7; padding-block:clamp(50px,6vw,88px) }
+.hx-choice h2 { max-width:18em }
+.sales .hx-choice p { max-width:38em; margin:16px 0 0; color:var(--muted); font-size:1.07rem; line-height:1.6; text-wrap:balance }
+.sales .ld-cta h2+p { margin-top:14px }
+.hx-choice dl { margin:clamp(24px,3vw,38px) 0 0; border-bottom:1px solid #e2dcf2 }
+.hx-choice dl>div { display:grid; grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr); gap:clamp(20px,5vw,72px); padding:22px 0; border-top:1px solid #e2dcf2 }
+.hx-choice dt { font-family:var(--pts-font-display); font-size:1.18rem; font-weight:700; letter-spacing:-.02em; line-height:1.3; text-wrap:balance }
+.hx-choice dd { margin:0; color:#48455a; font-size:1.02rem; line-height:1.6 }
+.hx-choice small { display:block; margin-top:18px; color:var(--muted); font-size:.88rem }
+.hx-choice small a { color:#4a1fb0; font-weight:700 }
+
+.hs-trial { display:flex; align-items:center; gap:18px; margin-top:28px; padding:18px 22px; border-radius:18px; background:#e6f8f1; color:#0d3f31 }
+.hs-trial>i { flex:none; font-size:1.6rem; color:#167960 }
+.hs-trial>div { flex:1; min-width:0 }
+.hs-trial b { display:block; font-family:var(--pts-font-display); font-size:1.2rem; letter-spacing:-.02em; line-height:1.3 }
+.hs-trial span { display:block; margin-top:3px; font-size:.95rem; line-height:1.5; color:#2a5647 }
+.hs-trial .hs-primary { flex:none }
+
+@media(max-width:980px) {
+    .hs-facts { justify-content:center; margin-inline:auto }
+    .sales .hs-lead>p:not(#_) { margin-inline:auto } /* :not(#_) — ogólna reguła akapitów wyżej ma w liście identyfikatory */
+    .sales .hs-lead>.hs-when { justify-content:center }
+}
+@media(max-width:760px) {
+    .hs-lead .hs-second { flex-basis:100%; padding:13px 16px }
+    .hs-lead .hs-actions { gap:10px }
+    .hs-facts { gap:6px 14px; margin-top:16px; font-size:.85rem }
+    .hx-nav { display:none }
+    .sales .hs-lead>small { max-width:none }
+
+    /* Mapa mięśni, kalkulator i formularz marki na telefonie rozwijają się po dotknięciu (bez JS są od razu widoczne). */
+    .ld-js .hx-fold-btn { display:flex; align-items:center; justify-content:center; gap:9px; width:100%; min-height:50px; margin-top:6px; padding:12px 16px; border:2px solid #cfc3f3; border-radius:13px; background:#fff; color:#4a1fb0; font-weight:750 }
+    .ld-js .hx-studio .hx-fold-btn { background:none; border-color:#ffffff59; color:#fff }
+    .hx-fold-btn i { transition:transform .2s }
+    .hx-fold-btn[aria-expanded=true] i { transform:rotate(180deg) }
+    .ld-js .hx-fold:not(.is-open) .hx-fold-part { display:none }
+    .hx-fold.is-open .hx-form { margin-top:18px }
+
+    .hx-choice dl>div { grid-template-columns:minmax(0,1fr); gap:6px; padding:16px 0 }
+    .hx-choice dt { font-size:1.06rem }
+    .hx-choice dd { font-size:.96rem; line-height:1.55 }
+
+    .hs-trial { flex-wrap:wrap; align-items:flex-start; gap:12px; padding:16px }
+    .hs-trial .hs-primary { flex:1 0 100% }
+    .hs-plans { gap:22px }
+
+    .sales .hx-dock:not([hidden]) { display:flex; gap:8px; position:fixed; z-index:12; left:10px; right:10px; transform:none; width:auto; max-width:none; bottom:calc(10px + env(safe-area-inset-bottom)); padding:8px; border:1px solid #e0d8f4; border-radius:18px; background:#fffffff5; box-shadow:0 14px 36px -10px #24105f66 }
+    .hx-dock a { flex:1; min-height:46px; padding:10px 12px; font-size:.92rem; white-space:nowrap }
+}
+@media(prefers-reduced-motion:reduce) { .hx-fold-btn i { transition:none } }

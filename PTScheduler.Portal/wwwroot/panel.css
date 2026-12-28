@@ -439,6 +439,8 @@ button.pp-chip:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .pp-funnel-label small { font-size: .74rem; color: var(--ink-3); }
 .pp-funnel-bar { height: 12px; border-radius: 99px; background: var(--muted-bg); overflow: hidden; }
 .pp-funnel-bar span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .5s cubic-bezier(.2, .8, .2, 1); }
+.pp-funnel li.side .pp-funnel-label { padding-left: .9rem; border-left: 2px dotted var(--ink-3); }
+.pp-funnel li.side .pp-funnel-bar span { opacity: .45; }
 .pp-funnel li.drop .pp-funnel-bar { box-shadow: 0 0 0 2px #fecaca; }
 .pp-funnel-num { display: flex; align-items: baseline; justify-content: flex-end; gap: .45rem; font-variant-numeric: tabular-nums; }
 .pp-funnel-num b { font-size: 1rem; color: var(--ink); }

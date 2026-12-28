@@ -528,10 +528,13 @@ app.MapGet("/api/internal/git-config", async (HttpContext ctx, SiteSettingsServi
     });
 });
 
-app.MapPost("/api/landing/{kind}", async (string kind, FunnelService funnel) =>
+app.MapPost("/api/landing/{kind}", async (string kind, HttpContext ctx, FunnelService funnel) =>
 {
-    if (!FunnelService.Landing.ContainsKey(kind)) return Results.BadRequest();
-    await funnel.TrackAsync("lp_" + kind);
+    var visit = kind == "visit";
+    if (!visit && !FunnelService.Landing.ContainsKey(kind)) return Results.BadRequest();
+    // Boty i zalogowani (Ty w Panelu, trener) nie zawyżają liczb.
+    if (PTScheduler.Portal.Services.Social.LinkService.IsBot(ctx.Request.Headers.UserAgent) || ctx.User.Identity?.IsAuthenticated == true) return Results.NoContent();
+    await funnel.TrackAsync(visit ? FunnelKinds.Visit : "lp_" + kind);
     return Results.NoContent();
 }).AllowAnonymous();
 
@@ -639,12 +642,14 @@ app.MapPost("/link-na-pozniej", async (HttpContext ctx, Microsoft.AspNetCore.Ant
 // i działa raz; aplikacja trenera sprawdza go w /sso/portal. Wejście zapisujemy w historii trenera.
 // Publiczne demo: „Wypróbuj demo” na stronie głównej → jednorazowe wejście do instancji pokazowej
 // (?jako=klient — aplikacja klienta). Gdy demo jest wyłączone, wracamy na stronę główną.
-app.MapGet("/demo", async (string? jako, string? src, HttpContext ctx, PublicDemoService publicDemo) =>
+app.MapGet("/demo", async (string? jako, string? src, HttpContext ctx, PublicDemoService publicDemo, FunnelService funnel) =>
 {
     // Kod reklamy idzie z gościem przez demo (w adresie, bez cookie) — inaczej zapis po obejrzeniu demo nie liczyłby się kampanii.
     var code = PTScheduler.Portal.Services.Social.LinkService.ValidCode(src?.ToLowerInvariant()) ? src!.ToLowerInvariant() : null;
     var url = await publicDemo.EntryUrlAsync(asClient: jako == "klient", code);
     ctx.Response.Headers.CacheControl = "no-store";
+    if (url is not null && ctx.User.Identity?.IsAuthenticated != true && !PTScheduler.Portal.Services.Social.LinkService.IsBot(ctx.Request.Headers.UserAgent))
+        await funnel.TrackAsync(FunnelKinds.Demo);
     return Results.Redirect(url ?? (code is null ? "/" : "/?src=" + code));
 });
 
