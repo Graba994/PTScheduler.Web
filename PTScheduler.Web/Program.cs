@@ -1027,7 +1027,7 @@ app.MapPost("/internal/demo/mode", (HttpContext ctx, PTScheduler.Web.Services.Pu
 
 // Wejście gościa publicznego demo z hantly.pl: jednorazowy token od Portalu (jak /sso/portal, ale wyłącznie
 // cele „demo-trainer” / „demo-client” i tylko w trybie demo). Gość trafia na konto trenera albo klienta ze scenariusza.
-app.MapGet("/demo/start", async (HttpContext ctx, string? t,
+app.MapGet("/demo/start", async (HttpContext ctx, string? t, string? src,
     Microsoft.Extensions.Caching.Memory.IMemoryCache cache, PTScheduler.Web.Services.PublicDemoService publicDemo,
     PTScheduler.Web.Services.DemoScenarioService demo,
     UserManager<ApplicationUser> userManager, SignInManager<ApplicationUser> signInManager, ILogger<Program> log) =>
@@ -1042,7 +1042,8 @@ app.MapGet("/demo/start", async (HttpContext ctx, string? t,
         // Stary albo już użyty link (np. z historii): po nowe wejście na hantly.pl, w tym samym widoku.
         log.LogInformation("Odrzucono wejście do demo (token nieważny, wygasły albo użyty).");
         var again = publicDemo.RegisterUrl.Replace("/register", "/demo");
-        return Results.Redirect(sso?.Target == PTScheduler.Application.Security.PortalSsoToken.DemoClient ? again + "?jako=klient" : again);
+        return Results.Redirect(PTScheduler.Domain.Rules.PublicDemoRules.WithSource(
+            sso?.Target == PTScheduler.Application.Security.PortalSsoToken.DemoClient ? again + "?jako=klient" : again, src));
     }
     Microsoft.Extensions.Caching.Memory.CacheExtensions.Set(cache, "sso:" + sso.Nonce, true, TimeSpan.FromSeconds(PTScheduler.Application.Security.PortalSsoToken.MaxLifetimeSeconds * 2));
 
@@ -1056,7 +1057,7 @@ app.MapGet("/demo/start", async (HttpContext ctx, string? t,
 
     await signInManager.SignOutAsync();
     await signInManager.SignInAsync(user, isPersistent: false);
-    return Results.Redirect(asClient ? "/app" : "/dzis");
+    return Results.Redirect(PTScheduler.Domain.Rules.PublicDemoRules.WithSource(asClient ? "/app" : "/dzis", src));
 }).AllowAnonymous();
 
 // „Ustawienia fabryczne” konta testowego: wygląd pokazowy z Portalu (nazwa, kolory, logo, ikona, tło logowania, strona).

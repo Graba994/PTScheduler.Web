@@ -1,7 +1,10 @@
+@using PTScheduler.Domain.Rules
 @inject PTScheduler.Web.Services.PublicDemoService Demo
+@inject NavigationManager Nav
 
 @* Publiczne demo: pasek u góry każdej strony aplikacji — co tu działa, czego nie, i droga do własnej aplikacji.
-   Przełączenie trener/klient idzie przez hantly.pl/demo (nowy jednorazowy token z Portalu). *@
+   Przełączenie trener/klient idzie przez hantly.pl/demo (nowy jednorazowy token z Portalu).
+   Kod reklamy (?src=) dopisujemy do linków powrotnych; na kolejnych stronach pilnuje go js/demo-src.js. *@
 @if (Demo.IsOn)
 {
     <div class="demo-bar" role="note">
@@ -12,7 +15,7 @@
                 <Authorized><a href="@DemoUrl("trener")">Zobacz jako trener</a></Authorized>
                 <NotAuthorized><a href="@DemoUrl("klient")">Zobacz jako klient</a></NotAuthorized>
             </AuthorizeView>
-            <a class="demo-bar-cta" href="@Demo.RegisterUrl" target="_top">Zbuduj swoją aplikację<i class="bi bi-arrow-right"></i></a>
+            <a class="demo-bar-cta" href="@PublicDemoRules.WithSource(Demo.RegisterUrl, Source)" target="_top">Zbuduj swoją aplikację<i class="bi bi-arrow-right"></i></a>
         </span>
     </div>
 }
@@ -21,6 +24,9 @@
     private string DemoUrl(string jako)
     {
         var baseUrl = Demo.RegisterUrl.EndsWith("/register", StringComparison.OrdinalIgnoreCase) ? Demo.RegisterUrl[..^"/register".Length] : "https://hantly.pl";
-        return $"{baseUrl}/demo?jako={jako}";
+        return PublicDemoRules.WithSource($"{baseUrl}/demo?jako={jako}", Source);
     }
+
+    private string? Source =>
+        Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Nav.Uri).Query).TryGetValue("src", out var v) ? PublicDemoRules.SourceCode(v.ToString()) : null;
 }

@@ -33,7 +33,9 @@ public static class TenantSso
     public static string Url(string publicBase, string token) => $"{publicBase.TrimEnd('/')}/sso/portal?t={Uri.EscapeDataString(token)}";
 
     /// <summary>Wejście gościa publicznego demo (instancja przyjmuje je tylko w trybie demo).</summary>
-    public static string DemoUrl(string publicBase, string token) => $"{publicBase.TrimEnd('/')}/demo/start?t={Uri.EscapeDataString(token)}";
+    /// <param name="src">Kod linku śledzącego reklamy albo posta — demo odda go w „Zbuduj swoją aplikację”, żeby zapis policzył się właściwemu źródłu.</param>
+    public static string DemoUrl(string publicBase, string token, string? src = null) =>
+        $"{publicBase.TrimEnd('/')}/demo/start?t={Uri.EscapeDataString(token)}{(src is null ? "" : "&src=" + Uri.EscapeDataString(src))}";
 
     private static string B64Url(byte[] b) => Convert.ToBase64String(b).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 }

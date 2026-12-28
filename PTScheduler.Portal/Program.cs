@@ -637,11 +637,13 @@ app.MapPost("/link-na-pozniej", async (HttpContext ctx, Microsoft.AspNetCore.Ant
 // i działa raz; aplikacja trenera sprawdza go w /sso/portal. Wejście zapisujemy w historii trenera.
 // Publiczne demo: „Wypróbuj demo” na stronie głównej → jednorazowe wejście do instancji pokazowej
 // (?jako=klient — aplikacja klienta). Gdy demo jest wyłączone, wracamy na stronę główną.
-app.MapGet("/demo", async (string? jako, HttpContext ctx, PublicDemoService publicDemo) =>
+app.MapGet("/demo", async (string? jako, string? src, HttpContext ctx, PublicDemoService publicDemo) =>
 {
-    var url = await publicDemo.EntryUrlAsync(asClient: jako == "klient");
+    // Kod reklamy idzie z gościem przez demo (w adresie, bez cookie) — inaczej zapis po obejrzeniu demo nie liczyłby się kampanii.
+    var code = PTScheduler.Portal.Services.Social.LinkService.ValidCode(src?.ToLowerInvariant()) ? src!.ToLowerInvariant() : null;
+    var url = await publicDemo.EntryUrlAsync(asClient: jako == "klient", code);
     ctx.Response.Headers.CacheControl = "no-store";
-    return Results.Redirect(url ?? "/");
+    return Results.Redirect(url ?? (code is null ? "/" : "/?src=" + code));
 });
 
 app.MapGet("/panel/wejdz/{id:int}", async (int id, string? jako, HttpContext ctx, IDbContextFactory<PortalDbContext> dbFactory,

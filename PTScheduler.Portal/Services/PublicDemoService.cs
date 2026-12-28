@@ -96,7 +96,7 @@ public class PublicDemoService(
     }
 
     /// <summary>Adres wejścia gościa (null, gdy demo jest wyłączone albo instancja nie ma sekretu).</summary>
-    public async Task<string?> EntryUrlAsync(bool asClient)
+    public async Task<string?> EntryUrlAsync(bool asClient, string? src = null)
     {
         var cfg = await GetConfigAsync();
         if (!cfg.Enabled || cfg.TenantId is not { } id) return null;
@@ -105,7 +105,7 @@ public class PublicDemoService(
         var secret = TenantSecrets.For(tenant, config);
         if (string.IsNullOrWhiteSpace(secret)) return null;
         var token = TenantSso.CreateToken(tenant.Slug, "demo", asClient ? "demo-client" : "demo-trainer", secret, DateTimeOffset.UtcNow);
-        return TenantSso.DemoUrl(await tenants.PublicUrlAsync(tenant), token);
+        return TenantSso.DemoUrl(await tenants.PublicUrlAsync(tenant), token, src);
     }
 
     /// <summary>
