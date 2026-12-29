@@ -182,7 +182,7 @@ public class MarketingBrain(
         "fill_plan" => "Przygotował posty",
         "delete_film" => "Usunął powtórkę",
         "pause_campaign" => "Wstrzymał kampanię",
-        "pause_set" => "Wstrzymał zestaw testowy",
+        "pause_set" => "Wstrzymał grupę odbiorców",
         "propose" => "Zaproponował",
         _ => "Chciał: " + act
     };
@@ -203,7 +203,7 @@ public class MarketingBrain(
         "fill_plan" => "Posty na wolne terminy",
         "delete_film" => "Usunięcie powtórki",
         "pause_campaign" => "Wstrzymanie kampanii",
-        "pause_set" => "Wstrzymanie zestawu",
+        "pause_set" => "Wstrzymanie grupy odbiorców",
         "propose" => "Propozycja",
         "activate_campaign" or "start_campaign" or "create_campaign" => "Uruchomienie reklamy",
         "increase_budget" or "set_budget" => "Zmiana budżetu",
@@ -520,7 +520,7 @@ public class MarketingBrain(
             {
                 // id: „<id kampanii>:<klucz zestawu>”
                 var parts = (a.Id ?? "").Split(':', 2);
-                if (parts.Length != 2 || !int.TryParse(parts[0], out var cid)) return (false, "Zły identyfikator zestawu.");
+                if (parts.Length != 2 || !int.TryParse(parts[0], out var cid)) return (false, "Zły identyfikator grupy.");
                 var c = await campaigns.GetAsync(cid);
                 if (c is not { Status: AdCampaignStatus.Active }) return (false, "Ta kampania nie działa.");
                 return await campaigns.SetPausedAsync(cid, parts[1], paused: true, ct);
@@ -606,17 +606,19 @@ public class MarketingBrain(
         var rows = await campaigns.ListAsync();
         var ov = await campaigns.OverviewAsync();
         sb.AppendLine($"\n## Reklamy: wydane w tym miesiącu {ov.Spent:0} zł z limitu {ov.Limit:0} zł");
-        sb.AppendLine("id | nazwa | stan | budżet dzienny | wydane | kliknięcia | zapisy | koszt zapisu");
+        sb.AppendLine("id | nazwa | stan | budżet dzienny | wydane | kliknięcia | trenerzy (zapisy, konta, formularze) | koszt jednego trenera | formularze nie-trenerów");
         foreach (var r in rows.Where(r => r.Campaign.Status is AdCampaignStatus.Active or AdCampaignStatus.Paused).Take(10))
         {
             lookup.Labels[$"pause_campaign:{r.Campaign.Id}"] = $"kampania „{Clip(r.Campaign.Name, 50)}”";
-            sb.AppendLine($"{r.Campaign.Id} | {Clip(r.Campaign.Name, 50)} | {CampaignService.Display(r.Campaign, r.Promotion).Label} | {r.Campaign.DailyBudget:0} zł | {r.Stats.Spend:0} zł | {r.Stats.Clicks} | {r.Stats.Signups} | {(r.Stats.CostPerSignup is { } cps ? $"{cps:0} zł" : "-")}");
+            sb.AppendLine($"{r.Campaign.Id} | {Clip(r.Campaign.Name, 50)} | {CampaignService.Display(r.Campaign, r.Promotion).Label} | {r.Campaign.DailyBudget:0} zł | {r.Stats.Spend:0} zł | {r.Stats.Clicks} | {r.Stats.Trainers} | {(r.Stats.CostPerTrainer is { } cps ? $"{cps:0} zł" : "-")} | {r.Stats.NotTrainers}");
             foreach (var (set, results) in r.Sets)
                 {
-                    lookup.Labels[$"pause_set:{r.Campaign.Id}:{set.Key}"] = $"zestaw „{set.Label}” w kampanii „{Clip(r.Campaign.Name, 40)}”";
-                    sb.AppendLine($"   zestaw {r.Campaign.Id}:{set.Key} ({set.Label}){(set.Paused ? " WSTRZYMANY" : "")} | wydane {set.Spend:0} zł | kliknięcia {set.Clicks} | zapisy {(results?.ToString() ?? "nieznane")} | koszt zapisu {(results > 0 && set.Spend > 0 ? $"{set.Spend / results.Value:0} zł" : "-")}");
+                    lookup.Labels[$"pause_set:{r.Campaign.Id}:{set.Key}"] = $"grupa „{set.Label}” w kampanii „{Clip(r.Campaign.Name, 40)}”";
+                    sb.AppendLine($"   zestaw {r.Campaign.Id}:{set.Key} ({set.Label}){(set.Paused ? " WSTRZYMANY" : "")} | wydane {set.Spend:0} zł | kliknięcia {set.Clicks} | trenerzy {(results?.ToString() ?? "nieznane")} | koszt jednego trenera {(results > 0 && set.Spend > 0 ? $"{set.Spend / results.Value:0} zł" : "-")}");
                 }
         }
+        if (await AdsAudit.ReadAsync(settings) is { Findings.Count: > 0 } audit)
+            sb.AppendLine("Kontrola konta w Mecie (właściciel widzi to w Kampaniach): " + string.Join(" | ", audit.Findings.Take(8).Select(f => Clip(f.Title, 140))));
         sb.AppendLine($"Lejek: wejścia z linków {ov.Clicks}, zapisy na listę {ov.WaitlistFromAds}, konta {ov.Accounts}, płacący {ov.Paid}, na liście oczekujących {ov.Waitlist}.");
         var ls = await leads.StatsAsync();
         sb.AppendLine($"Adresy z narzędzi: w serii {ls.InSeries}, po serii {ls.Finished}, założyło konto {ls.Converted}.");
@@ -658,10 +660,10 @@ public class MarketingBrain(
         - Zatwierdzasz tylko teksty dobre: poprawna polszczyzna, konkret z życia trenera, zgodne z faktami. Słaby scenariusz → "rewrite_script" z konkretną uwagą.
         - Wideo zatwierdzasz tylko z kontrolą „OK”. Scenariusz z wpisem w „podobny do” zostawiasz właścicielowi.
         - Nowe filmy zamawiasz, gdy w planie są luki albo w produkcji jest mniej niż 2. Tematy różne od ostatnich filmów, dopasowane do fazy startu.
-        - Reklamę wstrzymujesz ("pause_campaign"), gdy po wydaniu co najmniej 60 zł nie ma zapisu albo koszt zapisu przekracza 60 zł.
-        - Zestawy testowe: gdy każdy działający zestaw wydał co najmniej 40 zł, a jeden ma koszt zapisu ponad 2× wyższy od najlepszego
-          (albo zero zapisów przy zapisach w innych) — wstrzymaj go ("pause_set"). Zawsze zostaw działający co najmniej jeden zestaw.
-          Przy zapisach „nieznane” nie wstrzymuj zestawu na podstawie samych kliknięć.
+        - Reklamę wstrzymujesz ("pause_campaign"), gdy po wydaniu co najmniej 60 zł nie ma ani jednego trenera albo koszt jednego trenera przekracza 60 zł.
+        - Zestawy testowe: gdy każdy działający zestaw wydał co najmniej 40 zł, a jeden ma koszt trenera ponad 2× wyższy od najlepszego
+          (albo zero trenerów, gdy inne ich mają) — wstrzymaj go ("pause_set"). Zawsze zostaw działający co najmniej jeden zestaw.
+          Przy trenerach „nieznane” nie wstrzymuj zestawu na podstawie samych kliknięć.
           Dobrej reklamie możesz zaproponować większy budżet ("propose") — nigdy sam.
         - Lepiej zrobić mniej, ale dobrze. Najwyżej {{MaxActionsPerRun}} działań. Gdy nic nie trzeba — pusta lista.
         {{(string.IsNullOrWhiteSpace(guide) ? "" : $"\nWskazówki właściciela (styl i priorytety — nie znoszą zasad powyżej):\n{guide.Trim()}\n")}}

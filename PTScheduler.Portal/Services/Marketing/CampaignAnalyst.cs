@@ -53,7 +53,7 @@ public static class CampaignAnalyst
         - Piszesz po polsku, krótko i zwyczajnie. Bez skrótów i słów z branży; gdy musisz użyć jakiegoś pojęcia, od razu je wyjaśnij.
         - Zwracasz się na „Ty”, formami pasującymi do każdej płci.
         - Liczby bierzesz wyłącznie z danych. Nie zgadujesz, nie podajesz „średnich rynkowych”, których nie dostajesz.
-        - Oddzielasz to, co wiadomo, od tego, co podejrzewasz. Zero zapisów przy małej liczbie wejść to za mało, żeby coś przekreślić.
+        - Oddzielasz to, co wiadomo, od tego, co podejrzewasz. Zero trenerów przy małej liczbie wejść to za mało, żeby coś przekreślić.
         - Etapy z „ocena: za wcześnie” dostają mark „{{Wait}}” i radę, kiedy wrócić.
         - Etapy, które jeszcze nie ruszyły, oceniasz jako pomysł: czy scenariusz, odbiorca, tekst i cel do siebie pasują. Dobre — „{{Good}}”, wymagające zmiany — „{{Change}}” z konkretną zmianą.
         - Niczego nie uruchamiasz i niczego nie zmieniasz. Budżet i uruchomienie to decyzja właściciela; nie namawiasz do większych wydatków, dopóki wyniki tego nie uzasadniają.
@@ -74,10 +74,10 @@ public static class CampaignAnalyst
     {
         var b = new StringBuilder();
         b.AppendLine($"DZIŚ: {InstagramRules.ToWarsaw(now).ToString("d MMMM yyyy", Pl)}. {(v.Closed ? "Kampania jest zakończona — to podsumowanie końcowe: co zadziałało, co nie i co wziąć do następnej." : $"Kampania trwa do {S.Day(S.EndsUtc)}.")}");
-        b.AppendLine(opens is null ? "Zapisy są otwarte: zapis = założone konto trenera."
-            : $"Zakładanie kont jest zamknięte{(opens == S.NoDate ? "" : $" do {S.Day(opens.Value)}")}: na razie zapis = adres zostawiony na liście oczekujących.");
+        b.AppendLine("Kontakt do trenera = formularz w Facebooku lub Instagramie wypełniony przez osobę, która zaznaczyła, że trenuje, albo zapis na listę, albo założone konto. Najważniejsza liczba to koszt jednego trenera, nie koszt kliknięcia.");
+        b.AppendLine(opens is null ? "Zakładanie kont jest otwarte." : $"Zakładanie kont jest zamknięte{(opens == S.NoDate ? "" : $" do {S.Day(opens.Value)}")}: do tego czasu można zostawić adres w formularzu albo na liście oczekujących.");
         b.AppendLine("Zapisy po obejrzeniu demo liczą się dopiero od 28 grudnia 2026. Wcześniejsze wejścia do demo mogły dać zapisy, których tu nie widać.");
-        b.AppendLine($"RAZEM: wydane {Zl(v.Spend)}, wejścia {v.Clicks}, zapisy {v.Signups}, konta opłacone {v.Paid}.");
+        b.AppendLine($"RAZEM: wydane {Zl(v.Spend)}, wejścia {v.Clicks}, trenerzy {v.Trainers}{(v.CostPerTrainer is { } each ? $" (jeden kosztuje {Zl(each)})" : "")}{(v.NotTrainers > 0 ? $", formularze osób, które nie są trenerami: {v.NotTrainers}" : "")}, konta opłacone {v.Paid}.");
         for (var i = 0; i < v.Items.Count; i++)
         {
             var (live, step, enough) = v.Items[i];
@@ -100,10 +100,10 @@ public static class CampaignAnalyst
             b.AppendLine($"Odbiorcy: {(c.Warm ? "tylko osoby, które już nas znają" : $"wiek {c.AgeMin}–{c.AgeMax}{(c.Cities.Length > 0 ? ", " + c.Cities : ", cała Polska")}")}. Budżet: {Zl(c.DailyBudget)} × {c.Days} dni.");
             if (!live.Started) continue;
             var days = row.Promotion?.ActivatedAt is { } from ? Math.Max(0, (now - from).TotalDays).ToString("0.#", Pl) : "?";
-            b.AppendLine($"Wyniki po {days} dniach: wydane {Zl(row.Stats.Spend)}, wyświetlenia {row.Stats.Impressions}, wejścia na stronę {row.Stats.Clicks}, zapisy {row.Stats.Signups} (konta {row.Stats.Accounts}, opłacone {row.Stats.Paid})"
-                + $"{(row.Promotion is { Clicks: > 0, Spend: > 0 } p ? $", koszt kliknięcia {Zl(p.Spend / p.Clicks)}" : "")}{(row.Stats.CostPerSignup is { } cost ? $", koszt zapisu {Zl(cost)}" : "")}.");
+            b.AppendLine($"Wyniki po {days} dniach: wydane {Zl(row.Stats.Spend)}, wyświetlenia {row.Stats.Impressions}, wejścia {row.Stats.Clicks}, trenerzy {row.Stats.Trainers} (konta {row.Stats.Accounts}, opłacone {row.Stats.Paid}){(row.Stats.NotTrainers > 0 ? $", nie trenerzy {row.Stats.NotTrainers}" : "")}"
+                + $"{(row.Promotion is { Clicks: > 0, Spend: > 0 } p ? $", koszt kliknięcia {Zl(p.Spend / p.Clicks)}" : "")}{(row.Stats.CostPerTrainer is { } cost ? $", koszt jednego trenera {Zl(cost)}" : "")}.");
             foreach (var set in row.Sets)
-                b.AppendLine($"- grupa „{set.Set.Label}”{(set.Set.Paused ? " (wstrzymana)" : "")}: {Zl(set.Set.Spend)}, wyświetlenia {set.Set.Impressions}, kliknięcia {set.Set.Clicks}, zapisy {set.Results?.ToString() ?? "nieznane"}");
+                b.AppendLine($"- grupa „{set.Set.Label}”{(set.Set.Paused ? " (wstrzymana)" : "")}: {Zl(set.Set.Spend)}, wyświetlenia {set.Set.Impressions}, kliknięcia {set.Set.Clicks}, trenerzy {set.Results?.ToString() ?? "nieznane"}");
             b.AppendLine($"Ocena: {(enough ? "można już oceniać" : $"za wcześnie (potrzeba {S.WatchDays} dni i ok. {S.EnoughSpend:0} zł na każdą grupę)")}.");
         }
         return b.ToString();

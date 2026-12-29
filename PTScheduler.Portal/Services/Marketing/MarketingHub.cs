@@ -47,6 +47,9 @@ public class MarketingHub(
         var o = await ig.OverviewAsync();
         foreach (var t in o.Tips.Where(t => t.Tone == "danger"))
             todo.Add(new(TodoKind.Problem, t.Tab ?? "polaczenie", t.Text, "Kanały i publikacja"));
+        if (await AdsAudit.ReadAsync(settings) is { } audit && audit.Findings.Where(f => f.Tone == AdsAudit.Danger).ToList() is { Count: > 0 } urgent)
+            todo.Add(new(TodoKind.Problem, "kampanie", urgent.Count == 1 ? urgent[0].Title : $"Reklamy w Mecie: {urgent.Count} {Pl(urgent.Count, "sprawa", "sprawy", "spraw")} do naprawy",
+                urgent.Count == 1 ? urgent[0].Text : string.Join(" · ", urgent.Take(3).Select(f => f.Title))));
 
         await using var db = await dbFactory.CreateDbContextAsync();
 

@@ -67,18 +67,73 @@ public class MetaLeadsTests
     // ── Formularz kontaktowy ─────────────────────────────────────────
 
     [Fact]
-    public async Task LeadFormAsksOnlyForEmailWithOptionalConsentAndPrivacyLink()
+    public async Task LeadFormAsksWhomYouTrainAndForEmailWithOptionalConsentAndPrivacyLink()
     {
         var fake = new Fake(_ => """{"id":"form1"}""");
         var client = new AdsClient(new Factory(fake));
         (await client.LeadFormAsync("555", "PAGE", "Hantly · test", "https://hantly.pl/polityka-prywatnosci", "https://hantly.pl/go/abc")).Should().Be("form1");
         var (url, body) = fake.Calls.Single();
         url.Should().Contain("/555/leadgen_forms");
-        body.Should().Contain("questions=[{\"type\":\"EMAIL\"}]", "tylko e-mail — bez imienia i telefonu");
+        var questions = JsonDocument.Parse(System.Text.RegularExpressions.Regex.Match(body, @"questions=(\[.*?\}\])&").Groups[1].Value).RootElement;
+        questions.GetArrayLength().Should().Be(2, "jedno pytanie i e-mail — bez imienia i telefonu");
+        questions[0].GetProperty("key").GetString().Should().Be(LeadRole.Question);
+        questions[0].GetProperty("options").EnumerateArray().Select(o => o.GetProperty("key").GetString()).Should().Contain(LeadRole.None).And.HaveCount(4);
+        questions[1].GetProperty("type").GetString().Should().Be("EMAIL");
+        body.Should().Contain("is_optimized_for_quality=true", "ekran „sprawdź i wyślij” odsiewa przypadkowe kliknięcia");
         body.Should().Contain("https://hantly.pl/polityka-prywatnosci");
         body.Should().Contain($"\"key\":\"{AdsClient.ConsentKey}\"").And.Contain("\"is_required\":false").And.Contain("\"is_checked_by_default\":false");
         body.Should().Contain("\"website_url\":\"https://hantly.pl/go/abc\"");
         body.Should().Contain("access_token=PAGE");
+    }
+
+    [Fact]
+    public async Task FormIsCreatedEvenWhenMetaRefusesTheReviewScreen()
+    {
+        var fake = new Fake(req => req.Content!.ReadAsStringAsync().Result.Contains("is_optimized_for_quality")
+            ? """{"error":{"message":"Invalid parameter","code":100}}""" : """{"id":"form2"}""");
+        (await new AdsClient(new Factory(fake)).LeadFormAsync("555", "PAGE", "Hantly", "https://hantly.pl/p", "https://hantly.pl/go/x")).Should().Be("form2");
+        fake.Calls.Should().HaveCount(2);
+
+        var no = new Fake(_ => """{"error":{"message":"Brak zgody na formularze","code":200}}""");
+        await new AdsClient(new Factory(no)).Invoking(c => c.LeadFormAsync("555", "PAGE", "Hantly", "https://hantly.pl/p", "https://hantly.pl/go/x"))
+            .Should().ThrowAsync<PTScheduler.Portal.Services.InstagramApiException>();
+    }
+
+    [Theory]
+    [InlineData("nie", "nie")]
+    [InlineData("Nie jestem trenerem", "nie")]
+    [InlineData("nie_jestem_trenerem", "nie")]
+    [InlineData("Klientów 1:1 albo w parach", "klienci")]
+    [InlineData("online", "online")]
+    [InlineData("coś innego", null)]
+    [InlineData("", null)]
+    public void AnswerIsReadByKeyOrByText(string answer, string? role) => LeadRole.Of(answer).Should().Be(role);
+
+    [Fact]
+    public async Task LeadCarriesRoleAndGroupAndAddressesComeEvenWithoutTheGroup()
+    {
+        const string row = """{"id":"L1","created_time":"2026-12-29T09:00:00+0000","adset_id":"s2","field_data":[{"name":"rola","values":["grupy"]},{"name":"email","values":["a@b.pl"]}]}""";
+        var lead = AdsClient.ParseLead(JsonDocument.Parse(row).RootElement);
+        (lead.Role, lead.AdSetId, lead.Email).Should().Be(("grupy", "s2", "a@b.pl"));
+
+        var fake = new Fake(req => req.RequestUri!.Query.Contains("adset_id") ? """{"error":{"message":"Requires ads permission","code":200}}""" : $$"""{"data":[{{row}}]}""");
+        (await new AdsClient(new Factory(fake)).LeadsAsync("form1", "PAGE", DateTime.UtcNow)).Should().ContainSingle();
+        fake.Calls.Should().HaveCount(2, "adresy są ważniejsze niż podział na grupy");
+    }
+
+    [Fact]
+    public void OnlyTrainersCountAndAddressIsNotKept()
+    {
+        var s = new MetaLeadImport.State { AsksRole = true };
+        AdsClient.Lead L(string id, string? role, string? set) => new(id, DateTime.UtcNow, $"{id}@example.com", true, role, set);
+        foreach (var l in new[] { L("1", "klienci", "s1"), L("2", "nie", "s2"), L("3", "online", "s2"), L("4", null, "s1") }) s.Count(l);
+        (s.Answers(), s.Trainers()).Should().Be((4, 3), "bez odpowiedzi zakładamy trenera");
+        (s.TrainersOf("s1"), s.TrainersOf("s2"), s.TrainersOf("s3")).Should().Be((2, 1, 0));
+        s.ToJson().Should().NotContain("example.com");
+        MetaLeadImport.State.Parse(s.ToJson()).Trainers().Should().Be(3);
+        s.Count(L("5", "grupy", null));
+        s.TrainersOf("s1").Should().BeNull("bez grupy przy każdym zgłoszeniu podział byłby zgadywaniem");
+        new MetaLeadImport.State().TrainersOf("s1").Should().BeNull();
     }
 
     [Fact]
@@ -150,7 +205,7 @@ public class MetaLeadsTests
         AdsService.Form F(decimal daily, int sets) => new(1, "traffic", daily, 7, 22, 45, [], true, true,
             Sets: [.. Enumerable.Range(0, sets).Select(i => new AdsService.SetPlan($"s{i}", $"S{i}", [], []))]);
         AdsService.Validate(F(15m, 3)).Should().BeNull();
-        AdsService.Validate(F(12m, 3)).Should().Contain("na zestaw");
+        AdsService.Validate(F(12m, 3)).Should().Contain("na grupę");
         AdsService.Validate(new AdsService.Form(1, "boost", 20, 7, 22, 45, [], true, true, LeadForm: true)).Should().Contain("Formularz");
     }
 
@@ -198,6 +253,11 @@ public class MetaLeadsTests
             .Should().OnlyContain(s => s.Results == null, "wspólny link nie mówi, z którego zestawu jest zapis");
         CampaignService.SetStatsOf(new AdPromotion { LeadFormId = "f1", SetsJson = json }, new Dictionary<int, int>())
             .Select(s => s.Results).Should().Equal(4, 0);
+        var asked = new MetaLeadImport.State { AsksRole = true, Roles = new() { ["nie"] = 3, ["klienci"] = 2 }, SetLeads = new() { ["s1"] = 4, ["s2"] = 1 }, SetTrainers = new() { ["s1"] = 1, ["s2"] = 1 } };
+        var withRole = new AdPromotion { LeadFormId = "f1", SetsJson = json, LeadStateJson = asked.ToJson() };
+        CampaignService.SetStatsOf(withRole, new Dictionary<int, int>()).Select(s => s.Results).Should().Equal(new int?[] { 1, 1 }, "liczymy trenerów, nie formularze");
+        CampaignService.FormTrainersOf(withRole).Should().Be(2);
+        CampaignService.FormTrainersOf(new AdPromotion { LeadFormId = "f1" }).Should().BeNull();
         CampaignService.SetStatsOf(new AdPromotion { AdSetId = "s1" }, new Dictionary<int, int>()).Should().BeEmpty();
     }
 
@@ -206,7 +266,11 @@ public class MetaLeadsTests
     {
         var s = new CampaignService.Stats(Clicks: 20, Waitlist: 0, Accounts: 3, Paid: 1, Spend: 100m, Impressions: 1000, Leads: 10);
         s.Signups.Should().Be(10);
-        s.CostPerSignup.Should().Be(10m);
+        (s.Trainers, s.CostPerTrainer).Should().Be((10, 10m), "formularz bez pytania: każdy adres liczymy jak dotąd");
+        var asked = s with { FormTrainers = 4 };
+        (asked.Trainers, asked.CostPerTrainer, asked.NotTrainers).Should().Be((4, 25m, 6));
+        (s with { FormTrainers = 1 }).Trainers.Should().Be(3, "założone konto to też trener");
+        (s with { FormTrainers = 0, Accounts = 0 }).CostPerTrainer.Should().BeNull();
         new CampaignService.Stats(20, 4, 3, 1, 70m, 1000).Signups.Should().Be(7);
     }
 
@@ -233,12 +297,35 @@ public class MetaLeadsTests
         }
         CampaignService.Validate(C(c => c.Goal = "formularz")).Should().BeNull();
         CampaignService.Validate(C(c => { c.Goal = "formularz"; c.Platforms = "meta,google"; })).Should().Contain("tylko w reklamach Meta");
-        CampaignService.Validate(C(c => { c.TestSets = true; c.DailyBudget = 10; })).Should().Contain("co najmniej 15 zł");
-        CampaignService.Validate(C(c => { c.TestSets = true; c.Warm = true; })).Should().Contain("ciepłych");
+        CampaignService.Validate(C(c => { c.TestSets = true; c.DailyBudget = 10; })).Should().BeNull("przy małym budżecie powstanie po prostu jedna grupa");
+        CampaignService.Validate(C(c => { c.TestSets = true; c.Warm = true; })).Should().Contain("ciepli");
         CampaignService.Validate(C(c => { c.TestSets = true; c.Platforms = "google"; })).Should().Contain("tylko w reklamach Meta");
         CampaignService.Validate(C(c => c.TestSets = true)).Should().BeNull();
         CampaignService.GoalOf("formularz").Target.Should().Be("/demo");
         CampaignService.CitiesOf(C(c => c.Cities = "Kraków, Gdańsk, Kraków")).Should().Equal("Kraków", "Gdańsk");
+    }
+
+    [Theory]
+    [InlineData(5, 1)]
+    [InlineData(30, 1)]
+    [InlineData(39.99, 1)]
+    [InlineData(40, 2)]
+    [InlineData(60, 3)]
+    [InlineData(500, 3)]
+    public void SmallBudgetIsNotSplitIntoManyGroups(decimal daily, int groups)
+    {
+        CampaignService.SetCount(daily).Should().Be(groups);
+        AdsService.SplitBudget(daily, groups).Should().BeGreaterThanOrEqualTo(Math.Min(daily, CampaignService.PerSet));
+    }
+
+    [Fact]
+    public void FormLearnsOnTrainersSoTheBroadGroupComesEarlier()
+    {
+        CampaignService.SetOrder(CampaignService.FormGoal).Should().Equal("zainteresowania", "szeroko", "ciepli");
+        CampaignService.SetOrder("rejestracje").Should().Equal("zainteresowania", "ciepli", "szeroko");
+        CampaignService.SetsText(CampaignService.FormGoal, 30).Should().Be("trenerzy (zainteresowania i stanowiska)");
+        CampaignService.GoalsInOrder[0].Key.Should().Be(CampaignService.FormGoal);
+        CampaignService.GoalOf("nieznany").Key.Should().Be("lista", "kolejność w kreatorze nie zmienia celu domyślnego");
     }
 
     [Fact]

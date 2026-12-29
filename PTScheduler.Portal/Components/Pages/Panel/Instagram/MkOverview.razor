@@ -21,14 +21,14 @@ else
             <div class="mkt-meter" aria-hidden="true"><span style="width:@Pct(o.Spent, o.Limit)"></span></div>
         </div>
         <div class="pp-stat">
-            <div class="pp-stat-label">Zapisy i konta z kampanii</div>
-            <div class="pp-stat-value">@(o.WaitlistFromAds + o.Accounts)</div>
-            <div class="pp-stat-meta">@o.WaitlistFromAds na liście · @o.Accounts kont</div>
+            <div class="pp-stat-label">Trenerzy z kampanii</div>
+            <div class="pp-stat-value">@o.Trainers</div>
+            <div class="pp-stat-meta">formularze · @o.WaitlistFromAds na liście · @o.Accounts kont</div>
         </div>
         <div class="pp-stat">
-            <div class="pp-stat-label">Koszt jednej rejestracji</div>
-            <div class="pp-stat-value">@(o.CostPerSignup is { } c ? Money(c) : "—")</div>
-            <div class="pp-stat-meta">wydatki Meta ÷ zapisy z jej linków</div>
+            <div class="pp-stat-label">Koszt jednego trenera</div>
+            <div class="pp-stat-value">@(o.CostPerTrainer is { } c ? Money(c) : "—")</div>
+            <div class="pp-stat-meta">wydatki Meta ÷ trenerzy, bez osób spoza zawodu</div>
         </div>
         <div class="pp-stat">
             <div class="pp-stat-label">Płacący z kampanii</div>

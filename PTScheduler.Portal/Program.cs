@@ -143,6 +143,7 @@ builder.Services.AddScoped<RegistrationLockService>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.AdsClient>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.AdsService>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.CampaignService>();
+builder.Services.AddScoped<PTScheduler.Portal.Services.Social.AdsAudit>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.GroupService>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.WatchClient>();
 builder.Services.AddScoped<PTScheduler.Portal.Services.Social.WatchService>();

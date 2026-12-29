@@ -93,7 +93,7 @@ public class AdsService(
         if (!f.OnInstagram && !f.OnFacebook) return "Wybierz, gdzie wyświetlać reklamę (Instagram, Facebook).";
         if (f.Interests.Count > 10) return "Najwyżej 10 zainteresowań.";
         if (f.Sets is { Count: > 1 } sets && SplitBudget(f.DailyBudget, sets.Count) < MinDaily)
-            return $"Zestawy testowe: co najmniej {MinDaily:0} zł dziennie na zestaw — razem {MinDaily * sets.Count:0} zł dziennie.";
+            return $"Grupy odbiorców: co najmniej {MinDaily:0} zł dziennie na grupę — razem {MinDaily * sets.Count:0} zł dziennie.";
         if (f.LeadForm && f.Mode != "traffic") return "Formularz kontaktowy działa tylko w reklamie z grafiką albo filmem.";
         if ((f.Cities?.Count ?? 0) > 20) return "Najwyżej 20 miast.";
         return null;
@@ -290,6 +290,7 @@ public class AdsService(
             (_, pageToken) = await social.FacebookPageTokenAsync();
             if (pageToken is null)
                 return (false, "Formularz kontaktowy potrzebuje strony na Facebooku połączonej przez API (zakładka Kanały, uprawnienia leads_retrieval i pages_manage_ads).", null);
+            if (await FormProblemAsync(page.ExternalId!, pageToken, token!, ct) is { } problem) return (false, problem, null);
         }
 
         var title = string.IsNullOrWhiteSpace(post.Title) ? $"Post #{post.Id}" : post.Title;
@@ -324,8 +325,11 @@ public class AdsService(
             string? link = null;
             if (traffic && !splitLinks) (promo.LinkId, link) = await TrackAsync(label);
             if (f.LeadForm)
+            {
                 promo.LeadFormId = await client.LeadFormAsync(page.ExternalId!, pageToken!, name,
                     PortalUrls.Public(config).TrimEnd('/') + "/polityka-prywatnosci", link!, ct);
+                promo.LeadStateJson = new MetaLeadImport.State { AsksRole = true }.ToJson();
+            }
 
             promo.CampaignId = await client.CampaignAsync(account.Id, token!, name,
                 f.LeadForm ? "OUTCOME_LEADS" : traffic ? "OUTCOME_TRAFFIC" : "OUTCOME_ENGAGEMENT", ct);
@@ -378,7 +382,7 @@ public class AdsService(
             promo.SetsJson = JsonSerializer.Serialize(rows);
             await db.SaveChangesAsync(ct);
             var total = f.DailyBudget * f.Days;
-            var setsNote = plans.Count > 1 ? $" {plans.Count} zestawy testowe po {daily:0.##} {account.Currency} dziennie." : "";
+            var setsNote = plans.Count > 1 ? $" {plans.Count} grupy odbiorców po {daily:0.##} {account.Currency} dziennie." : "";
             return (true, $"Promocja gotowa i WSTRZYMANA — sprawdź i kliknij „Uruchom” (najwyżej {total:0.##} {account.Currency}).{setsNote}", promo.Id);
         }
         catch (InstagramApiException ex)
@@ -389,6 +393,30 @@ public class AdsService(
             logger.LogInformation("Meta Ads: nie udało się utworzyć promocji: {Message}", ex.Message);
             return (false, $"Meta odrzuciła promocję: {ex.Message} (nic nie zostało uruchomione).", promo.Id);
         }
+    }
+
+    /// <summary>Zgody potrzebne, żeby formularz powstał i żeby pobrać z niego adresy.</summary>
+    public static readonly string[] FormPermissions = ["leads_retrieval", "pages_manage_ads"];
+    /// <summary>Tu właściciel strony akceptuje warunki formularzy.</summary>
+    public const string LeadTermsUrl = "https://www.facebook.com/ads/leadgen/tos";
+    public const string LeadTermsMissing = "Strona na Facebooku nie ma jeszcze zaakceptowanych warunków formularzy. Otwórz facebook.com/ads/leadgen/tos, wybierz stronę i zaakceptuj warunki, a potem utwórz kampanię ponownie.";
+
+    /// <summary>
+    /// Czego brakuje do formularza — sprawdzone, zanim cokolwiek powstanie. Gdy samo sprawdzenie się nie uda, nie blokujemy:
+    /// Meta i tak odmówi z własnym powodem.
+    /// </summary>
+    private async Task<string?> FormProblemAsync(string pageId, string pageToken, string token, CancellationToken ct)
+    {
+        try
+        {
+            var granted = await client.PermissionsAsync(token, ct);
+            var missing = granted.Count == 0 ? [] : FormPermissions.Where(p => !granted.Contains(p)).ToList();
+            if (missing.Count > 0)
+                return $"Połączenie z Facebookiem nie ma zgody na formularze ({string.Join(", ", missing)}). Połącz Facebooka jeszcze raz w Marketing → Ustawienia → Kanały i zaznacz wszystkie zgody.";
+            if (await client.LeadTermsAsync(pageId, pageToken, ct) == false) return LeadTermsMissing;
+        }
+        catch (InstagramApiException ex) { logger.LogInformation("Meta: nie sprawdzono zgód na formularz: {Message}", ex.Message); }
+        return null;
     }
 
     /// <summary>Podpis źródeł grupy (Instagram, strona, filmy) — gdy się zmieni (nowy film reklamowy), tworzymy nową grupę.</summary>
@@ -491,11 +519,11 @@ public class AdsService(
         if (p is null) return (false, "Nie ma takiej promocji.");
         var sets = SetsOf(p);
         var set = sets.FirstOrDefault(x => x.Key == key);
-        if (set?.AdSetId is null) return (false, "Nie ma takiego zestawu.");
-        if (!paused && p.Status != AdPromotionStatus.Active) return (false, "Wznowić zestaw można tylko w działającej kampanii.");
-        if (paused && sets.Count(x => !x.Paused) <= 1 && !set.Paused) return (false, "To ostatni działający zestaw — wstrzymaj całą kampanię.");
+        if (set?.AdSetId is null) return (false, "Nie ma takiej grupy.");
+        if (!paused && p.Status != AdPromotionStatus.Active) return (false, "Wznowić grupę można tylko w działającej kampanii.");
+        if (paused && sets.Count(x => !x.Paused) <= 1 && !set.Paused) return (false, "To ostatnia działająca grupa — wstrzymaj całą kampanię.");
         var (token, _) = await social.MetaUserTokenAsync();
-        if (token is null) return (false, "Brak ważnego tokenu Meta — zmień zestaw w Menedżerze reklam albo połącz Facebooka ponownie.");
+        if (token is null) return (false, "Brak ważnego tokenu Meta — zmień grupę w Menedżerze reklam albo połącz Facebooka ponownie.");
         try
         {
             await client.SetStatusAsync(set.AdSetId, token, !paused, ct);
@@ -613,7 +641,8 @@ public class AdsService(
                     },
                     async lead =>
                     {
-                        try { return await leads.CaptureAsync(lead.Email, LeadService.MetaForm, lead.Consent, null, code); }
+                        // Link do demo dostaje każdy, ale porady dla trenera — tylko trener.
+                        try { return await leads.CaptureAsync(lead.Email, LeadService.MetaForm, lead.Consent && LeadRole.IsTrainer(lead.Role), null, code); }
                         catch (Exception ex) when (ex is not OperationCanceledException)
                         {
                             logger.LogWarning(ex, "Meta: zgłoszenie {Lead} — błąd zapisu, ponowimy.", lead.Id);

@@ -41,8 +41,8 @@
         <div class="mk-kpis mt-0">
             <div><b>@Money(_v.Spend)</b><span>wydane@(_v.Closed ? "" : $" z najwyżej {Money(S.Stages.Sum(s => s.Total))}")</span></div>
             <div><b>@_v.Clicks.ToString("N0", Pl)</b><span>wejść na stronę</span></div>
-            <div><b>@_v.Signups</b><span>zapisów i kont</span></div>
-            <div><b>@(_v.CostPerSignup is { } cost ? Money(cost) : "—")</b><span>kosztuje jeden zapis</span></div>
+            <div><b>@_v.Trainers</b><span>trenerów (formularze, zapisy, konta)</span></div>
+            <div><b>@(_v.CostPerTrainer is { } cost ? Money(cost) : "—")</b><span>kosztuje jeden trener</span></div>
         </div>
         @if (!_v.Closed && _january > _limit)
         {
@@ -320,8 +320,9 @@
             @if (live.Started && live.Row is { } row)
             {
                 <p class="kst-numbers">
-                    <span><b>@Money(row.Stats.Spend)</b> wydane</span><span><b>@row.Stats.Clicks</b> wejść</span><span><b>@row.Stats.Signups</b> zapisów</span>
-                    @if (row.Stats.CostPerSignup is { } cps) { <span><b>@Money(cps)</b> za zapis</span> }
+                    <span><b>@Money(row.Stats.Spend)</b> wydane</span><span><b>@row.Stats.Clicks</b> wejść</span><span><b>@row.Stats.Trainers</b> trenerów</span>
+                    @if (row.Stats.CostPerTrainer is { } cps) { <span><b>@Money(cps)</b> za trenera</span> }
+                    @if (row.Stats.NotTrainers > 0) { <span><b>@row.Stats.NotTrainers</b> to nie trenerzy</span> }
                 </p>
             }
             @if (verdict is not null)

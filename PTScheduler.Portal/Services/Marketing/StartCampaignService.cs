@@ -50,9 +50,12 @@ public class StartCampaignService(
         public bool Closed => State.ClosedAt is not null;
         public decimal Spend => Items.Sum(i => i.Live.Row?.Stats.Spend ?? 0);
         public int Clicks => Items.Sum(i => i.Live.Row?.Stats.Clicks ?? 0);
-        public int Signups => Items.Sum(i => i.Live.Row?.Stats.Signups ?? 0);
+        /// <summary>Kontakty do trenerów: formularze osób, które trenują, zapisy na listę i założone konta.</summary>
+        public int Trainers => Items.Sum(i => i.Live.Row?.Stats.Trainers ?? 0);
+        /// <summary>Formularze osób, które zaznaczyły „Nie jestem trenerem”.</summary>
+        public int NotTrainers => Items.Sum(i => i.Live.Row?.Stats.NotTrainers ?? 0);
         public int Paid => Items.Sum(i => i.Live.Row?.Stats.Paid ?? 0);
-        public decimal? CostPerSignup => Signups > 0 && Spend > 0 ? Math.Round(Spend / Signups, 2) : null;
+        public decimal? CostPerTrainer => Trainers > 0 && Spend > 0 ? Math.Round(Spend / Trainers, 2) : null;
         public Item Of(string key) => Items.First(i => i.Live.Stage.Key == key);
     }
 
