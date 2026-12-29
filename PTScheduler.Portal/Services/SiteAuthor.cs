@@ -1,13 +1,21 @@
 namespace PTScheduler.Portal.Services;
 
 /// <summary>
-/// „Kto to robi” na stronie głównej: imię, kilka zdań i zdjęcie właściciela, wpisane w Panelu. Widoczne dopiero, gdy właściciel
-/// włączy sekcję i poda imię oraz tekst — niczego nie dopisujemy za niego.
+/// „Kto to robi” na stronie głównej: imię, kilka zdań i zdjęcie właściciela. Domyślny tekst jest od właściciela i przez niego
+/// zatwierdzony; to, co zapisze w Panelu (także wyłączenie sekcji), ma pierwszeństwo.
 /// </summary>
 public sealed record SiteAuthor(bool Enabled, string Name, string Text, string PhotoVersion)
 {
     public const int MaxName = 80, MaxText = 900;
     public const string PhotoPath = "/media/autor.jpg";
+
+    public const string DefaultName = "Patryk";
+    public const string DefaultText = """
+        Cześć! Sport uprawiam od zawsze. Wspinałem się przez wiele lat, potem była kalistenika, teraz gimnastyka. Kocham góry, trekking, spanie w hamaku i podróże po świecie.
+        Poza tym jestem programistą i sam robię Hantly. Umawianie treningów i pakiety znam od strony klienta. A potem zobaczyłem, jak znajomy trener gubi się w wiadomościach, zeszycie i Excelu. Pomyślałem, że da się to zrobić prościej.
+        Masz pytanie albo pomysł? Napisz, odpisuję osobiście. Pomogę Ci też przenieść listę klientów z Excela albo zeszytu.
+        No chyba że akurat wiszę w hamaku. Wtedy odpiszę trochę później 🙂
+        """;
 
     public bool Visible => Enabled && !string.IsNullOrWhiteSpace(Name) && !string.IsNullOrWhiteSpace(Text);
     public bool HasPhoto => PhotoVersion.Length > 0;

@@ -19,7 +19,7 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
         public const string CtaButton = "cta_button";
         /// <summary>Szablon strony głównej: „nowa” (domyślnie) albo „klasyczna”.</summary>
         public const string HomeTemplate = "home_template";
-        // „Kto to robi” na stronie głównej (SiteAuthor): widoczne dopiero po włączeniu i wypełnieniu przez właściciela.
+        // „Kto to robi” na stronie głównej (SiteAuthor): domyślny tekst właściciela, w Panelu można go zmienić albo wyłączyć sekcję.
         public const string AuthorOn = "author_on";
         public const string AuthorName = "author_name";
         public const string AuthorText = "author_text";
@@ -506,6 +506,9 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
         [Keys.BrandImageModel] = "google/gemini-3-pro-image-preview",
         [Keys.BrandImageSize] = "4K",
         [Keys.NpmAutoRegister] = "true",
+        [Keys.AuthorOn] = "true",
+        [Keys.AuthorName] = SiteAuthor.DefaultName,
+        [Keys.AuthorText] = SiteAuthor.DefaultText,
         [Keys.BackupDir] = "/opt/ptscheduler/backups",
         [Keys.BackupSchedule] = "daily",
         [Keys.BackupRetentionDays] = "14",

@@ -118,13 +118,20 @@ public class HomeLandingStage2Tests
     }
 
     [Fact]
-    public async Task Author_section_is_hidden_until_owner_fills_and_turns_it_on()
+    public async Task Author_section_starts_with_the_approved_text_and_the_panel_has_the_last_word()
     {
         using var sp = Build();
         using var scope = sp.CreateScope();
         var settings = scope.ServiceProvider.GetRequiredService<SiteSettingsService>();
-        (await SiteAuthor.LoadAsync(settings)).Visible.Should().BeFalse();
+        var start = await SiteAuthor.LoadAsync(settings);
+        start.Visible.Should().BeTrue();
+        start.HasPhoto.Should().BeFalse();
+        start.Name.Should().Be("Patryk");
+        start.Paragraphs.Should().HaveCount(4);
+        start.Text.Length.Should().BeLessThan(SiteAuthor.MaxText, "inaczej Panel uciąłby tekst przy zapisie");
 
+        await SiteAuthor.SaveAsync(settings, false, start.Name, start.Text);
+        (await SiteAuthor.LoadAsync(settings)).Visible.Should().BeFalse();
         await SiteAuthor.SetPhotoAsync(settings, [1, 2, 3]);
         (await SiteAuthor.PhotoAsync(settings, admin: false)).Should().BeNull("zdjęcie nie jest publiczne przed włączeniem sekcji");
         (await SiteAuthor.PhotoAsync(settings, admin: true)).Should().Equal(1, 2, 3);
