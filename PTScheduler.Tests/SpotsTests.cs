@@ -280,7 +280,7 @@ public class TrainerAudienceTests
     public void Poland_campaign_is_ready_to_go_with_film_and_test_sets()
     {
         var c = CampaignService.FromTemplate(CampaignService.Poland);
-        (c.Goal, c.Visual, c.TestSets, c.Cities).Should().Be(("demo", "film", true, ""));
+        (c.Goal, c.Visual, c.TestSets, c.Cities).Should().Be((CampaignService.FormGoal, "film", true, ""));
         CampaignService.Validate(c).Should().Be("Wybierz film ze Studia.");
         c.FilmId = 1;
         CampaignService.Validate(c).Should().BeNull();

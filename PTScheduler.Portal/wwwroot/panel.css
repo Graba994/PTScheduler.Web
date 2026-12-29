@@ -1594,6 +1594,22 @@ button.pp-chip:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .mkt-next { display: flex; align-items: center; gap: .75rem; padding: .65rem 0; border-top: 1px solid var(--line); font-size: .88rem; }
 
 .mkt-limit { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+/* Kontrola konta reklamowego Meta (AdsAuditCard) */
+.ada { display: grid; gap: .85rem; margin-top: .75rem; }
+.ada-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .75rem; }
+.ada-areas { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; font-size: .86rem; color: var(--ink-2); }
+.ada-areas i { color: var(--tone); margin-right: .4rem; }
+.ada-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.ada-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .2rem .75rem; align-items: start; padding: .75rem 0; border-top: 1px solid var(--line); font-size: .88rem; }
+.ada-list li > i { color: var(--tone); font-size: 1rem; line-height: 1.4; }
+.ada-list b { display: block; color: var(--ink); overflow-wrap: anywhere; }
+.ada-list li > div > span { color: var(--ink-3); line-height: 1.5; overflow-wrap: anywhere; }
+.ada-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .25rem; }
+@media (max-width: 767.98px) { .ada-list li { grid-template-columns: auto minmax(0, 1fr); } .ada-acts { grid-column: 2; justify-content: flex-start; margin-top: .4rem; } .ada-acts .btn-link { padding-left: 0; } }
+.mkt-roles { display: flex; flex-wrap: wrap; gap: .5rem 1.6rem; margin: 0; }
+.mkt-roles dt { font-size: .78rem; font-weight: 600; color: var(--ink-3); }
+.mkt-roles dd { margin: 0; font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mkt-roles .is-minor dd { font-size: 1rem; font-weight: 600; color: var(--ink-2); padding-top: .2rem; }
 .mkt-templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: .75rem; }
 .mkt-template { display: flex; flex-direction: column; gap: .3rem; padding: 1rem 1.1rem; border: 1px solid var(--card-bd); border-radius: 1rem; background: #fff; color: var(--ink); text-decoration: none; transition: border-color .15s, box-shadow .15s; }
 .mkt-template:hover { border-color: var(--accent); box-shadow: 0 6px 18px rgba(79, 70, 229, .08); color: var(--ink); }

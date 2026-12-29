@@ -36,6 +36,8 @@
     }
 </div>
 
+<AdsAuditCard Changed="LoadAsync" />
+
 <StartPlanCard Summary />
 
 <h2 class="mkt-h2">Szablony na start</h2>
@@ -68,7 +70,7 @@
     {
         <div class="table-responsive">
             <table class="table align-middle mb-0 mkt-table">
-                <thead><tr><th>Kampania</th><th>Platformy</th><th>Stan</th><th class="text-end">Budżet</th><th class="text-end">Kliknięcia</th><th class="text-end">Zapisy i konta</th><th class="text-end">Koszt rejestracji</th><th></th></tr></thead>
+                <thead><tr><th>Kampania</th><th>Platformy</th><th>Stan</th><th class="text-end">Budżet</th><th class="text-end">Kliknięcia</th><th class="text-end">Trenerzy</th><th class="text-end">Koszt jednego trenera</th><th></th></tr></thead>
                 <tbody>
                     @foreach (var r in _rows)
                     {
@@ -80,8 +82,8 @@
                             <td><span class="pp-chip pp-tone-@tone">@label</span></td>
                             <td class="text-end text-nowrap">@Money(c.DailyBudget)/dzień</td>
                             <td class="text-end">@r.Stats.Clicks</td>
-                            <td class="text-end">@r.Stats.Signups</td>
-                            <td class="text-end">@(r.Stats.CostPerSignup is { } cps ? Money(cps) : "—")</td>
+                            <td class="text-end">@r.Stats.Trainers@if (r.Stats.NotTrainers > 0) { <div class="small text-muted text-nowrap">+@r.Stats.NotTrainers spoza zawodu</div> }</td>
+                            <td class="text-end">@(r.Stats.CostPerTrainer is { } cps ? Money(cps) : "—")</td>
                             <td class="text-end text-nowrap">
                                 @if (c.Status == AdCampaignStatus.Active)
                                 {
@@ -97,6 +99,7 @@
                 </tbody>
             </table>
         </div>
+        <p class="small text-muted px-3 py-2 mb-0">Trener to osoba, która w formularzu zaznaczyła, że trenuje, zapisała się na listę albo założyła konto. Koszt jednego trenera mówi więcej niż koszt kliknięcia.</p>
     }
 </section>
 

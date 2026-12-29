@@ -56,7 +56,7 @@ public static class StartCampaign
                 new(8, "Na każdą wiadomość idzie ten sam link; otwiera się strona z ofertą, cenami i wolnymi godzinami", "Wysyłasz jeden link: oferta, ceny i wolne godziny są w środku."),
                 new(13, "Ola wybiera pierwszą wizytę: środa, 17:00, wpisuje imię i e-mail; termin wpada do grafiku trenera", "Ola wybiera środę, siedemnastą. Bez pisania tam i z powrotem."),
                 new(18, "Dzień przed treningiem Ola dostaje przypomnienie na telefon", "Dzień wcześniej aplikacja sama jej o tym przypomni."),
-                new(22, "Powrót na salę: „dziesięć!”, ostatnie powtórzenie, telefon leży spokojnie; przycisk i adres hantly.pl", "W styczniu licz powtórzenia, nie wiadomości. Hantly, zacznij za darmo.")
+                new(22, "Powrót na salę: „dziesięć!”, ostatnie powtórzenie, telefon leży spokojnie; przycisk i adres hantly.pl", "W styczniu licz powtórzenia, nie wiadomości. Hantly, zobacz demo.")
             ],
             "Zaczyna się sytuacją, którą każdy trener ma w tym tygodniu, a puenta wraca do liczenia z drugiej sceny.",
             "Trzy wiadomości naraz muszą dać się przeczytać. Mówimy o pierwszej wizycie nowej osoby, nie o wszystkich treningach. Bez płatności i planów, to film o jednej rzeczy.",
@@ -70,7 +70,7 @@ public static class StartCampaign
                 new(8, "Klient kupuje pakiet w telefonie i płaci BLIK-iem; mały dopisek „płatności online w planach płatnych”", "W Hantly klient płaci za pakiet od razu, w telefonie."),
                 new(13, "Pakiet w telefonie klienta po treningach: z dziesięciu zostaje dziewięć, potem osiem", "Po każdym treningu pakiet odlicza się sam."),
                 new(17, "Lista „Zaległości”: trzy osoby, kwoty i od ilu dni", "A kto zalega, widzisz na jednej liście, z kwotą."),
-                new(22, "Hantelek podnosi tę samą sztangę jednym palcem; przycisk i adres hantly.pl", "Ciężary zostaw na sali. Hantly, zacznij za darmo.")
+                new(22, "Hantelek podnosi tę samą sztangę jednym palcem; przycisk i adres hantly.pl", "Ciężary zostaw na sali. Hantly, zobacz demo.")
             ],
             "Mówi na głos to, o czym trenerzy zwykle milczą, a sztanga daje obraz zrozumiały bez dźwięku.",
             "Nie wyśmiewać klientów. Dopisek o planach płatnych zostaje, bo darmowy plan nie ma płatności online.",
@@ -126,7 +126,7 @@ public static class StartCampaign
                 new(9, "Lista „Klienci, którzy mogą odejść” z powodami: przerwa, kończący się pakiet; mały dopisek „w planie Pro”", "Hantly pokazuje, kto może odejść i dlaczego."),
                 new(14, "Szkic wiadomości; trener zmienia jedno słowo i wysyła", "Podpowiada, co napisać. Ty decydujesz, czy wysłać."),
                 new(18, "Odpowiedź na telefonie: „Dobrze, że piszesz! Czwartek?”", "Jedna wiadomość i Marek wraca w czwartek."),
-                new(22, "Dziury w lutym się wypełniają; przycisk i adres hantly.pl", "Napisz, zanim znikną. Hantly, zacznij za darmo.")
+                new(22, "Dziury w lutym się wypełniają; przycisk i adres hantly.pl", "Napisz, zanim znikną. Hantly, zobacz demo.")
             ],
             "Trafia dokładnie w moment: w lutym widać, kto odpada po noworocznych postanowieniach.",
             "Nie obiecywać, że każdy wróci. Wiadomość wysyła trener, nic nie idzie samo.",
@@ -183,33 +183,33 @@ public static class StartCampaign
     {
         public bool NeedsFilm => Scripts.Length + Spots.Length > 0;
         public decimal Total => Daily * Days;
-        /// <summary>Zakończenie filmu i link: konto zamiast demo.</summary>
+        /// <summary>Zakończenie filmu i link: konto zamiast demo. Etapy z formularzem obiecują demo, bo link do niego przychodzi mailem.</summary>
         public bool Signup => Goal == "rejestracje";
     }
 
     public static readonly Stage[] Stages =
     [
-        new("polska", "Trenerzy — cała Polska", "trenerzy personalni", "Pierwszy test: który odbiorca klika najtaniej i czy wchodzi do demo.",
-            CampaignService.Poland, "demo", "meta", 30, 10, new(2026, 12, 28), "personalni", true, true, [], ["glowny"]),
+        new("polska", "Trenerzy — cała Polska", "trenerzy personalni", "Pierwszy test: ile kosztuje kontakt do jednego trenera i czy trener otwiera demo.",
+            CampaignService.Poland, CampaignService.FormGoal, "meta", 30, 10, new(2026, 12, 28), "personalni", true, true, [], ["glowny"]),
         new("styczen", "Styczniowy nawał klientów", "trenerzy personalni", "Najmocniejszy moment roku: nowe osoby same szukają trenera, a trener nie nadąża z odpisywaniem.",
-            "styczen", "rejestracje", "meta", 30, 14, new(2027, 1, 1), "personalni", true, true, ["styczen", "pieniadze"], ["strona", "odwolanie"],
-            "Styczeń bez chaosu w wiadomościach", "Nowe osoby pytają o terminy i ceny? Wyślij jeden link: oferta i wolne godziny są w środku, a nowa osoba sama wybiera termin pierwszej wizyty. Zacznij za darmo."),
+            "styczen", CampaignService.FormGoal, "meta", 30, 14, new(2027, 1, 1), "personalni", true, true, ["styczen", "pieniadze"], ["strona", "odwolanie"],
+            "Styczeń bez chaosu w wiadomościach", "Nowe osoby pytają o terminy i ceny? Wyślij jeden link: oferta i wolne godziny są w środku, a nowa osoba sama wybiera termin pierwszej wizyty. Zobacz demo — bez zakładania konta."),
         new("ciepli", "Ciepli odbiorcy", "osoby, które oglądały nasze filmy albo były na profilu", "Najtańsze zapisy: te osoby już wiedzą, czym jest Hantly.",
             "ciepli", "rejestracje", "meta", 15, 14, new(2027, 1, 5), null, false, false, ["ciepli"], ["pakiet"],
             "To jak, zaczynamy?", "Podajesz nazwę, ofertę i godziny pracy, a klienci mogą sami wybierać terminy. Na start masz plan Pro na próbę, bez podawania karty.", Warm: true),
         new("google", "Koniec z Excelem (Google)", "trenerzy, którzy sami szukają aplikacji", "Kto wpisuje „aplikacja dla trenera”, jest najbliżej decyzji.",
             "excel", "rejestracje", "google", 20, 14, new(2027, 1, 4), null, false, false, [], []),
         new("grupy", "Zajęcia grupowe", "instruktorzy pilatesu, jogi i crossu", "Osobna grupa z własnym bólem: puste miejsce i telefony w ostatniej chwili.",
-            "grupy", "demo", "meta", 20, 10, new(2027, 1, 8), "grupowi", true, false, ["grupy"], ["grupowe"],
+            "grupy", CampaignService.FormGoal, "meta", 20, 10, new(2027, 1, 8), "grupowi", true, false, ["grupy"], ["grupowe"],
             "Komplet na zajęciach bez dzwonienia", "Ktoś się wypisuje, a miejsce dostaje pierwsza osoba z listy rezerwowej. Zapisy, obecność i pakiety w jednej aplikacji. Zobacz demo — bez zakładania konta."),
         new("online", "Trenerzy online", "trenerzy, którzy prowadzą na odległość", "Dla nich liczy się plan w telefonie klienta, a nie grafik na sali.",
-            "online", "demo", "meta", 20, 10, new(2027, 1, 18), "online", true, false, ["online"], ["online"],
+            "online", CampaignService.FormGoal, "meta", 20, 10, new(2027, 1, 18), "online", true, false, ["online"], ["online"],
             "Jeden plan zamiast siedmiu plików", "Klient ma plan w telefonie i odhacza serie, a Ty widzisz, co jest zrobione i z jakim ciężarem. Zobacz demo — bez zakładania konta."),
-        new("miasta", "Miasto po mieście", "trenerzy w 2–3 dużych miastach", "Sprawdzamy, gdzie zapis kosztuje najmniej — z tematem, który w lutym boli najbardziej.",
-            "miasta", "rejestracje", "meta", 20, 14, new(2027, 2, 1), "personalni", true, false, ["luty"], [],
-            "Napisz, zanim klienci znikną", "Hantly pokazuje, kto może odejść, i podpowiada, co napisać. Ty decydujesz, czy wysłać. Zacznij za darmo."),
+        new("miasta", "Miasto po mieście", "trenerzy w 2–3 dużych miastach", "Sprawdzamy, gdzie kontakt do trenera kosztuje najmniej — z tematem, który w lutym boli najbardziej.",
+            "miasta", CampaignService.FormGoal, "meta", 20, 14, new(2027, 2, 1), "personalni", true, false, ["luty"], [],
+            "Napisz, zanim klienci znikną", "Hantly pokazuje, kto może odejść, i podpowiada, co napisać. Ty decydujesz, czy wysłać. Zobacz demo — bez zakładania konta."),
         new("polecenia", "Trener poleca trenera", "trenerzy personalni", "Nic nie sprzedaje tak jak zdanie innego trenera, ale tylko prawdziwe.",
-            "polecenia", "rejestracje", "meta", 30, 14, new(2027, 2, 8), "personalni", true, false, [], [],
+            "polecenia", CampaignService.FormGoal, "meta", 30, 14, new(2027, 2, 8), "personalni", true, false, [], [],
             Confirm: "Mam prawdziwą opinię trenera i jego pisemną zgodę na użycie jej w reklamie"),
     ];
 
@@ -283,7 +283,7 @@ public static class StartCampaign
             {
                 var watch = (row.Promotion?.ActivatedAt ?? row.Campaign.UpdatedAt).AddDays(WatchDays);
                 return now < watch
-                    ? new(s, Kind.Running, "Działa — na razie nic nie zmieniaj", $"Meta się uczy. Pierwsza ocena ma sens {Day(watch)}, gdy każdy zestaw wyda ok. {EnoughSpend:0} zł.", "Zobacz wyniki", campaign, watch)
+                    ? new(s, Kind.Running, "Działa — na razie nic nie zmieniaj", $"Meta się uczy. Pierwsza ocena ma sens {Day(watch)}, gdy każda grupa wyda ok. {EnoughSpend:0} zł.", "Zobacz wyniki", campaign, watch)
                     : new(s, Kind.Running, "Działa i zbiera wyniki", $"{(end is { } e ? $"Skończy się sama {Day(e)}. " : "")}Co z niej wynika, tłumaczy analityk poniżej.", "Zobacz wyniki", campaign, end);
             }
             if (l.Status == AdCampaignStatus.Failed) return new(s, Kind.Fix, "Kampania nie powstała — popraw ją", row.Campaign.Error ?? "Otwórz kampanię, zobacz powód i spróbuj ponownie.", "Zobacz powód", campaign);

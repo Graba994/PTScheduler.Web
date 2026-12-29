@@ -8,6 +8,7 @@
 @inject CampaignService Campaigns
 @inject PromotionService Promos
 @inject AdsService Ads
+@inject AdsAudit Audit
 @inject BrandKitService Kit
 @inject IDbContextFactory<PortalDbContext> DbFactory
 @inject NavigationManager Nav
@@ -33,6 +34,7 @@
     }
 
     @if (_loaded) { <StartPlanLink Campaign="_c" /> }
+    @if (Created && _promotion is not null) { <AdsAuditCard @key="_audited" CampaignId="_c.Id" Changed="ReloadAsync" /> }
 
     <div class="mkt-wiz-body">
         <nav class="mkt-steps" aria-label="Kroki kreatora">
@@ -57,13 +59,14 @@
                     <h2 class="pp-card-title mb-1">Po co ta kampania?</h2>
                     <p class="pp-card-sub mb-3">Od celu zależy, dokąd prowadzi link i co liczymy jako sukces.</p>
                     <div class="mkt-options">
-                        @foreach (var g in CampaignService.Goals)
+                        @foreach (var g in CampaignService.GoalsInOrder)
                         {
                             <button type="button" class="mkt-option @(_c.Goal == g.Key ? "on" : "")" aria-pressed="@(_c.Goal == g.Key ? "true" : "false")" @onclick="() => PickGoal(g.Key)">
-                                <strong>@g.Label</strong><span>@g.Text</span>
+                                <strong>@g.Label@if (g.Key == CampaignService.FormGoal) { <text> </text><span class="pp-chip pp-tone-ok ms-1">polecane</span> }</strong><span>@g.Text</span>
                             </button>
                         }
                     </div>
+                    @if (_c.Goal is "demo" or "strona") { <p class="mkt-note mt-3 mb-0">Przy tym celu Meta szuka osób, które klikają, a nie trenerów. Jeśli płacisz za reklamę na Facebooku i Instagramie, celniejszy będzie „@CampaignService.GoalOf(CampaignService.FormGoal).Label”.</p> }
                     <label class="form-label mt-3 mb-1" for="mkt-promo">Promocja w linku</label>
                     <select id="mkt-promo" class="form-select" @bind="_c.PromoCode">
                         <option value="">Bez promocji</option>
@@ -129,9 +132,9 @@
                     </div>
                     <label class="mkt-warm">
                         <input type="checkbox" class="form-check-input" checked="@_c.TestSets" @onchange="e => SetTestSets(e.Value is true)" />
-                        <span><b>Zestawy testowe (Meta) — polecane na start</b> — jedna kampania, trzy grupy odbiorców z równym budżetem:
-                            <i>zainteresowania</i> (wybrane wyżej albo „trener personalny”), <i>ciepli i podobni do nich</i> oraz <i>szeroko</i> (sam wiek i miejsce).
-                            Po kilku dniach widać, która grupa daje najtańsze zapisy — słabszy zestaw wstrzymasz jednym kliknięciem. Budżet od @CampaignService.MinTestDaily.ToString("0") zł dziennie.</span>
+                        <span><b>Portal sam dobiera grupy odbiorców (Meta) — polecane</b>. Przy @Money(_c.DailyBudget) dziennie: <i>@CampaignService.SetsText(_c.Goal, _c.DailyBudget)</i>.
+                            Jedna grupa potrzebuje około @Money(CampaignService.PerSet) dziennie, żeby Meta miała się na czym uczyć, dlatego druga dochodzi od @Money(CampaignService.PerSet * 2), a trzecia od @Money(CampaignService.PerSet * 3).
+                            Przy kilku grupach zobaczysz, w której trener kosztuje najmniej, i wstrzymasz słabszą jednym kliknięciem.</span>
                     </label>
                     <label class="mkt-warm @(_c.TestSets ? "opacity-50" : "")">
                         <input type="checkbox" class="form-check-input" @bind="_c.Warm" disabled="@_c.TestSets" />
@@ -221,7 +224,11 @@
                         </div>
                     </div>
                     <p class="mt-3 mb-0">@_c.Days dni × @Money(_c.DailyBudget) = <b>najwyżej @Money(CampaignService.Total(_c))</b>. W limicie miesięcznym zostało: <b>@Money(Math.Max(0, _room))</b>.</p>
-                    @if (_c.TestSets) { <p class="mkt-note mt-2 mb-0">Zestawy testowe: do trzech zestawów po około @Money(AdsService.SplitBudget(_c.DailyBudget, 3)) dziennie.</p> }
+                    @if (_c.TestSets && _platforms.Contains("meta"))
+                    {
+                        var n = CampaignService.SetCount(_c.DailyBudget);
+                        <p class="mkt-note mt-2 mb-0">Grupy odbiorców: <b>@CampaignService.SetsText(_c.Goal, _c.DailyBudget)</b>@(n > 1 ? $", po {Money(AdsService.SplitBudget(_c.DailyBudget, n))} dziennie na każdą" : "").@(n < CampaignService.MaxSets ? $" Następna dojdzie od {Money(CampaignService.PerSet * (n + 1))} dziennie." : "")</p>
+                    }
                     @if (_c.Goal == "formularz") { <p class="mkt-note mt-2 mb-0">Formularz kontaktowy działa tylko na Facebooku i Instagramie — inne platformy wyłączyliśmy.</p> }
                 </section>
             }
@@ -249,13 +256,13 @@
                         <li><i class="bi bi-check2-circle"></i>Każda reklama powstanie <b>wstrzymana</b> — nic nie kosztuje, dopóki nie potwierdzisz kwoty.</li>
                         @if (_c.Goal == "formularz")
                         {
-                            <li><i class="bi bi-check2-circle"></i>Przycisk otwiera <b>formularz Meta</b>: tylko e-mail, zgoda na maile osobno i nieobowiązkowa, link do polityki prywatności. Adres dostaje link do demo, a ze zgodą — serię 5 maili.</li>
+                            <li><i class="bi bi-check2-circle"></i>Przycisk otwiera <b>formularz Meta</b>: pytanie „Kogo trenujesz?” i e-mail. Zgoda na maile jest osobna i nieobowiązkowa. Każdy dostaje link do demo, a trener ze zgodą także serię 5 maili. „Nie jestem trenerem” nie liczy się do wyniku.</li>
                         }
                         else
                         {
                             <li><i class="bi bi-check2-circle"></i>Link prowadzi do: <b>@CampaignService.TargetOf(_c)</b>, osobny dla każdej platformy.</li>
                         }
-                        @if (_c.TestSets) { <li><i class="bi bi-check2-circle"></i>Trzy zestawy testowe z tą samą reklamą i równym budżetem — wyniki zobaczysz osobno dla każdego.</li> }
+                        @if (_c.TestSets && CampaignService.SetCount(_c.DailyBudget) is > 1 and var groups) { <li><i class="bi bi-check2-circle"></i>@groups grupy odbiorców z tą samą reklamą i równym budżetem — wyniki zobaczysz osobno dla każdej.</li> }
                         @if (_platforms.Any(k => k != "meta")) { <li><i class="bi bi-check2-circle"></i>@string.Join(", ", _platforms.Where(k => k != "meta").Select(k => CampaignService.PlatformOf(k)!.Label)): paczka do wgrania (teksty, pliki, linki).</li> }
                     </ul>
                     @if (_platforms.Contains("meta")) { <AdDisclosure Class="mt-3" /> }
@@ -289,7 +296,7 @@
                 <div><dt>Gdzie</dt><dd>@(_cities.Count == 0 ? "Cała Polska" : string.Join(", ", _cities))</dd></div>
                 <div><dt>Wiek</dt><dd>@_c.AgeMin–@_c.AgeMax</dd></div>
                 @if (_c.Warm) { <div><dt>Odbiorcy</dt><dd>Ciepli: widzowie filmów i zaangażowani</dd></div> }
-                @if (_c.TestSets) { <div><dt>Test</dt><dd>3 zestawy: zainteresowania, ciepli i podobni, szeroko</dd></div> }
+                @if (_c.TestSets) { <div><dt>Odbiorcy</dt><dd>@CampaignService.SetsText(_c.Goal, _c.DailyBudget)</dd></div> }
                 <div><dt>Platformy</dt><dd>@(_platforms.Count == 0 ? "—" : string.Join(", ", _platforms.Select(k => CampaignService.PlatformOf(k)!.Label.Split(':')[0])))</dd></div>
                 <div><dt>Budżet</dt><dd>@Money(_c.DailyBudget) / dzień</dd></div>
                 <div><dt>Najwięcej</dt><dd>@Money(CampaignService.Total(_c))</dd></div>
@@ -329,7 +336,7 @@
     private static readonly System.Globalization.CultureInfo Pl = new("pl-PL");
 
     private bool Created => _c.Status != AdCampaignStatus.Draft;
-    private string CtaLabel => _c.Goal switch { "demo" => "Dowiedz się więcej", _ => "Zarejestruj się" };
+    private string CtaLabel => _c.Goal is "demo" or CampaignService.FormGoal ? "Dowiedz się więcej" : "Zarejestruj się";
 
     private static string FilmNote(StudioVideo f) => SpotCatalog.FromOrigin(f.Origin) is { } r
         ? $"{SpotCatalog.AspectLabel(r.Aspect)} · gotowa reklama · {r.Spot.Who.ToLowerInvariant()}{(r.Ending == SpotEnding.Comment ? " · kończy się „Napisz DEMO” — lepsza na zwykłą rolkę" : "")}" : "9:16 · ze Studia";
@@ -337,17 +344,13 @@
     private void PickGoal(string key)
     {
         _c.Goal = key;
-        if (key == "formularz") _platforms = ["meta"]; // formularz kontaktowy istnieje tylko w Meta
+        if (key == CampaignService.FormGoal) _platforms = ["meta"]; // formularz kontaktowy istnieje tylko w Meta
     }
 
     private void SetTestSets(bool on)
     {
         _c.TestSets = on;
-        if (on)
-        {
-            _c.Warm = false; // zestawy mają własną grupę ciepłych
-            if (_c.DailyBudget < CampaignService.MinTestDaily) _c.DailyBudget = CampaignService.MinTestDaily;
-        }
+        if (on) _c.Warm = false; // grupy mają własnych ciepłych
     }
 
     private async Task SetPausedAsync(string key, bool paused)
@@ -357,6 +360,7 @@
         _busy = false;
         (_flash, _flashOk) = (message, ok);
         await ReloadAsync();
+        await AuditAsync(ok);
     }
 
     /// <summary>Promocje, które trwają (do wyboru w linku kampanii).</summary>
@@ -485,6 +489,8 @@
         _busy = false;
     }
 
+    private int _audited;
+
     private async Task CreateAsync()
     {
         Sync();
@@ -495,6 +501,16 @@
         _busy = false;
         (_flash, _flashOk) = (message, ok);
         await ReloadAsync();
+        await AuditAsync(ok);
+    }
+
+    /// <summary>Po każdej zmianie w Mecie od razu porównujemy ją z planem — uwagi pojawiają się nad kampanią.</summary>
+    private async Task AuditAsync(bool changed)
+    {
+        if (!changed || _promotion is null) return;
+        StateHasChanged();
+        await Audit.RunAsync();
+        _audited++;
     }
 
     /// <summary>Kampania, która nie powstała: od razu jeszcze raz (np. po dodaniu obsługi filmów albo naprawie konta).</summary>
@@ -530,6 +546,7 @@
         (_flash, _flashOk) = (message, ok);
         _confirm = false;
         await ReloadAsync();
+        await AuditAsync(ok);
     }
 
     private async Task PauseAsync()
@@ -539,6 +556,7 @@
         _busy = false;
         (_flash, _flashOk) = (message, ok);
         await ReloadAsync();
+        await AuditAsync(ok);
     }
 
     private RenderFragment Art() => __builder =>
@@ -584,13 +602,14 @@
             @if (_sets.Count > 1)
             {
                 var form = _promotion?.LeadFormId is not null;
+                var asks = CampaignService.FormTrainersOf(_promotion) is not null;
                 var best = CampaignService.CheapestSet(_sets);
                 var split = _sets.All(x => x.Results is not null);
                 <div class="mkt-sets mt-3 mb-3">
-                    <div class="pp-label">Zestawy testowe</div>
+                    <div class="pp-label">Grupy odbiorców</div>
                     <div class="table-responsive">
                         <table class="table table-sm align-middle mb-1">
-                            <thead><tr><th>Zestaw</th><th class="text-end">Wydane</th><th class="text-end">Kliknięcia</th><th class="text-end">@(form ? "Kontakty" : "Zapisy")</th><th class="text-end">@(form ? "Koszt kontaktu" : "Koszt zapisu")</th><th></th></tr></thead>
+                            <thead><tr><th>Grupa</th><th class="text-end">Wydane</th><th class="text-end">Kliknięcia</th><th class="text-end">@(asks ? "Trenerzy" : form ? "Kontakty" : "Zapisy")</th><th class="text-end">@(asks ? "Koszt trenera" : form ? "Koszt kontaktu" : "Koszt zapisu")</th><th></th></tr></thead>
                             <tbody>
                                 @foreach (var set in _sets)
                                 {
@@ -612,17 +631,29 @@
                         </table>
                     </div>
                     <div class="form-text">
-                        @if (form) { <text>Kontakty to wypełnione formularze według Meta.</text> }
-                        else if (split) { <text>Zapisy na listę i założone konta — liczone osobnym linkiem każdego zestawu.</text> }
-                        else { <text>Ta kampania powstała ze wspólnym linkiem, więc zapisów nie da się podzielić na zestawy — porównuj kliknięcia.</text> }
-                        Daj zestawom 3–4 dni i ok. 40 zł każdy, zanim wyłączysz słabszy.
+                        @if (asks) { <text>Trenerzy to osoby, które w formularzu zaznaczyły, że trenują.</text> }
+                        else if (form) { <text>Kontakty to wypełnione formularze według Meta.</text> }
+                        else if (split) { <text>Zapisy na listę i założone konta — liczone osobnym linkiem każdej grupy.</text> }
+                        else { <text>Ta kampania powstała ze wspólnym linkiem, więc zapisów nie da się podzielić na grupy — porównuj kliknięcia.</text> }
+                        Daj grupom 3–4 dni i ok. 40 zł na każdą, zanim wyłączysz słabszą.
                     </div>
                 </div>
             }
             @if (_promotion is { LeadFormId: not null } lp)
             {
-                <p class="mb-3"><i class="bi bi-envelope-check me-1"></i>Adresy z formularza: <b>@lp.Leads</b>@(lp.LeadsAt is { } at ? $" · ostatni {InstagramRules.ToWarsaw(at):d.MM HH:mm}" : "") — każdy dostaje link do demo, ze zgodą trafia do serii maili.</p>
+                <p class="mb-3"><i class="bi bi-envelope-check me-1"></i>Adresy z formularza: <b>@lp.Leads</b>@(lp.LeadsAt is { } at ? $" · ostatni {InstagramRules.ToWarsaw(at):d.MM HH:mm}" : "") — każdy dostaje link do demo, trener ze zgodą trafia do serii maili.</p>
                 var queue = MetaLeadImport.State.Parse(lp.LeadStateJson);
+                @if (queue.AsksRole && queue.Answers() > 0)
+                {
+                    <dl class="mkt-roles mb-3">
+                        <div><dt>Trenerzy</dt><dd>@queue.Trainers()</dd></div>
+                        <div><dt>Koszt jednego trenera</dt><dd>@(queue.Trainers() > 0 && lp.Spend > 0 ? Money(Math.Round(lp.Spend / queue.Trainers(), 2)) : "—")</dd></div>
+                        @foreach (var o in LeadRole.All.Where(o => queue.Roles.GetValueOrDefault(o.Key) > 0))
+                        {
+                            <div class="is-minor"><dt>@o.Label</dt><dd>@queue.Roles[o.Key]</dd></div>
+                        }
+                    </dl>
+                }
                 @if (queue.Retries.Count + queue.Lost > 0)
                 {
                     <p class="small text-muted mt-n2 mb-3">

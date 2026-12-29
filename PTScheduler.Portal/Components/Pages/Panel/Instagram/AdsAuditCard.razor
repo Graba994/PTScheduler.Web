@@ -1,0 +1,118 @@
+@using PTScheduler.Portal.Services.Social
+@inject AdsAudit Audit
+
+@* Kontrola konta reklamowego Meta: cała (Kampanie) albo tylko uwagi jednej kampanii (jej strona).
+   Portal sprawdza sam co 3 godziny; „Sprawdź teraz” od razu. Przyciski naprawy umieją tylko wstrzymać (AdsAudit.FixAsync). *@
+
+@if (_loaded && (CampaignId is null || List.Count > 0))
+{
+    <section class="pp-card ada @(CampaignId is null ? "" : "mb-3")" aria-labelledby="@($"ada-{_uid}")">
+        <div class="ada-head">
+            <div class="min-w-0">
+                <h2 class="pp-card-title mb-1" id="@($"ada-{_uid}")">@(CampaignId is null ? "Kontrola konta w Mecie" : "Co widać w Mecie")</h2>
+                <p class="pp-card-sub mb-0">@Summary</p>
+            </div>
+            @if (CampaignId is null)
+            {
+                <button type="button" class="btn btn-outline-primary btn-sm" disabled="@_busy" @onclick="CheckAsync"><i class="bi bi-shield-check me-1" aria-hidden="true"></i>@(_busy ? "Sprawdzam…" : "Sprawdź teraz")</button>
+            }
+        </div>
+
+        @if (_r?.Problem is { } problem) { <p class="small text-danger mb-0" role="status"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>Ostatnia próba się nie udała: @problem Poniżej wynik z poprzedniego razu.</p> }
+        @if (_message is not null) { <p class="small mb-0 @(_ok ? "text-success" : "text-danger")" role="status">@_message</p> }
+
+        @if (CampaignId is null && _r is { } r)
+        {
+            <ul class="ada-areas">
+                @foreach (var (key, label) in AdsAudit.Areas)
+                {
+                    var tone = r.ToneOf(key);
+                    <li class="pp-tone-@(tone is null or AdsAudit.Info ? "ok" : tone)"><i class="bi @(tone is null or AdsAudit.Info ? "bi-check-circle-fill" : tone == AdsAudit.Danger ? "bi-x-circle-fill" : "bi-exclamation-circle-fill")" aria-hidden="true"></i>@label<span class="visually-hidden">: @(tone is null or AdsAudit.Info ? "w porządku" : tone == AdsAudit.Danger ? "do naprawy" : "do sprawdzenia")</span></li>
+                }
+            </ul>
+        }
+
+        @if (List.Count > 0)
+        {
+            <ul class="ada-list">
+                @foreach (var item in List)
+                {
+                    var f = item;
+                    <li class="pp-tone-@f.Tone" @key="f.Key">
+                        <i class="bi @(f.Tone == AdsAudit.Danger ? "bi-x-circle-fill" : f.Tone == AdsAudit.Warn ? "bi-exclamation-circle-fill" : "bi-info-circle-fill")" aria-hidden="true"></i>
+                        <div class="min-w-0">
+                            <b>@TitleOf(f)</b>
+                            <span>@f.Text</span>
+                        </div>
+                        <div class="ada-acts">
+                            @if (f.Fix is { } fix) { <button type="button" class="btn btn-sm @(f.Tone == AdsAudit.Danger ? "btn-danger" : "btn-outline-secondary")" disabled="@_busy" @onclick="() => FixAsync(fix)">@f.FixLabel</button> }
+                            @if (f.Link is { } link && !(CampaignId is not null && link.StartsWith("/panel/marketing/kampania/", StringComparison.Ordinal)))
+                            {
+                                var outside = link.StartsWith("http", StringComparison.Ordinal);
+                                <a class="btn btn-link btn-sm" href="@link" target="@(outside ? "_blank" : null)" rel="@(outside ? "noopener" : null)">@f.LinkLabel@if (outside) { <i class="bi bi-box-arrow-up-right ms-1" aria-hidden="true"></i> }</a>
+                            }
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+}
+
+@code {
+    /// <summary>Tylko uwagi tej kampanii; null — całe konto.</summary>
+    [Parameter] public int? CampaignId { get; set; }
+    /// <summary>Po naprawie albo sprawdzeniu — strona odświeża swoje dane.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private readonly string _uid = Guid.NewGuid().ToString("N")[..6];
+    private AdsAudit.Report? _r;
+    private bool _loaded, _busy, _ok;
+    private string? _message;
+
+    private List<AdsAudit.Finding> List => _r is null ? [] : CampaignId is int id ? _r.For(id) : _r.Findings;
+
+    /// <summary>Na stronie kampanii jej nazwa jest już w nagłówku, więc zostaje sama sprawa.</summary>
+    private string TitleOf(AdsAudit.Finding f)
+    {
+        var at = CampaignId is null ? -1 : f.Title.IndexOf("”: ", StringComparison.Ordinal);
+        return at < 0 ? f.Title : char.ToUpper(f.Title[at + 3]) + f.Title[(at + 4)..];
+    }
+
+    private string Summary
+    {
+        get
+        {
+            if (CampaignId is not null) return "Portal porównał tę kampanię z tym, co jest na koncie reklamowym.";
+            if (_r is null) return "Portal porówna to, co tu widzisz, z tym, co naprawdę dzieje się na koncie reklamowym. Potem będzie robić to sam co 3 godziny.";
+            var when = $"Sprawdzone {InstagramRules.ToWarsaw(_r.At):d.MM, HH:mm}";
+            var serious = _r.Findings.Count(f => f.Tone != AdsAudit.Info);
+            return serious > 0 ? $"{when}. Do sprawdzenia: {serious}."
+                : _r.Campaigns > 0 ? $"{when}. Wszystko się zgadza, sprawdzone kampanie: {_r.Campaigns}." : $"{when}. Konto jest gotowe na kampanię.";
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _r = await Audit.LastAsync();
+        _loaded = true;
+    }
+
+    private async Task CheckAsync()
+    {
+        _busy = true;
+        _message = null;
+        _r = await Audit.RunAsync();
+        _busy = false;
+        await Changed.InvokeAsync();
+    }
+
+    private async Task FixAsync(string fix)
+    {
+        _busy = true;
+        (_ok, _message) = await Audit.FixAsync(fix);
+        _r = await Audit.LastAsync();
+        _busy = false;
+        await Changed.InvokeAsync();
+    }
+}

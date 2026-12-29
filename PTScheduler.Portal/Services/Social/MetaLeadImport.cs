@@ -20,6 +20,29 @@ public static class MetaLeadImport
         public List<Retry> Retries { get; set; } = [];
         /// <summary>Adresy, na które mail nie dotrze: odrzucone, błędne albo po wyczerpaniu prób.</summary>
         public int Lost { get; set; }
+        /// <summary>Formularz pyta „Kogo trenujesz?” — wtedy liczymy trenerów, a nie wszystkie adresy.</summary>
+        public bool AsksRole { get; set; }
+        /// <summary>Doręczone zgłoszenia według odpowiedzi (klucze <see cref="LeadRole"/>, „?” — bez odpowiedzi). Same liczby, bez powiązania z adresem.</summary>
+        public Dictionary<string, int> Roles { get; set; } = [];
+        /// <summary>Doręczone zgłoszenia i sami trenerzy według grupy odbiorców (id zestawu w Meta).</summary>
+        public Dictionary<string, int> SetLeads { get; set; } = [];
+        public Dictionary<string, int> SetTrainers { get; set; } = [];
+
+        public int Answers() => Roles.Values.Sum();
+        public int Trainers() => Answers() - Roles.GetValueOrDefault(LeadRole.None);
+        /// <summary>Trenerzy z jednej grupy; null — Meta nie podała grupy przy każdym zgłoszeniu, więc podział byłby zgadywaniem.</summary>
+        public int? TrainersOf(string? adSetId) =>
+            AsksRole && adSetId is not null && Answers() > 0 && SetLeads.Values.Sum() == Answers() ? SetTrainers.GetValueOrDefault(adSetId) : null;
+
+        public void Count(AdsClient.Lead lead)
+        {
+            if (!AsksRole) return;
+            var role = lead.Role ?? "?";
+            Roles[role] = Roles.GetValueOrDefault(role) + 1;
+            if (lead.AdSetId is not { Length: > 0 } set) return;
+            SetLeads[set] = SetLeads.GetValueOrDefault(set) + 1;
+            if (LeadRole.IsTrainer(lead.Role)) SetTrainers[set] = SetTrainers.GetValueOrDefault(set) + 1;
+        }
 
         public static State Parse(string? json)
         {
@@ -83,7 +106,8 @@ public static class MetaLeadImport
             {
                 failedInRow = 0;
                 state.Retries.RemoveAll(x => x.Id == lead.Id);
-                if (ok) delivered++; else state.Lost++;
+                if (ok) { delivered++; state.Count(lead); }
+                else state.Lost++;
             }
             await save(watermark, ok);
             return failedInRow < OutageAfter;

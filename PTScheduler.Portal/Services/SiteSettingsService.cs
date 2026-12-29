@@ -330,6 +330,8 @@ public class SiteSettingsService(IDbContextFactory<PortalDbContext> dbFactory)
         public const string MetaWarmAudience = "meta_warm_audience";
         /// <summary>Grupa „podobnych” (lookalike) do ciepłych odbiorców (JSON: id i id grupy źródłowej).</summary>
         public const string MetaLookalike = "meta_lookalike";
+        /// <summary>Ostatnia kontrola konta reklamowego Meta (JSON: kiedy, uwagi, o czym poszedł e-mail).</summary>
+        public const string MetaAudit = "meta_audit";
         /// <summary>Muzyka w tle filmów: „losowo” | „brak” | klucz utworu z biblioteki.</summary>
         /// <summary>Ekipa filmowa AI: „false” = wyłączona; modele ról (JSON rola → model OpenRouter); limit kosztu jednej narady w USD.</summary>
         public const string StudioCrew = "studio_crew";

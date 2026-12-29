@@ -125,13 +125,25 @@ public class StartCampaignTests
     [Fact]
     public void Signup_campaign_waits_until_registration_opens()
     {
-        var s = S.Find("styczen")!;
+        var s = S.Find("ciepli")!;
         var ready = Row(s, AdCampaignStatus.Paused);
-        var jan1 = new DateTime(2027, 1, 1, 12, 0, 0, DateTimeKind.Utc);
-        Step("styczen", row: ready, opens: Opens).Should().BeEquivalentTo(new { Kind = S.Kind.Later, Yours = false });
-        Step("styczen", row: ready, at: jan1, opens: jan1.AddDays(5)).When.Should().Be(jan1.AddDays(5), "przesunięte otwarcie przesuwa też kampanię");
-        Step("styczen", row: ready, at: jan1, opens: S.NoDate).Should().BeEquivalentTo(new { Kind = S.Kind.Later, When = (DateTime?)null }, "zapisy zamknięte bez daty");
-        Step("polska", row: Row(S.Find("polska")!, AdCampaignStatus.Paused), opens: Opens).Kind.Should().Be(S.Kind.Activate, "demo działa bez zakładania konta");
+        var jan6 = new DateTime(2027, 1, 6, 12, 0, 0, DateTimeKind.Utc);
+        Step("ciepli", row: ready, opens: Opens).Should().BeEquivalentTo(new { Kind = S.Kind.Later, Yours = false });
+        Step("ciepli", row: ready, at: jan6, opens: jan6.AddDays(5)).When.Should().Be(jan6.AddDays(5), "przesunięte otwarcie przesuwa też kampanię");
+        Step("ciepli", row: ready, at: jan6, opens: S.NoDate).Should().BeEquivalentTo(new { Kind = S.Kind.Later, When = (DateTime?)null }, "zapisy zamknięte bez daty");
+        Step("polska", row: Row(S.Find("polska")!, AdCampaignStatus.Paused), opens: Opens).Kind.Should().Be(S.Kind.Activate, "formularz i demo działają bez zakładania konta");
+    }
+
+    [Fact]
+    public void Cold_ads_on_Meta_collect_trainers_not_clicks()
+    {
+        S.Stages.Where(s => s.Cold).Should().OnlyContain(s => s.Goal == CampaignService.FormGoal && s.Platforms == "meta" && !s.Signup);
+        S.Find("ciepli")!.Signup.Should().BeTrue("te osoby już nas znają, więc od razu zakładają konto");
+        foreach (var s in S.Stages.Where(s => s.Goal == CampaignService.FormGoal))
+        {
+            (s.Body ?? "").Should().NotContain("Zacznij za darmo", "po formularzu przychodzi link do demo, a nie konto");
+            s.Scripts.Select(k => S.FindScript(k)!.Beats[^1].Say).Should().OnlyContain(say => say.Contains("demo"));
+        }
     }
 
     [Fact]

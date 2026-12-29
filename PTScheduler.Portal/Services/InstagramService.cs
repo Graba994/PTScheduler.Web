@@ -1383,7 +1383,7 @@ public class InstagramBackgroundService(IServiceScopeFactory scopes, ILogger<Ins
                         await dm.SyncAsync(ct);
                         await scope.ServiceProvider.GetRequiredService<PTScheduler.Portal.Services.Social.HandoffNotifier>().RunAsync(ct);
                     }
-                    if (now - _ads > TimeSpan.FromHours(1)) { _ads = now; await scope.ServiceProvider.GetRequiredService<PTScheduler.Portal.Services.Social.AdsService>().RefreshAsync(ct: ct); }
+                    if (now - _ads > TimeSpan.FromHours(1)) { _ads = now; await scope.ServiceProvider.GetRequiredService<PTScheduler.Portal.Services.Social.AdsService>().RefreshAsync(ct: ct); await scope.ServiceProvider.GetRequiredService<PTScheduler.Portal.Services.Social.AdsAudit>().RunIfDueAsync(ct); }
                     await DailyAsync(scope.ServiceProvider, ig, ct);
                     await scope.ServiceProvider.GetRequiredService<PTScheduler.Portal.Services.Social.SocialReportService>().SendIfDueAsync(ct);
                 }
