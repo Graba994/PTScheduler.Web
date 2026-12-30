@@ -34,7 +34,12 @@ public static class PublicDemoRules
     public static string? SourceCode(string? raw) =>
         raw?.Trim().ToLowerInvariant() is { Length: >= 4 and <= 12 } c && c.All(ch => ch is >= 'a' and <= 'z' or >= '0' and <= '9') ? c : null;
 
-    /// <summary>Adres na hantly.pl z kodem źródła (bez kodu — bez zmian).</summary>
-    public static string WithSource(string url, string? code) =>
-        SourceCode(code) is { } c ? $"{url}{(url.Contains('?') ? '&' : '?')}src={c}" : url;
+    /// <summary>Adres na hantly.pl z kodem źródła (bez kodu — bez zmian). Kod idzie przed „#miejsce”, bo tego, co po nim, serwer nie widzi.</summary>
+    public static string WithSource(string url, string? code)
+    {
+        if (SourceCode(code) is not { } c) return url;
+        var at = url.IndexOf('#');
+        var (path, place) = at < 0 ? (url, "") : (url[..at], url[at..]);
+        return $"{path}{(path.Contains('?') ? '&' : '?')}src={c}{place}";
+    }
 }

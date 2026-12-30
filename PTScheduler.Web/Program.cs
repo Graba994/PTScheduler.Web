@@ -1078,6 +1078,16 @@ app.MapPost("/internal/demo/mode", (HttpContext ctx, PTScheduler.Web.Services.Pu
     return Results.Json(new { ok = true, on = publicDemo.IsOn, trainer = trainer is not null, client = client is not null });
 });
 
+// Stan zapisów na hantly.pl (zamknięte do kiedy, lista, promocja) — z niego baner demo wie, do czego zapraszać.
+app.MapPost("/internal/demo/launch", async (HttpContext ctx, PTScheduler.Web.Services.PublicDemoService publicDemo) =>
+{
+    if (!InternalSecretMatches(ctx)) return Results.NotFound();
+    var launch = await ctx.Request.ReadFromJsonAsync<PTScheduler.Domain.Rules.DemoLaunch>();
+    if (launch is null) return Results.BadRequest();
+    publicDemo.SetLaunch(launch with { Offer = launch.Offer is { Length: > 160 } long_ ? long_[..160] : launch.Offer });
+    return Results.Json(new { ok = true });
+});
+
 // Wejście gościa publicznego demo z hantly.pl: jednorazowy token od Portalu (jak /sso/portal, ale wyłącznie
 // cele „demo-trainer” / „demo-client” i tylko w trybie demo). Gość trafia na konto trenera albo klienta ze scenariusza.
 app.MapGet("/demo/start", async (HttpContext ctx, string? t, string? src,
