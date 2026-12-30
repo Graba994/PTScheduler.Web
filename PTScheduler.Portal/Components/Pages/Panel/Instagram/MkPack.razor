@@ -1,0 +1,165 @@
+@inject InstagramAi Ai
+@inject InstagramService Ig
+
+<section class="pack mb-3">
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+        <div class="me-auto">
+            <h2 class="pp-card-title mb-1">Co dziś tworzymy?</h2>
+            <span class="small text-muted">Jeden film albo dwa tygodnie treści z jednego pomysłu.</span>
+        </div>
+        <a class="btn btn-outline-primary" href="/panel/studio"><i class="bi bi-camera-reels me-2"></i>Nagraj rolkę</a>
+        <button class="btn btn-primary" @onclick="ToggleAsync" aria-expanded="@open">@(open ? "Zwiń serię" : "Przygotuj serię")</button>
+        <button class="btn btn-link" @onclick='() => Go.InvokeAsync(("kalendarz", null))'>Kalendarz</button>
+    </div>
+    @if (open)
+    {
+        <div class="compose">
+            <p>3 reklamy wideo · 2 rolki edukacyjne · 5 relacji · 3 posty · 1 karuzela</p>
+            @if (tip != null) { <p class="small text-muted">Instagram · 30 dni · @tip</p> }
+            <fieldset disabled="@(busy || items != null)">
+                <label for="mk-brief">Do kogo mówisz i co chcesz pokazać?</label>
+                <textarea id="mk-brief" rows="3" maxlength="1200" class="form-control my-2" @bind="brief" @bind:event="oninput"
+                    placeholder="Trenerzy, którzy wieczorami przekładają treningi przez SMS. Pokaż, jak klient sam rezerwuje termin."></textarea>
+                <label>Proponowany początek <input class="form-control" type="date" @bind="start" /></label>
+                @if (items == null)
+                {
+                    <button class="btn btn-primary ms-2" disabled="@string.IsNullOrWhiteSpace(brief)" @onclick="GenerateAsync">@(busy ? "Tworzę serię…" : "Wygeneruj 14 szkiców z AI")</button>
+                    <p class="small text-muted mt-2">Generowanie korzysta z budżetu AI. Wideo i grafiki przygotujesz osobno.</p>
+                }
+            </fieldset>
+            @if (error != null) { <p role="alert" class="text-danger">@error</p> }
+            @if (items != null)
+            {
+                <p class="mt-3">Do planu trafią tytuły z datami i opisy. Pobierz pełny scenariusz, żeby zachować wskazówki do realizacji. Nic nie opublikuje się automatycznie.</p>
+                @foreach (var item in items)
+                {
+                    var slot = CampaignPack.Slots[item.Day - 1];
+                    <details>
+                        <summary><b>@start.AddDays(item.Day - 1).ToString("dd.MM") · @slot.Label</b> @item.Title</summary>
+                        <fieldset disabled="@(busy || saved)">
+                            <label>Tytuł<input class="form-control" maxlength="160" @bind="item.Title" /></label>
+                            <label>Opis<textarea class="form-control" rows="3" maxlength="@InstagramRules.MaxCaption" @bind="item.Caption"></textarea></label>
+                            <label>Wskazówki do realizacji<textarea class="form-control" rows="3" maxlength="1200" @bind="item.Direction"></textarea></label>
+                            @if (!saved)
+                            {
+                                <button class="btn btn-sm btn-outline-primary mb-2" @onclick="() => EditAsync(item)">Zaproponuj korektę AI</button>
+                                @if (editing == item)
+                                {
+                                    <div class="p-3 mb-2 bg-body rounded-3" role="status">
+                                        @if (proposal != null)
+                                        {
+                                            <p style="white-space:pre-wrap">@proposal</p>
+                                            <button class="btn btn-sm btn-primary" @onclick="() => Accept(item)">Zastosuj</button>
+                                            <button class="btn btn-sm btn-link" @onclick="() => editing = null">Zostaw oryginał</button>
+                                        }
+                                        else { @(busy ? "Sprawdzam polszczyznę…" : "Korekta jest niedostępna. Zachowano oryginał.") }
+                                    </div>
+                                }
+                            }
+                        </fieldset>
+                        @if (slot.Kind == InstagramPostKind.Reel)
+                        {
+                            <a href="@FilmLink(item)" target="_blank" rel="noopener">Otwórz w Studio ↗</a>
+                        }
+                    </details>
+                }
+                <div class="d-flex flex-wrap align-items-center gap-3 mt-3">
+                    @if (saved)
+                    {
+                        <strong role="status">Zapisano 14 szkiców.</strong>
+                        <button class="btn btn-primary" @onclick='() => Go.InvokeAsync(("plan", null))'>Plan i posty</button>
+                    }
+                    else
+                    {
+                        <button class="btn btn-primary" disabled="@busy" @onclick="SaveAsync">Zapisz 14 szkiców</button>
+                    }
+                    <a download="hantly-scenariusz.txt" href="@Download()">Pobierz scenariusz</a>
+                    <button class="btn btn-link" disabled="@busy" @onclick="Reset">@(confirm ? "Potwierdź odrzucenie" : saved ? "Nowa seria" : "Odrzuć szkice")</button>
+                </div>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter] public EventCallback<(string, int?)> Go { get; set; }
+    private bool open, busy, saved, confirm;
+    private DateOnly start = DateOnly.FromDateTime(InstagramRules.ToWarsaw(DateTime.UtcNow)).AddDays(1);
+    private string brief = "";
+    private string? tip, error;
+    private List<CampaignPack.Piece>? items;
+
+    private async Task ToggleAsync()
+    {
+        open = !open;
+        if (!open || items != null || busy) return;
+        try
+        {
+            var stats = await Ig.StatsAsync(30);
+            tip = CampaignPack.Suggest(stats.Media.Where(m => m.PostedAt >= DateTime.UtcNow.AddDays(-30)), stats.PillarByPost);
+        }
+        catch (Exception) { tip = null; }
+    }
+
+    private async Task GenerateAsync()
+    {
+        if (busy || items != null) return;
+        busy = true;
+        error = null;
+        try { items = await Ai.PackAsync(brief, tip); }
+        catch (InvalidOperationException ex) { error = ex.Message; }
+        catch (Exception) { error = "Nie udało się wygenerować serii. Sprawdź dostępność AI."; }
+        finally { busy = false; }
+    }
+
+    private CampaignPack.Piece? editing;
+    private string? proposal;
+
+    private async Task EditAsync(CampaignPack.Piece item)
+    {
+        if (busy || saved) return;
+        busy = true;
+        editing = item;
+        proposal = null;
+        try
+        {
+            var result = await Ai.CaptionAsync("proofread", item.Title, CampaignPack.Slots[item.Day - 1].Label, item.Caption);
+            if (!string.IsNullOrWhiteSpace(result.Text) && result.Text.Length <= InstagramRules.MaxCaption)
+                proposal = result.Text;
+        }
+        catch (Exception) { proposal = null; }
+        finally { busy = false; }
+    }
+
+    private void Accept(CampaignPack.Piece item)
+    {
+        if (editing == item && proposal != null) item.Caption = proposal;
+        editing = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (busy || saved || items == null) return;
+        busy = true;
+        error = null;
+        try { await Ig.SavePackAsync(items, start); saved = true; confirm = false; }
+        catch (InvalidOperationException ex) { error = ex.Message; }
+        catch (Exception) { error = "Nie udało się zapisać serii. Sprawdź plan przed ponowną próbą."; }
+        finally { busy = false; }
+    }
+
+    private void Reset()
+    {
+        if (!saved && !confirm) { confirm = true; return; }
+        editing = null;
+        items = null;
+        error = null;
+        saved = confirm = false;
+    }
+
+    private static string FilmLink(CampaignPack.Piece item) =>
+        "/panel/studio?temat=" + Uri.EscapeDataString(item.Title + " — " + item.Direction);
+
+    private string Download() => "data:text/plain;charset=utf-8," + Uri.EscapeDataString(string.Join("\n\n",
+        items!.Select(p => $"{start.AddDays(p.Day-1):dd.MM.yyyy} · {CampaignPack.Slots[p.Day-1].Label} · {p.Title}\n{p.Caption}\n\nRealizacja\n{p.Direction}")));
+}

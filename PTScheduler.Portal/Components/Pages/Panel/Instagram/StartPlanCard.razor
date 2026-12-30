@@ -1,0 +1,29 @@
+@using PTScheduler.Portal.Services.Marketing
+@inject StartCampaignService Plan
+
+@* Wejście do Kampanii Start: na „Dziś” i w Reklamach. Po zamknięciu zostaje tylko odsyłacz do podsumowania w Reklamach. *@
+
+@if (_v is { Closed: false } v)
+{
+    <a class="kst-card" href="@StartCampaign.Path">
+        <i class="bi bi-signpost-split" aria-hidden="true"></i>
+        <span>
+            <b>@StartCampaign.Name</b>
+            @(v.Current is { } now ? $"Teraz: {now.Stage.Name} — {char.ToLower(now.Title[0]) + now.Title[1..]}." : v.Next is { } next ? $"Nic nie musisz robić. Następny krok {StartCampaign.Day(next.When!.Value)}." : "Wszystko w toku.")
+        </span>
+        <span class="kst-card-go">Otwórz plan</span>
+    </a>
+}
+else if (_v is { Closed: true } && Summary)
+{
+    <p class="small mb-3"><a href="@StartCampaign.Path"><i class="bi bi-signpost-split me-1"></i>@StartCampaign.Name — podsumowanie</a></p>
+}
+
+@code {
+    /// <summary>Po zamknięciu pokaż odsyłacz do podsumowania.</summary>
+    [Parameter] public bool Summary { get; set; }
+
+    private StartCampaignService.View? _v;
+
+    protected override async Task OnInitializedAsync() => _v = await Plan.ViewAsync();
+}

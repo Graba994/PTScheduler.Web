@@ -1,0 +1,99 @@
+@* Krótki film w nagłówku: wgrywanie z postępem, podgląd i usuwanie. Serwer sam przycina i zmniejsza plik. *@
+@using PTScheduler.Application.Interfaces
+@using PTScheduler.Application.Site
+@inject ISiteVideoService Videos
+@inject ILogger<SiteVideoField> Logger
+@implements IDisposable
+
+<div class="sb-video">
+    @if (HeroVideoRules.Local(Value) is { } film)
+    {
+        <video src="@film" poster="@Poster" muted loop playsinline controls preload="metadata"></video>
+    }
+    <div class="sb-img-actions">
+        @if (_stage is not null)
+        {
+            <span class="small"><span class="spinner-border spinner-border-sm me-1"></span>@_stage</span>
+            @if (_percent is int p)
+            {
+                <div class="progress" style="height:6px" role="progressbar" aria-label="Wgrywanie filmu" aria-valuenow="@p" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="width:@p%"></div></div>
+            }
+            <button type="button" class="btn btn-sm btn-link p-0 text-start" @onclick="() => _cancel?.Cancel()">Przerwij</button>
+        }
+        else
+        {
+            <label class="btn btn-sm btn-outline-primary mb-0">
+                <i class="bi bi-camera-reels me-1"></i>@(string.IsNullOrEmpty(Value) ? "Wgraj film" : "Zmień film")
+                <InputFile OnChange="UploadAsync" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" class="d-none" />
+            </label>
+            @if (!string.IsNullOrEmpty(Value))
+            {
+                <button type="button" class="btn btn-sm btn-link text-danger p-0" @onclick="() => OnSaved.InvokeAsync(null)">Usuń</button>
+            }
+        }
+        @if (_error is not null) { <span class="text-danger small" role="alert">@_error</span> }
+        @if (_done is not null) { <span class="text-success small" role="status"><i class="bi bi-check2 me-1"></i>@_done</span> }
+    </div>
+</div>
+<div class="sb-hint">
+    @if (Videos.CanConvert)
+    {
+        <text>Kilka–kilkanaście sekund z treningu, prosto z telefonu (do @(Videos.MaxUploadBytes / 1024 / 1024) MB). Zostawimy pierwsze @HeroVideoRules.MaxSeconds sekund bez dźwięku i zmniejszymy plik. Osoby na filmie muszą zgodzić się na publikację.</text>
+    }
+    else
+    {
+        <text>Gotowy plik MP4 (H.264) do 8 MB, najlepiej 10–15 sekund. Osoby na filmie muszą zgodzić się na publikację.</text>
+    }
+</div>
+
+@code {
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public string? Poster { get; set; }
+    /// <summary>Nowy film albo null po usunięciu.</summary>
+    [Parameter] public EventCallback<SiteVideoResult?> OnSaved { get; set; }
+
+    private string? _stage, _error, _done;
+    private int? _percent;
+    private CancellationTokenSource? _cancel;
+
+    private async Task UploadAsync(InputFileChangeEventArgs e)
+    {
+        _error = _done = null;
+        var file = e.File;
+        if (file.Size > Videos.MaxUploadBytes)
+        {
+            _error = $"Plik ma {file.Size / 1024 / 1024} MB, a limit to {Videos.MaxUploadBytes / 1024 / 1024} MB. Przytnij film w telefonie do kilkunastu sekund.";
+            return;
+        }
+        _cancel = new CancellationTokenSource();
+        _stage = "Wgrywam film…";
+        _percent = 0;
+        try
+        {
+            await using var stream = file.OpenReadStream(Videos.MaxUploadBytes, _cancel.Token);
+            var shown = 0;
+            var progress = new Progress<long>(sent =>
+            {
+                var p = (int)(sent * 100 / Math.Max(1, file.Size));
+                if (p == shown || _stage is null) return;
+                shown = p;
+                _percent = p >= 100 ? null : p;
+                if (p >= 100) _stage = "Przycinam i zmniejszam, to potrwa kilkanaście sekund…";
+                InvokeAsync(StateHasChanged);
+            });
+            var result = await Videos.SaveAsync(stream, progress, _cancel.Token);
+            _done = $"Gotowe: {(result.Seconds > 0 ? $"{result.Seconds} s, " : "")}{result.Bytes / 1024d / 1024d:0.0} MB.";
+            await OnSaved.InvokeAsync(result);
+        }
+        catch (OperationCanceledException) { }
+        catch (InvalidDataException ex) { _error = ex.Message; }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Film do nagłówka strony nie został zapisany.");
+            _error = "Nie udało się wgrać filmu. Sprawdź internet i spróbuj ponownie.";
+        }
+        finally { _stage = null; _percent = null; }
+    }
+
+    public void Dispose() => _cancel?.Cancel();
+}

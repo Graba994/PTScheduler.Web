@@ -1,0 +1,41 @@
+@using PTScheduler.Portal.Services.Studio
+@inject RendererClient Renderer
+
+@* Renderer aktualizuje się osobno od Portalu. Gdy jest starszy, filmy potrafią się nie złożyć albo mieć stare błędy — mówimy to, zanim ktoś zamówi film.
+   Gdy starszy jest tylko dom, filmy przejmuje serwer (RendererClient.Choose) i wystarczy spokojna informacja. *@
+
+@if (_state == State.ServerTookOver)
+{
+    <div class="alert alert-info small d-flex flex-wrap align-items-center gap-2 mb-3" role="status">
+        <span><i class="bi bi-info-circle me-1"></i>Renderer w domu jest starszy niż Portal, więc filmy składa teraz serwer. Dom wróci do pracy po aktualizacji.</span>
+        <a class="btn btn-outline-primary btn-sm ms-auto" href="@RendererClient.CardUrl">Zaktualizuj dom</a>
+    </div>
+}
+else if (_state is State.HomeOld or State.ServerOld)
+{
+    <div class="alert alert-warning small d-flex flex-wrap align-items-center gap-2 mb-3" role="status">
+        <span><i class="bi bi-exclamation-triangle me-1"></i>Renderer filmów (@(_state == State.HomeOld ? "w domu" : "na serwerze")) jest starszy niż Portal. Do aktualizacji gotowe reklamy mogą się nie składać, a w napisach mogą wracać poprawione błędy.</span>
+        @if (_state == State.HomeOld) { <a class="btn btn-warning btn-sm ms-auto" href="@RendererClient.CardUrl">Zaktualizuj dom</a> }
+        else { <a class="btn btn-warning btn-sm ms-auto" href="/panel/updates">Zaktualizuj renderer</a> }
+    </div>
+}
+
+@code {
+    private enum State { Fine, ServerTookOver, HomeOld, ServerOld }
+    private State _state;
+
+    // Po wyrenderowaniu strony: renderer w domu bywa wolny albo wyłączony i nie może wstrzymywać panelu.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            var active = await Renderer.PickAsync();
+            var home = await Renderer.HomeHealthAsync(await Renderer.HomeAsync());
+            _state = RendererClient.Outdated(await Renderer.HealthAsync()) ? (active.Home ? State.HomeOld : State.ServerOld)
+                : !active.Home && RendererClient.Outdated(home) ? State.ServerTookOver : State.Fine;
+        }
+        catch (RendererException) { return; } // żaden nie odpowiada — o tym mówi karta „Renderer filmów”
+        if (_state != State.Fine) StateHasChanged();
+    }
+}

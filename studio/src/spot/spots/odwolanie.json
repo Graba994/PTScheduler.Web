@@ -1,0 +1,56 @@
+{
+  "id": "odwolanie",
+  "title": "Klient odwołuje trening",
+  "audience": "aplikacja dla trenerów personalnych",
+  "scenes": [
+    {
+      "kind": "problem",
+      "frames": 75,
+      "tone": "ink",
+      "big": "6:55",
+      "headline": "Klient *odwołuje trening.*",
+      "messages": [
+        {
+          "name": "Ola",
+          "time": "6:55",
+          "text": "Nie dam dziś rady o 18 😕"
+        },
+        {
+          "name": "Ola",
+          "time": "6:56",
+          "text": "Przepraszam!"
+        }
+      ],
+      "hits": [
+        0,
+        45
+      ],
+      "mood": "remind"
+    },
+    {
+      "kind": "feature",
+      "frames": 90,
+      "tone": "mint",
+      "headline": "Kto czekał, *dostaje znać.*",
+      "ui": "push",
+      "taps": [
+        60
+      ],
+      "push": {
+        "title": "Zwolnił się termin",
+        "body": "Czwartek 11 lutego, 18:00 (Trening personalny) — pasuje do Twoich godzin. Kto pierwszy, ten lepszy.",
+        "action": "Zarezerwuj"
+      }
+    },
+    {
+      "kind": "cta",
+      "frames": 75,
+      "tone": "violet",
+      "headline": "Zobacz, *jak to działa.*",
+      "sub": "Demo bez zakładania konta",
+      "button": "Zobacz demo",
+      "url": "hantly.pl",
+      "note": "Dostępne funkcje zależą od planu."
+    }
+  ]
+}

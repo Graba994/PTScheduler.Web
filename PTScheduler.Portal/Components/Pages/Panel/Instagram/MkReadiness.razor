@@ -1,0 +1,62 @@
+@using PTScheduler.Portal.Services.Social
+@inject AdsService Ads
+@inject IDbContextFactory<PortalDbContext> DbFactory
+
+@* Gotowość platform: co działa dla postów i reklam, a czego brakuje do podłączenia. Platformy bez API
+   dostają z kreatora paczkę do ręcznego wgrania — reklamy można prowadzić już teraz. *@
+
+<section class="pp-card">
+    <div class="pp-card-head">
+        <h2 class="pp-card-title">Platformy: posty i reklamy</h2>
+        <span class="pp-card-sub">Bez API — paczka z kreatora (teksty, grafiki w rozmiarach, linki śledzące).</span>
+    </div>
+    <div class="mkt-ready">
+        @foreach (var r in _rows)
+        {
+            <div class="mkt-ready-item">
+                <div class="d-flex align-items-center gap-2 mb-2">
+                    <i class="bi @r.Icon fs-5"></i><strong class="flex-grow-1">@r.Name</strong>
+                    <span class="pp-chip pp-tone-@r.Tone">@r.State</span>
+                </div>
+                <dl class="pp-kv">
+                    <div><dt>Posty</dt><dd>@r.Posts</dd></div>
+                    <div><dt>Reklamy</dt><dd>@r.Ads</dd></div>
+                </dl>
+                <div class="small text-muted mt-2">@r.Next</div>
+            </div>
+        }
+    </div>
+</section>
+
+@code {
+    private sealed record Row(string Name, string Icon, string State, string Tone, string Posts, string Ads, string Next);
+    private List<Row> _rows = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var channels = await db.SocialChannels.AsNoTracking().Where(c => c.Enabled).Select(c => new { c.Platform, c.Api }).ToListAsync();
+        bool Api(SocialPlatform p) => channels.Any(c => c.Platform == p && c.Api);
+        bool Manual(SocialPlatform p) => channels.Any(c => c.Platform == p);
+        var igConnected = await db.InstagramAccounts.AnyAsync();
+        var adAccount = await Ads.AccountIdAsync();
+        var metaAds = !string.IsNullOrEmpty(adAccount) && adAccount != "act_";
+
+        var metaPosts = (Api(SocialPlatform.Facebook) || igConnected) ? "publikacja automatyczna" : "nie połączone";
+        _rows =
+        [
+            new("Facebook i Instagram", "bi-meta", metaAds ? "Gotowe" : "Brak konta reklamowego", metaAds ? "ok" : "warn",
+                metaPosts, metaAds ? "przez API · powstają wstrzymane" : "paczka do wgrania",
+                metaAds ? "Reklamy z kreatora tworzą się w Meta jako wstrzymane." : "Wpisz konto reklamowe w „Promocje Meta”, żeby tworzyć reklamy przez API."),
+            new("Threads", "bi-threads", Api(SocialPlatform.Threads) ? "Połączone" : "Nie połączone", Api(SocialPlatform.Threads) ? "ok" : "muted",
+                Api(SocialPlatform.Threads) ? "publikacja automatyczna" : "—", "przez Meta (te same reklamy)", "Reklamy na Threads ustawiasz razem z Meta."),
+            new("Google: wyszukiwarka i YouTube", "bi-google", "Paczka", "info",
+                Manual(SocialPlatform.YouTube) ? "YouTube Shorts — ręcznie lub przez API" : "—", "paczka do wgrania",
+                "Do API: konto Google Ads i token deweloperski (wniosek do Google)."),
+            new("TikTok", "bi-tiktok", "Paczka", "info", Api(SocialPlatform.TikTok) ? "publikacja przez API" : "ręcznie", "paczka do wgrania",
+                "Do API reklam: zgoda TikTok for Business (Marketing API)."),
+            new("LinkedIn", "bi-linkedin", "Później", "muted", "ręcznie", "paczka do wgrania", "Niski priorytet dla trenerów personalnych."),
+            new("Pinterest", "bi-pinterest", "Później", "muted", "ręcznie", "paczka do wgrania", "Niski priorytet dla trenerów personalnych.")
+        ];
+    }
+}

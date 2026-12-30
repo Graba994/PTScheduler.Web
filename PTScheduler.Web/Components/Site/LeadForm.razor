@@ -1,0 +1,56 @@
+@* „Zostaw kontakt”: krótki formularz dla osób, które nie są jeszcze gotowe na rezerwację. Zwykły HTML —
+   działa bez JavaScriptu (powrót na stronę z podziękowaniem), a welcome.js wysyła go bez przeładowania. *@
+@using PTScheduler.Application.Site
+
+<div class="sp-leadbox wp-reveal" id="@SiteLinks.LeadAnchor">
+    @if (Sent)
+    {
+        <div class="sp-lead-done" role="status">
+            <i class="bi bi-check-circle-fill"></i>
+            <h3>Dziękujemy, wiadomość dotarła!</h3>
+            <p>Odezwiemy się najszybciej, jak się da.</p>
+        </div>
+    }
+    else
+    {
+        <h3>Zostaw kontakt, odezwiemy się</h3>
+        <p class="sp-lead-sub">Bez zakładania konta. Wystarczy imię i telefon albo e-mail.</p>
+        <form method="post" action="/api/kontakt" data-lead>
+            @if (!string.IsNullOrEmpty(Source)) { <input type="hidden" name="@SiteVisits.Tag" value="@Source" /> }
+            @* Odpowiedzi z „Jaki masz cel?” wpisuje welcome.js. *@
+            <input type="hidden" name="plan" data-lead-plan />
+            <p class="sp-lead-offer" data-lead-plan-note hidden><i class="bi bi-signpost-2"></i><span></span></p>
+            @if (OfferId is int id) { <input type="hidden" name="pakiet" value="@id" /> }
+            @if (!string.IsNullOrWhiteSpace(OfferName))
+            {
+                <p class="sp-lead-offer"><i class="bi bi-ticket-perforated"></i><span>Pytanie o pakiet: <b>@OfferName</b></span></p>
+            }
+            <div class="sp-lead-row">
+                <label>Imię<input name="imie" autocomplete="given-name" maxlength="@SiteLeadRules.MaxName" required /></label>
+                <label>Telefon albo e-mail<input name="kontakt" autocomplete="tel" maxlength="120" required /></label>
+            </div>
+            <fieldset>
+                <legend>W czym pomóc?</legend>
+                @foreach (var goal in SiteLeadRules.Goals)
+                {
+                    <label class="sp-lead-goal"><input type="radio" name="cel" value="@goal" /><span>@goal</span></label>
+                }
+            </fieldset>
+            @* Pole-pułapka na boty: niewidoczne dla ludzi i czytników ekranu. *@
+            <div class="sp-lead-trap" aria-hidden="true"><label>Strona WWW<input type="text" name="www" tabindex="-1" autocomplete="off" /></label></div>
+            <p class="sp-lead-error" role="alert" hidden="@(!Failed)">Sprawdź imię i numer telefonu albo e-mail.</p>
+            <button type="submit" class="sp-btn sp-btn-primary sp-btn-lg sp-btn-block">Poproś o kontakt</button>
+            <p class="sp-lead-note">Dane posłużą tylko do odpowiedzi na Twoje pytanie. <a href="/legal/privacy">Prywatność</a></p>
+        </form>
+    }
+</div>
+
+@code {
+    [Parameter] public int? OfferId { get; set; }
+    [Parameter] public string? OfferName { get; set; }
+    /// <summary>Powrót po wysłaniu bez JavaScriptu.</summary>
+    [Parameter] public bool Sent { get; set; }
+    [Parameter] public bool Failed { get; set; }
+    /// <summary>Skąd przyszedł gość — do licznika kontaktów.</summary>
+    [Parameter] public string? Source { get; set; }
+}

@@ -1,0 +1,40 @@
+/* Kopie zapasowe: trzy miejsca (serwer, Kurvinox, Dysk Google) i lista kopii z obecnością w każdym. */
+.bk-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 900px) { .bk-grid { grid-template-columns: minmax(0, 1fr); } }
+
+.bk-place {
+    position: relative; display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 4px 14px; align-items: center;
+    padding: 14px 14px 12px; border: 1px solid #e6e3f2; border-radius: 16px; background: #fbfaff;
+    transition: border-color .15s, box-shadow .15s;
+}
+.bk-place.bk-open { border-color: #7b5cf0; box-shadow: 0 0 0 3px #7b5cf01f; }
+.bk-place.bk-off { background: #f7f7f9; }
+.bk-place.bk-off .bk-art { filter: grayscale(.85); opacity: .65; }
+
+.bk-art { grid-row: span 2; width: 64px; height: 64px; display: grid; place-items: center; border-radius: 14px; font-size: 1.7rem; }
+.bk-art-server { background: #e9e4ff; color: #4b2fb3; }
+.bk-art-home { background: #e8f0fb; }
+.bk-art-drive { background: #e7f4ec; color: #1f8a4c; }
+
+.bk-body { min-width: 0; }
+.bk-name { font-weight: 700; font-size: 1rem; line-height: 1.2; }
+.bk-stat { font-size: .9rem; margin-top: 2px; }
+.bk-stat b { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.bk-sub { font-size: .78rem; color: #6c6888; overflow-wrap: anywhere; }
+.bk-chip { position: absolute; top: 10px; right: 10px; font-size: .7rem; }
+.bk-toggle { grid-column: 1 / -1; justify-self: start; margin-top: 8px; }
+
+.bk-panel { margin-top: 12px; padding: 16px; border-radius: 16px; background: #f6f3ff; border: 1px solid #e3dcff; }
+.bk-steps { padding-left: 1.2rem; margin: 0; display: grid; gap: 14px; font-size: .9rem; }
+.bk-cmd { position: relative; }
+.bk-cmd pre {
+    margin: 0 0 6px; padding: 12px; border-radius: 10px; background: #15132c; color: #e9e5ff;
+    font-size: .76rem; white-space: pre-wrap; word-break: break-all; max-height: 180px; overflow: auto;
+}
+
+.bk-common { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-start; margin-top: 14px; padding-top: 14px; border-top: 1px solid #eceaf3; }
+
+.bk-table tr.bk-pinned td { background: #fff8e6; }
+.bk-spin { display: inline-block; animation: bk-spin 1s linear infinite; }
+@keyframes bk-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .bk-spin { animation: none; } .bk-place { transition: none; } }

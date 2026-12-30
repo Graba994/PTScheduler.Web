@@ -1,0 +1,255 @@
+@page "/stats/strona"
+@rendermode PTScheduler.Web.RenderModes.Server
+@using Microsoft.AspNetCore.Authorization
+@using PTScheduler.Application.Interfaces
+@using PTScheduler.Application.Site
+@using PTScheduler.Domain.Constants
+@using System.Globalization
+@inject ISiteStatsService Stats
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@attribute [Authorize(Roles = $"{Roles.Admin},{Roles.Trainer}")]
+
+<AppTitle Page="Wejścia na stronę" />
+
+<div class="page-header flex-wrap gap-2">
+    <div class="seg-tabs" role="tablist" aria-label="Statystyki">
+        <a class="seg-tab" href="/stats"><i class="bi bi-bar-chart-line"></i>Aktywność</a>
+        <a class="seg-tab" href="/stats/business"><i class="bi bi-graph-up-arrow"></i>Biznes</a>
+        <a class="seg-tab active" href="/stats/strona" aria-current="page"><i class="bi bi-globe2"></i>Strona</a>
+    </div>
+    <div class="btn-group btn-group-sm" role="group" aria-label="Okres">
+        @foreach (var days in new[] { 7, 30, 90 })
+        {
+            <button type="button" class="btn @(_days == days ? "btn-primary" : "btn-outline-secondary")" aria-pressed="@(_days == days ? "true" : "false")" @onclick="() => LoadAsync(days)" disabled="@_busy">@days dni</button>
+        }
+    </div>
+</div>
+
+@if (_r is null)
+{
+    <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+    return;
+}
+
+@{
+    var r = _r;
+    var bars = Bars(r);
+    var top = Math.Max(1, bars.Max(b => b.Visits));
+    var topResults = Math.Max(1, bars.Max(b => b.Results));
+}
+
+<p class="text-muted small mb-3">
+    @if (r.Since is not { } since)
+    {
+        <text>Licznik działa od teraz. Pierwsze wejścia pojawią się tu w ciągu minuty.</text>
+    }
+    else if (r.Before is null)
+    {
+        <text>Liczymy od @since.ToString("d MMMM yyyy", Pl). Porównanie z poprzednim okresem pojawi się, gdy zbierze się @(r.Days * 2) dni.</text>
+    }
+    else
+    {
+        <text>Ostatnie @r.Days dni w porównaniu z poprzednimi @r.Days dniami.</text>
+    }
+    Liczymy wejścia bez ciasteczek i bez danych osób. Twoich wejść i wejść zalogowanych klientów nie doliczamy.
+</p>
+
+<div class="@(_busy ? "sr-busy" : "")">
+    <div class="sr-kpis mb-3">
+        <div class="sr-kpi">
+            <div class="sr-kpi-label"><i class="bi bi-door-open"></i>Wejścia<InfoTip Title="Wejścia" Class="info-tip-sm ms-auto" Text="Ile razy ktoś otworzył Twoją stronę z zewnątrz: z Instagrama, Google, wiadomości albo wpisując adres. Ta sama osoba wchodząca dwa razy to dwa wejścia. Robotów i odświeżeń nie liczymy." /></div>
+            <div class="sr-kpi-value">@N(r.Now.Visits)</div>
+            @Trend(r.Now.Visits, r.Before?.Visits)
+            <div class="sr-kpi-help">@(r.Now.PhoneShare is int phone ? $"{phone}% z telefonu" : "Udostępnij link do strony, żeby zacząć.")</div>
+        </div>
+        <div class="sr-kpi">
+            <div class="sr-kpi-label"><i class="bi bi-calendar-event"></i>Otwarte rezerwacje<InfoTip Title="Otwarte rezerwacje" Class="info-tip-sm ms-auto" Text="Ile razy ktoś przeszedł do wyboru terminu albo zapisu na zajęcia. Jeśli jest ich dużo, a zapisów mało, sprawdź, czy masz wolne godziny po pracy i czy cena pierwszego spotkania jest jasna." /></div>
+            <div class="sr-kpi-value">@N(r.Now.Starts)</div>
+            @Trend(r.Now.Starts, r.Before?.Starts)
+            <div class="sr-kpi-help">Ktoś zaczął wybierać termin.</div>
+        </div>
+        <div class="sr-kpi sr-kpi-accent">
+            <div class="sr-kpi-label"><i class="bi bi-person-check"></i>Zapisy i kontakty<InfoTip Title="Zapisy i kontakty" Class="info-tip-sm ms-auto" Text="Nowe osoby, które umówiły pierwsze spotkanie, zapisały się na zajęcia grupowe albo zostawiły kontakt na stronie." /></div>
+            <div class="sr-kpi-value">@N(r.Now.Results)</div>
+            @Trend(r.Now.Results, r.Before?.Results)
+            <div class="sr-kpi-help">@Results(r.Now)</div>
+        </div>
+        <div class="sr-kpi">
+            <div class="sr-kpi-label"><i class="bi bi-bullseye"></i>Skuteczność<InfoTip Title="Skuteczność" Class="info-tip-sm ms-auto" Text="Ile wejść na 100 kończy się zapisem albo zostawieniem kontaktu. Przy małej liczbie wejść ta wartość mocno skacze, więc patrz na dłuższy okres." /></div>
+            <div class="sr-kpi-value">@(r.Now.Rate is { } rate ? rate.ToString("0.#", Pl) + "%" : "—")</div>
+            <div class="sr-kpi-help">@(r.Now.Visits is > 0 and < 100 ? "Mało wejść, traktuj to orientacyjnie." : "Zapisy i kontakty na 100 wejść.")</div>
+        </div>
+    </div>
+
+    <section class="card mb-3">
+        <div class="card-header py-2 fw-semibold small"><i class="bi bi-bar-chart-line me-2 text-primary"></i>@(r.Days > 30 ? "Tydzień po tygodniu" : "Dzień po dniu")</div>
+        <div class="card-body">
+            <div class="sr-chart" role="group" aria-label="Wejścia oraz zapisy w czasie">
+                <div class="sr-plot-title">Wejścia</div>
+                <div class="sr-plot sr-plot-lg">
+                    <span class="sr-max">@N(top)</span>
+                    @foreach (var b in bars)
+                    {
+                        <button type="button" class="sr-col" @key="b.From" aria-label="@($"{b.Label}: wejścia {b.Visits}, zapisy i kontakty {b.Results}")">
+                            <span class="sr-bar" style="height:@Pct(b.Visits, top)%"></span>
+                            <span class="sr-tip" aria-hidden="true"><small>@b.Label</small><span><b>@b.Visits</b> @Plural(b.Visits, "wejście", "wejścia", "wejść")</span><span><b>@b.Results</b> @Plural(b.Results, "zapis lub kontakt", "zapisy i kontakty", "zapisów i kontaktów")</span></span>
+                        </button>
+                    }
+                </div>
+                <div class="sr-plot-title">Zapisy i kontakty</div>
+                <div class="sr-plot sr-plot-sm">
+                    <span class="sr-max">@N(topResults)</span>
+                    @foreach (var b in bars)
+                    {
+                        <span class="sr-col" @key="b.From"><span class="sr-bar sr-bar-strong" style="height:@Pct(b.Results, topResults)%"></span></span>
+                    }
+                </div>
+                <div class="sr-axis"><span>@bars[0].Short</span><span>@bars[bars.Count / 2].Short</span><span>@bars[^1].Short</span></div>
+            </div>
+            <details class="sr-table mt-2">
+                <summary>Pokaż liczby w tabeli</summary>
+                <table class="table table-sm mb-0">
+                    <thead><tr><th>Kiedy</th><th class="text-end">Wejścia</th><th class="text-end">Zapisy i kontakty</th></tr></thead>
+                    <tbody>
+                        @foreach (var b in bars.Where(b => b.Visits + b.Results > 0).Reverse())
+                        {
+                            <tr @key="b.From"><td>@b.Label</td><td class="text-end">@b.Visits</td><td class="text-end">@b.Results</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </details>
+        </div>
+    </section>
+
+    <div class="row g-3 mb-3">
+        <div class="col-12 col-lg-7">
+            <section class="card h-100">
+                <div class="card-header py-2 fw-semibold small d-flex align-items-center"><i class="bi bi-signpost-split me-2 text-primary"></i>Skąd wchodzą
+                    <InfoTip Title="Skąd wchodzą" Class="info-tip-sm ms-auto" Text="Strona rozpoznaje źródło po adresie, z którego ktoś przyszedł, albo po oznaczonym linku. Część aplikacji tego nie zdradza i takie wejścia trafiają do „Wpisany adres lub nieznane”. Linki z tej strony, wklejone w profilach, liczą się zawsze." />
+                </div>
+                <div class="card-body">
+                    @if (r.Sources.Count == 0)
+                    {
+                        <p class="text-muted small mb-0">Jeszcze nic. Wklej link do strony w opisie profilu na Instagramie, a zobaczysz tu, ile osób z niego przyszło.</p>
+                    }
+                    else
+                    {
+                        var most = Math.Max(1, r.Sources.Max(s => s.Visits));
+                        <ul class="sr-list">
+                            @foreach (var s in r.Sources)
+                            {
+                                var info = SiteVisits.Info(s.Key);
+                                <li @key="s.Key">
+                                    <i class="bi @info.Icon" aria-hidden="true"></i>
+                                    <span class="sr-list-name">@info.Name</span>
+                                    <b>@N(s.Visits)</b>
+                                    <span class="sr-track"><span style="width:@Pct(s.Visits, most)%"></span></span>
+                                    <small>@(s.Results == 0 ? "bez zapisów" : $"{s.Results} {Plural(s.Results, "zapis lub kontakt", "zapisy i kontakty", "zapisów i kontaktów")}")</small>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </div>
+            </section>
+        </div>
+        <div class="col-12 col-lg-5">
+            <section class="card h-100">
+                <div class="card-header py-2 fw-semibold small"><i class="bi bi-link-45deg me-2 text-primary"></i>Linki do Twoich profili</div>
+                <div class="card-body">
+                    <p class="text-muted small">Ta sama strona, tylko z dopiskiem, dzięki któremu policzymy wejścia z danego miejsca.</p>
+                    <ul class="sr-links">
+                        @foreach (var key in new[] { "instagram", "facebook", "tiktok", "google", "whatsapp" })
+                        {
+                            var info = SiteVisits.Info(key);
+                            <li @key="key">
+                                <i class="bi @info.Icon" aria-hidden="true"></i>
+                                <span><b>@(key == "google" ? "Wizytówka Google" : key == "facebook" ? "Facebook" : info.Name)</b><small>@Link(key)</small></span>
+                                <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => CopyAsync(key)" aria-label="@($"Kopiuj link: {info.Name}")">@(_copied == key ? "Skopiowano" : "Kopiuj")</button>
+                            </li>
+                        }
+                    </ul>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    @if (r.Goals.Count > 0)
+    {
+        var most = r.Goals.Max(g => g.Count);
+        <section class="card mb-3">
+            <div class="card-header py-2 fw-semibold small d-flex align-items-center"><i class="bi bi-bullseye me-2 text-primary"></i>Z jakim celem przychodzą
+                <InfoTip Title="Z jakim celem przychodzą" Class="info-tip-sm ms-auto" Text="Odpowiedzi z sekcji „Jaki masz cel?”, po których ktoś przeszedł do rezerwacji albo zostawił kontakt." />
+            </div>
+            <div class="card-body">
+                <ul class="sr-list">
+                    @foreach (var (goal, count) in r.Goals)
+                    {
+                        <li @key="goal"><i class="bi bi-dot" aria-hidden="true"></i><span class="sr-list-name">@goal</span><b>@N(count)</b><span class="sr-track"><span style="width:@Pct(count, most)%"></span></span></li>
+                    }
+                </ul>
+            </div>
+        </section>
+    }
+</div>
+
+@code {
+    private static readonly CultureInfo Pl = CultureInfo.GetCultureInfo("pl-PL");
+
+    private sealed record Bar(DateOnly From, string Label, string Short, int Visits, int Results);
+
+    private int _days = 30;
+    private bool _busy;
+    private SiteStatsReport? _r;
+    private string? _copied;
+
+    protected override Task OnInitializedAsync() => LoadAsync(30);
+
+    private async Task LoadAsync(int days)
+    {
+        _busy = true;
+        try { _r = await Stats.GetReportAsync(days); _days = days; }
+        finally { _busy = false; }
+    }
+
+    /// <summary>Do 30 dni słupek to dzień, przy 90 — tydzień, żeby na telefonie dało się w niego trafić.</summary>
+    private static List<Bar> Bars(SiteStatsReport r)
+    {
+        if (r.Days <= 30)
+            return r.Daily.Select(d => new Bar(d.Day, d.Day.ToString("dddd, d MMMM", Pl), d.Day.ToString("d MMM", Pl), d.Visits, d.Results)).ToList();
+        return r.Daily.Chunk(7).Select(w => new Bar(w[0].Day, $"{w[0].Day.ToString("d MMM", Pl)} – {w[^1].Day.ToString("d MMM", Pl)}",
+            w[0].Day.ToString("d MMM", Pl), w.Sum(d => d.Visits), w.Sum(d => d.Results))).ToList();
+    }
+
+    private static string Results(SiteStatsTotals t)
+    {
+        var parts = new[] { (t.Bookings, "spotkania"), (t.Classes, "zajęcia"), (t.Contacts, "kontakty") }.Where(p => p.Item1 > 0).Select(p => $"{p.Item2}: {p.Item1}").ToList();
+        return parts.Count == 0 ? "Jeszcze nikt się nie zapisał." : char.ToUpper(parts[0][0], Pl) + string.Join(" · ", parts)[1..];
+    }
+
+    private static string N(int n) => n.ToString("#,0", Pl);
+    private static string Pct(int value, int max) => (value * 100d / Math.Max(1, max)).ToString("0.#", CultureInfo.InvariantCulture);
+
+    private static string Plural(int n, string one, string few, string many)
+    {
+        if (n == 1) return one;
+        var tens = n % 100;
+        return n % 10 is 2 or 3 or 4 && tens is not (12 or 13 or 14) ? few : many;
+    }
+
+    private static RenderFragment Trend(int now, int? before) => __builder =>
+    {
+        if (before is not int b) return;
+        var diff = now - b;
+        var text = diff == 0 ? "bez zmian" : b >= 10 ? $"{Math.Abs(diff) * 100d / b:0}% {(diff > 0 ? "więcej" : "mniej")}" : $"o {Math.Abs(diff)} {(diff > 0 ? "więcej" : "mniej")}";
+        <span class="sr-trend @(diff > 0 ? "up" : diff == 0 ? "flat" : "down")"><i class="bi @(diff > 0 ? "bi-arrow-up-right" : diff == 0 ? "bi-dash" : "bi-arrow-down-right")" aria-hidden="true"></i> @text niż poprzednio</span>
+    };
+
+    private string Link(string key) => $"{(AppUrls.PublicBase() ?? Nav.BaseUri).TrimEnd('/')}/?{SiteVisits.Tag}={key}";
+
+    private async Task CopyAsync(string key)
+    {
+        try { await JS.InvokeVoidAsync("navigator.clipboard.writeText", Link(key)); _copied = key; }
+        catch (JSException) { _copied = null; }
+    }
+}

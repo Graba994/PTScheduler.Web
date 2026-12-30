@@ -1,0 +1,18 @@
+@using PTScheduler.Portal.Services.Seo
+@inject SeoService Seo
+
+@* W <head> każdej strony: kody weryfikacji Google Search Console i Bing (Panel → Strona publiczna → Google i wyszukiwarki). *@
+@if (_head?.Google is { } google)
+{
+    <meta name="google-site-verification" content="@google" />
+}
+@if (_head?.Bing is { } bing)
+{
+    <meta name="msvalidate.01" content="@bing" />
+}
+
+@code {
+    private SeoService.Head? _head;
+
+    protected override async Task OnInitializedAsync() => _head = await Seo.HeadAsync();
+}

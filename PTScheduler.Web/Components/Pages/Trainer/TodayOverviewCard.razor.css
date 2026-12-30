@@ -1,0 +1,51 @@
+.overview {
+    --accent: var(--c-primary, #106761);
+    --line: color-mix(in srgb, currentColor 13%, transparent);
+    background: var(--c-surface, var(--bs-body-bg));
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    margin-bottom: 1rem;
+    overflow: hidden;
+}
+.top, .items a, .actions button { display:flex; align-items:center; gap:.55rem; }
+.top {
+    justify-content:space-between;
+    padding:1rem;
+    background:linear-gradient(115deg, color-mix(in srgb, var(--accent) 12%, transparent), transparent);
+}
+.overview a { color:inherit; text-decoration:none; }
+.overview a:hover { color:var(--accent); }
+.focus-link,.receipts { display:grid; gap:.15rem; min-width:0; overflow-wrap:anywhere; }
+.top small { font-size:.78rem; font-weight:650; }
+.top strong { font-size:clamp(1rem, 3.8vw, 1.28rem); line-height:1.25; }
+.top span, .items span, .items p { font-size:.8rem; color:var(--bs-secondary-color); }
+.receipts { text-align:right; flex-shrink:0; max-width:44%; }
+.actions { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(150px,50%),1fr)); gap:0; }
+.actions button {
+    background:transparent; color:inherit; border:0; border-top:1px solid var(--line);
+    min-height:48px; padding:.55rem .8rem; font-size:.85rem; text-align:left;
+}
+.actions i,.focus-link i { color:var(--accent); }
+.actions b { margin-left:auto; font-variant-numeric:tabular-nums; }
+.actions button[aria-expanded=true], .actions button:hover, .hours a {
+    background:color-mix(in srgb,var(--accent) 10%, transparent);
+}
+.actions button[aria-expanded=true] { box-shadow:inset 0 -3px var(--accent); }
+.items { max-height:18rem; overflow:auto; border-top:1px solid var(--line); padding:0 1rem; }
+.items p { margin:.85rem 0; }
+.items > a { justify-content:space-between; padding:.75rem 0; min-height:48px; font-size:.9rem; }
+.items > a + a { border-top:1px solid var(--line); }
+.items span { text-align:right; max-width:60%; }
+.hours { display:flex; flex-wrap:wrap; gap:.4rem; margin-bottom:1rem; }
+.hours a { min-height:44px; padding:.55rem .85rem; border-radius:12px; font-weight:600; }
+@media(max-width:640px) {
+    .actions { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .actions button { gap:.35rem; padding:.5rem .65rem; font-size:.8rem; }
+    .top { align-items:flex-start; flex-wrap:wrap; }
+    .focus-link { flex:1 1 8rem; }
+    .receipts { max-width:46%; }
+}
+@media(max-width:360px) {
+    .receipts { text-align:left; max-width:100%; }
+    .actions button i { display:none; }
+}

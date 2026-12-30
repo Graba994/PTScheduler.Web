@@ -1,8 +1,9 @@
 @page "/finance/hidden"
-@rendermode InteractiveServer
+@rendermode PTScheduler.Web.RenderModes.Server
 @using Microsoft.AspNetCore.Authorization
 @using Microsoft.AspNetCore.Components.Authorization
 @using PTScheduler.Application.DTOs
+@using PTScheduler.Application.Finance
 @using PTScheduler.Application.Interfaces
 @using PTScheduler.Domain.Enums
 @using PTScheduler.Domain.Constants
@@ -12,7 +13,11 @@
 @inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthState
 @inject NavigationManager Nav
+@inject IAppClock Clock
 @attribute [Authorize(Roles = $"{Roles.Admin},{Roles.Trainer},{Roles.Subordinate}")]
+
+@* Znacznik: w finansach tło kafelków z monetami zamiast hantli (app.css). *@
+<span class="pt-finance-page" hidden></span>
 
 @if (!_authorized)
 {
@@ -32,12 +37,12 @@
                     <h5>Ustaw PIN</h5>
                     <p class="text-muted small mb-3">Aby korzystać z ukrytych finansów, ustaw PIN zabezpieczający.</p>
                     <div class="mb-3">
-                        <input type="password" class="form-control text-center" maxlength="8" placeholder="Nowy PIN (4-8 cyfr)"
-                               @bind="_newPin" @bind:event="oninput" inputmode="numeric" style="letter-spacing:.5em;font-size:1.25rem" />
+                        <input type="password" class="form-control text-center pin-input" maxlength="8" placeholder="Nowy PIN (4-8 cyfr)"
+                               @bind="_newPin" @bind:event="oninput" inputmode="numeric" />
                     </div>
                     <div class="mb-3">
-                        <input type="password" class="form-control text-center" maxlength="8" placeholder="Powtórz PIN"
-                               @bind="_confirmPin" @bind:event="oninput" inputmode="numeric" style="letter-spacing:.5em;font-size:1.25rem" />
+                        <input type="password" class="form-control text-center pin-input" maxlength="8" placeholder="Powtórz PIN"
+                               @bind="_confirmPin" @bind:event="oninput" inputmode="numeric" />
                     </div>
                     @if (!string.IsNullOrEmpty(_pinError))
                     {
@@ -53,9 +58,9 @@
                     <h5>Wprowadź PIN</h5>
                     <p class="text-muted small mb-3">Podaj PIN, aby uzyskać dostęp do ukrytych finansów.</p>
                     <div class="mb-3">
-                        <input type="password" class="form-control text-center" maxlength="8" placeholder="PIN"
+                        <input type="password" class="form-control text-center pin-input" maxlength="8" placeholder="PIN"
                                @bind="_enteredPin" @bind:event="oninput" @onkeydown="PinKeyDown"
-                               inputmode="numeric" style="letter-spacing:.5em;font-size:1.25rem" />
+                               inputmode="numeric" />
                     </div>
                     @if (!string.IsNullOrEmpty(_pinError))
                     {
@@ -85,12 +90,10 @@ else
                 <button type="button" class="btn @(_viewMode == "hidden" ? "btn-primary" : "btn-outline-secondary")" @onclick='() => ChangeView("hidden")'>Ukryte</button>
                 <button type="button" class="btn @(_viewMode == "all" ? "btn-primary" : "btn-outline-secondary")" @onclick='() => ChangeView("all")'>Wszystkie</button>
             </div>
-            <div class="btn-group btn-group-sm">
-                <button type="button" class="btn @(_months == 6 ? "btn-primary" : "btn-outline-secondary")" @onclick="() => ChangeRange(6)">6M</button>
-                <button type="button" class="btn @(_months == 12 ? "btn-primary" : "btn-outline-secondary")" @onclick="() => ChangeRange(12)">12M</button>
-                <button type="button" class="btn @(_months == 24 ? "btn-primary" : "btn-outline-secondary")" @onclick="() => ChangeRange(24)">2 lata</button>
-            </div>
         </div>
+    </div>
+    <div class="mb-3">
+        <FinancePeriodPicker Value="_period" ValueChanged="ChangePeriodAsync" Today="StudioClock.Today" YearTotals="YearTotalsAsync" />
     </div>
 
     <div class="row g-3 mb-3">
@@ -132,9 +135,43 @@ else
         </div>
     </div>
 
-    @if (_taxConfig is not null && HasAnyTaxOption(_taxConfig))
+    @if (DisplaySessions.Count > 0)
     {
-        var t = ComputeTax(_displayPackages, _taxConfig, _months);
+        <div class="card mb-3">
+            <div class="card-header py-2 d-flex align-items-center justify-content-between flex-wrap gap-2">
+                <span class="fw-semibold" style="font-size:.875rem"><i class="bi bi-calendar-check me-2" style="color:var(--c-primary)"></i>Treningi poza pakietem — opłacone u trenera</span>
+                <span class="small text-muted">@DisplaySessions.Count · <b>@DisplaySessions.Sum(x => x.Amount).ToString("N0") zł</b></span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0" style="font-size:.82rem">
+                    <thead><tr><th>Opłacono</th><th>Klient</th><th>Trening</th><th>Sposób</th><th class="text-end">Kwota</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var x in DisplaySessions)
+                        {
+                            <tr>
+                                <td class="text-nowrap">@x.PaidAt.ToLocalTime().ToString("dd.MM.yyyy")</td>
+                                <td>@x.ClientName</td>
+                                <td>@x.SessionTypeName <span class="text-muted">· @x.StartTime.ToString("dd.MM HH:mm")</span></td>
+                                <td>@x.PaidVia @if (x.IsHidden) { <i class="bi bi-eye-slash text-muted ms-1" title="Ukryte"></i> }</td>
+                                <td class="text-end text-nowrap">@(x.Amount > 0 ? x.Amount.ToString("N0") + " zł" : "bez ceny")</td>
+                                <td class="text-end">
+                                    @if (x.IsHidden)
+                                    {
+                                        <button class="btn btn-sm btn-link p-0" title="Przywróć do zwykłych finansów" @onclick="() => UnhideSessionAsync(x.SessionId)"><i class="bi bi-eye"></i></button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+
+    @if (_taxConfig is not null && TaxCalculator.HasAnyOption(_taxConfig))
+    {
+        var gross = _displayPackages.Where(p => p.IsPaid).Sum(p => p.TotalPrice) + DisplaySessions.Sum(x => x.Amount);
+        var t = TaxCalculator.Compute(_taxConfig, gross, _months);
         <div class="card mb-3">
             <div class="card-header py-2 d-flex align-items-center justify-content-between">
                 <span class="fw-semibold" style="font-size:.875rem">
@@ -352,7 +389,7 @@ else
         <div class="col-12 col-lg-8">
             <div class="card h-100">
                 <div class="card-header py-2 fw-semibold" style="font-size:.875rem">
-                    <i class="bi bi-bar-chart-fill me-2" style="color:var(--c-primary)"></i>Przychody miesięcznie — opłacone pakiety (zł)
+                    <i class="bi bi-bar-chart-fill me-2" style="color:var(--c-primary)"></i>@(_period.IsSingleMonth ? "Przychody dziennie" : "Przychody miesięcznie") (zł) · @_period.Label
                 </div>
                 <div class="card-body" style="height:220px;position:relative">
                     <canvas id="hidden-finance-bar"></canvas>
@@ -496,7 +533,9 @@ else
     private bool _verifyingPin;
 
 
-    private int _months = 6;
+    private PTScheduler.Application.Finance.FinancePeriod _period = PTScheduler.Application.Finance.FinancePeriod.LastMonths(6, StudioClock.Today);
+    private int _months => _period.Months;
+    private readonly Dictionary<int, decimal[]> _yearTotals = [];
     private string _viewMode = "hidden";
     private List<SessionPackageDto> _allPackagesRaw = [];
     private List<SessionPackageDto> _hiddenPackages = [];
@@ -591,10 +630,26 @@ else
         await LoadDataAsync();
     }
 
-    private async Task ChangeRange(int months)
+    private async Task ChangePeriodAsync(PTScheduler.Application.Finance.FinancePeriod period)
     {
-        _months = months;
+        _period = period;
         await LoadDataAsync();
+    }
+
+    /// <summary>Przychód w miesiącach roku w widoku (ukryte albo wszystkie) — do kalendarza okresów.</summary>
+    private async Task<decimal[]> YearTotalsAsync(int year)
+    {
+        var key = year * 10 + (_viewMode == "all" ? 1 : 0);
+        if (_yearTotals.TryGetValue(key, out var cached)) return cached;
+        var y = PTScheduler.Application.Finance.FinancePeriod.Year(year);
+        var (from, to) = (Clock.ToUtc(y.From), Clock.ToUtc(y.To));
+        var totals = new decimal[12];
+        void Add(DateTime utc, decimal amount) { if (utc >= from && utc < to) totals[Clock.ToWallClock(utc).Month - 1] += amount; }
+        foreach (var p in (await PackageService.GetAllPackagesAsync(_trainerUserId)).Where(p => p.IsPaid && (_viewMode == "all" || p.IsHidden)))
+            Add(p.PurchasedAt, p.TotalPrice);
+        foreach (var x in await FinanceService.GetOffPackagePaymentsAsync(from, _trainerUserId, hidden: _viewMode == "all" ? null : true))
+            Add(x.PaidAt, x.Amount);
+        return _yearTotals[key] = totals;
     }
 
     private void ChangeView(string mode)
@@ -606,12 +661,23 @@ else
 
     private async Task LoadDataAsync()
     {
-        var from = DateTime.UtcNow.AddMonths(-_months);
+        var (from, to) = (Clock.ToUtc(_period.From), Clock.ToUtc(_period.To));
         _allPackagesRaw = (await PackageService.GetAllPackagesAsync(_trainerUserId))
-            .Where(p => p.PurchasedAt >= from).ToList();
+            .Where(p => p.PurchasedAt >= from && p.PurchasedAt < to).ToList();
         _hiddenPackages = _allPackagesRaw.Where(p => p.IsHidden).ToList();
         _displayPackages = _viewMode == "all" ? _allPackagesRaw : _hiddenPackages;
+        _sessionsAll = (await FinanceService.GetOffPackagePaymentsAsync(from, _trainerUserId, hidden: null)).Where(x => x.PaidAt < to).ToList();
+        _yearTotals.Clear();
         _chartNeedsRender = true;
+    }
+
+    private List<OffPackagePaymentDto> _sessionsAll = [];
+    private List<OffPackagePaymentDto> DisplaySessions => _viewMode == "all" ? _sessionsAll : _sessionsAll.Where(x => x.IsHidden).ToList();
+
+    private async Task UnhideSessionAsync(int sessionId)
+    {
+        await FinanceService.SetSessionHiddenAsync(sessionId, false);
+        await LoadDataAsync();
     }
 
     private async Task UnhidePackageAsync(int packageId)
@@ -630,68 +696,28 @@ else
         _showTaxSettings = false;
     }
 
-    private static bool HasAnyTaxOption(FinanceTaxConfigDto tc) =>
-        tc.VatEnabled || tc.IncomeTaxType != "none" || tc.ZusEnabled || tc.HealthInsuranceEnabled || tc.CostDeductionsEnabled;
-
-    private static (decimal Gross, decimal Vat, decimal Net, decimal IncomeTax, string TaxLabel, decimal Zus, decimal Health, decimal Costs, decimal Profit) ComputeTax(
-        List<SessionPackageDto> packages, FinanceTaxConfigDto tax, int months)
-    {
-        var gross = packages.Where(p => p.IsPaid).Sum(p => p.TotalPrice);
-        decimal vat = 0, net = gross;
-        if (tax.VatEnabled && tax.VatRate > 0)
-        {
-            vat = gross * tax.VatRate / (100 + tax.VatRate);
-            net = gross - vat;
-        }
-
-        decimal incomeTax = 0;
-        string taxLabel = "";
-        switch (tax.IncomeTaxType)
-        {
-            case "flat":
-                incomeTax = net * tax.FlatTaxRate / 100;
-                taxLabel = $"PIT liniowy ({tax.FlatTaxRate}%)";
-                break;
-            case "lump":
-                incomeTax = net * tax.LumpSumRate / 100;
-                taxLabel = $"Ryczałt ({tax.LumpSumRate}%)";
-                break;
-            case "scale":
-                if (net <= tax.ScaleTaxThreshold)
-                {
-                    incomeTax = net * tax.ScaleTaxRateLow / 100;
-                    taxLabel = $"Skala ({tax.ScaleTaxRateLow}%)";
-                }
-                else
-                {
-                    incomeTax = tax.ScaleTaxThreshold * tax.ScaleTaxRateLow / 100
-                                + (net - tax.ScaleTaxThreshold) * tax.ScaleTaxRateHigh / 100;
-                    taxLabel = $"Skala ({tax.ScaleTaxRateLow}%/{tax.ScaleTaxRateHigh}%)";
-                }
-                break;
-        }
-
-        var zus = tax.ZusEnabled ? tax.ZusMonthlyAmount * months : 0;
-        var health = tax.HealthInsuranceEnabled ? tax.HealthInsuranceMonthly * months : 0;
-        var costs = tax.CostDeductionsEnabled ? tax.MonthlyFixedCosts * months : 0;
-        return (gross, vat, net, incomeTax, taxLabel, zus, health, costs, net - incomeTax - zus - health - costs);
-    }
+    // Obliczenia podatkowe wydzielone do PTScheduler.Application.Finance.TaxCalculator
+    // (jedno źródło prawdy, wspólne z Finance, pokryte testami).
 
     private async Task RenderChartsAsync()
     {
-        var monthSlots = Enumerable.Range(0, _months)
-            .Select(i => DateTime.Now.AddMonths(-(_months - 1 - i)))
-            .Select(d => (Label: d.ToString("MM.yy"), Year: d.Year, Month: d.Month))
-            .ToList();
-
-        var barLabels = monthSlots.Select(m => m.Label).ToArray();
-        var barRevenue = monthSlots
-            .Select(m => (double)_displayPackages
-                .Where(p => p.IsPaid
-                    && p.PurchasedAt.ToLocalTime().Year == m.Year
-                    && p.PurchasedAt.ToLocalTime().Month == m.Month)
-                .Sum(p => p.TotalPrice))
-            .ToArray();
+        // Jeden miesiąc — słupek na każdy dzień; dłuższy okres — słupek na miesiąc.
+        var daily = _period.IsSingleMonth;
+        var slots = daily
+            ? Enumerable.Range(0, DateTime.DaysInMonth(_period.From.Year, _period.From.Month)).Select(d => _period.From.AddDays(d)).ToList()
+            : _period.MonthStarts().ToList();
+        int Slot(DateTime utc)
+        {
+            var w = Clock.ToWallClock(utc);
+            if (!_period.Contains(w)) return -1;
+            return daily ? w.Day - 1 : (w.Year - _period.From.Year) * 12 + w.Month - _period.From.Month;
+        }
+        var barLabels = slots.Select(d => daily ? d.Day.ToString() : PTScheduler.Application.Finance.FinancePeriod.BarLabel(d)).ToArray();
+        var barRevenue = new double[slots.Count];
+        foreach (var p in _displayPackages.Where(p => p.IsPaid))
+            if (Slot(p.PurchasedAt) is var i and >= 0) barRevenue[i] += (double)p.TotalPrice;
+        foreach (var x in DisplaySessions)
+            if (Slot(x.PaidAt) is var i and >= 0) barRevenue[i] += (double)x.Amount;
 
         await JS.InvokeVoidAsync("PTChart.renderBar", "hidden-finance-bar", barLabels,
             new object[] { new { label = "Przychód (zł)", data = barRevenue } });

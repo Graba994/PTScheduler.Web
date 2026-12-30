@@ -1,0 +1,57 @@
+{
+  "id": "grafik",
+  "title": "22:40. Nadal układasz grafik?",
+  "audience": "aplikacja dla trenerów personalnych",
+  "scenes": [
+    {
+      "kind": "problem",
+      "frames": 75,
+      "tone": "ink",
+      "big": "22:40",
+      "headline": "Nadal *układasz grafik?*",
+      "messages": [
+        {
+          "name": "Kasia",
+          "time": "22:38",
+          "text": "Da się przesunąć na 19?"
+        },
+        {
+          "name": "Marek",
+          "time": "22:39",
+          "text": "Wolę jednak środę"
+        },
+        {
+          "name": "Iza",
+          "time": "22:40",
+          "text": "Albo piątek rano?"
+        }
+      ],
+      "hits": [
+        0,
+        15,
+        45
+      ],
+      "mood": "sleep"
+    },
+    {
+      "kind": "feature",
+      "frames": 90,
+      "tone": "paper",
+      "headline": "Klienci *zapisują się sami.*",
+      "ui": "book",
+      "taps": [
+        45
+      ]
+    },
+    {
+      "kind": "cta",
+      "frames": 75,
+      "tone": "violet",
+      "headline": "Zobacz, *jak to działa.*",
+      "sub": "Demo bez zakładania konta",
+      "button": "Zobacz demo",
+      "url": "hantly.pl",
+      "note": "Dostępne funkcje zależą od planu."
+    }
+  ]
+}

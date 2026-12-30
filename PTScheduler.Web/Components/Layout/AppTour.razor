@@ -1,0 +1,89 @@
+@using System.Security.Claims
+@using PTScheduler.Domain.Constants
+@implements IDisposable
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@inject Microsoft.AspNetCore.Identity.UserManager<PTScheduler.Infrastructure.Data.ApplicationUser> Users
+@rendermode PTScheduler.Web.RenderModes.Server
+
+@* Samouczek po instalacji: przy pierwszym wejściu z „Pierwszych ustawień” (/app?witaj=1) podświetla po kolei
+   najważniejsze miejsca w menu. Wyświetla się raz (znacznik w koncie); wrócić do niego można z menu użytkownika
+   („Samouczek” → /app?samouczek=1). Rysuje go js/app-tour.js — kroki bez widocznego celu pokazuje na środku. *@
+
+@code {
+    /// <summary>Znacznik „samouczek obejrzany” w koncie (zwykły claim Identity — bez osobnej tabeli).</summary>
+    public const string SeenClaim = "hantly:tour";
+
+    private string? _userId;
+    private bool _running;
+    private DotNetObjectReference<AppTour>? _self;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+        if (!user.IsInRole(Roles.Admin) && !user.IsInRole(Roles.Trainer)) return;
+        _userId = user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        _self = DotNetObjectReference.Create(this);
+        Nav.LocationChanged += OnLocationChanged;
+        await MaybeStartAsync(Nav.Uri);
+    }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) =>
+        _ = InvokeAsync(() => MaybeStartAsync(e.Location));
+
+    private async Task MaybeStartAsync(string uri)
+    {
+        if (_running || _userId is null) return;
+        var replay = uri.Contains("samouczek=1", StringComparison.Ordinal);
+        var firstRun = uri.Contains("witaj=1", StringComparison.Ordinal);
+        if (!replay && !firstRun) return;
+        if (!replay && await SeenAsync()) return;
+        _running = true;
+        try { await JS.InvokeVoidAsync("ptTour.start", Steps(), _self); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException) { _running = false; }
+    }
+
+    private async Task<bool> SeenAsync()
+    {
+        var u = await Users.FindByIdAsync(_userId!);
+        if (u is null) return true;
+        return (await Users.GetClaimsAsync(u)).Any(c => c.Type == SeenClaim);
+    }
+
+    [JSInvokable]
+    public async Task TourDone()
+    {
+        _running = false;
+        if (_userId is null) return;
+        var u = await Users.FindByIdAsync(_userId);
+        if (u is null) return;
+        if (!(await Users.GetClaimsAsync(u)).Any(c => c.Type == SeenClaim))
+            await Users.AddClaimAsync(u, new Claim(SeenClaim, DateTime.UtcNow.ToString("yyyy-MM-dd")));
+    }
+
+    /// <summary>Kroki: cel to lista selektorów — pierwszy widoczny wygrywa (menu boczne na komputerze, dolny pasek na telefonie).</summary>
+    public static IReadOnlyList<TourStep> Steps() =>
+    [
+        new("Witaj w swojej aplikacji! 👋", "W minutę pokażę Ci, gdzie co jest. Możesz w każdej chwili pominąć — samouczek otworzysz też później z menu swojego konta (kółko z inicjałem).", null, "bi-stars"),
+        new("Dodaj — najszybsza droga", "Nowa wizyta, nowy klient albo plan treningowy jednym kliknięciem, z każdego miejsca aplikacji.", ".sidebar-quick .qa, .mobile-bottom-nav .qa-nav", "bi-plus-lg"),
+        new("Dziś", "Twój dzień w jednym miejscu: najbliższe wizyty, kto czeka na odpowiedź i co warto dziś zrobić.", ".sidebar-link[href='/dzis'], .mobile-nav-item[href='/dzis']", "bi-sun"),
+        new("Kalendarz", "Wizyty, godziny pracy i szablon tygodnia. Klienci widzą wolne terminy i zapisują się sami.", ".sidebar-link[href='/calendar'], .mobile-nav-item[href='/calendar']", "bi-calendar3"),
+        new("Klienci", "Karty klientów: kontakt, karnety, postępy, zdjęcia sylwetki i notatki. Tu też zaprosisz kogoś do aplikacji.", ".sidebar-link[href='/clients'], .mobile-nav-item[href='/clients']", "bi-people-fill"),
+        new("Treningi", "Plany treningowe i baza ćwiczeń z mapą mięśni. Plan wysyłasz klientowi, a on ćwiczy z nim w telefonie. Na telefonie znajdziesz to pod „Więcej”.", ".sidebar-link[href='/plans'], .mobile-bottom-nav > button.mobile-nav-item", "pt-ico-dumbbell", Need: ".sidebar-link[href='/plans']"),
+        new("Wiadomości", "Prywatny czat z klientami — bez wymieniania numerów. Rozmowę widzi tylko klient, jego trener i właściciel studia. Na telefonie znajdziesz to pod „Więcej”.", ".sidebar-link[href='/chat'], .mobile-bottom-nav > button.mobile-nav-item", "bi-chat-dots-fill"),
+        new("Ustawienia", "Oferta i ceny, płatności, wygląd aplikacji i strona dla klientów. Na telefonie znajdziesz je pod „Więcej”.", ".sidebar-link[href='admin'], .mobile-bottom-nav > button.mobile-nav-item", "bi-sliders2"),
+        new("Hantelek podpowiada", "Gdy coś warto zrobić — odpisać klientowi, uzupełnić ofertę — Hantelek da znać. Możesz go wyciszyć jednym kliknięciem.", ".hantly .hantly-btn", "bi-lightbulb", Need: ".hantly .hantly-btn"),
+        new("Gotowe! 🎉", "Na start: ustaw godziny pracy i dodaj pierwszego klienta. Powodzenia!", null, "bi-check2-circle", ActionHref: "/trainer/availability", ActionLabel: "Ustaw godziny pracy"),
+    ];
+
+    /// <param name="Need">Krok wypada, gdy na stronie nie ma tego elementu (np. planów nie ma w abonamencie, Hantelek wyłączony).</param>
+    public sealed record TourStep(string Title, string Text, string? Target, string Icon, string? Need = null, string? ActionHref = null, string? ActionLabel = null);
+
+    public void Dispose()
+    {
+        Nav.LocationChanged -= OnLocationChanged;
+        _self?.Dispose();
+    }
+}

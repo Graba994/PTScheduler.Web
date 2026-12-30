@@ -1,0 +1,136 @@
+@* Kontakty zostawione na stronie trenera: kto, czego szuka i odpowiedź jednym kliknięciem. *@
+@using PTScheduler.Application.Interfaces
+@using PTScheduler.Application.Site
+@using PTScheduler.Domain.Constants
+@using Microsoft.EntityFrameworkCore
+@inject ISiteLeadService Leads
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject IAppClock Clock
+@inject ILogger<TodayLeadsCard> Log
+
+@if (_leads.Count > 0 || _undo is not null)
+{
+    <section class="leads" id="kontakty" aria-label="Kontakty ze strony">
+        <h5 class="leads-h"><i class="bi bi-chat-left-text-fill"></i>Nowe kontakty ze strony @if (_leads.Count > 0) { <b>@_leads.Count</b> }</h5>
+        @if (_undo is { } last)
+        {
+            <p class="leads-undo" role="status"><i class="bi bi-check2-circle"></i>@last.Name — załatwione. <button type="button" class="btn btn-link btn-sm p-0" @onclick="UndoAsync">Cofnij</button></p>
+        }
+        @if (_error is not null) { <p class="leads-undo text-danger" role="alert">@_error</p> }
+        @foreach (var l in _all ? _leads : _leads.Take(3))
+        {
+            <article class="lead-row" @key="l.Id">
+                <div class="lead-who">
+                    <strong>@l.Name</strong>
+                    <span>@(l.Phone ?? l.Email) · @Ago(l.CreatedAt)</span>
+                    @if (l.Goal is not null || l.Interest is not null)
+                    {
+                        <div class="lead-tags">
+                            @if (l.Goal is not null) { <span>@l.Goal</span> }
+                            @if (l.Interest is not null) { <span><i class="bi bi-ticket-perforated"></i> @l.Interest</span> }
+                        </div>
+                    }
+                    @if (l.Message is not null) { <p>@l.Message</p> }
+                </div>
+                <div class="lead-act">
+                    @if (SiteLeadRules.Digits(l.Phone) is { } tel)
+                    {
+                        <a class="btn btn-sm btn-primary" href="tel:+@tel"><i class="bi bi-telephone-fill me-1"></i>Zadzwoń</a>
+                        <a class="btn btn-sm btn-outline-success" target="_blank" rel="noopener" href="@WhatsApp(tel, l)"><i class="bi bi-whatsapp me-1"></i>WhatsApp</a>
+                    }
+                    else if (l.Email is not null)
+                    {
+                        <a class="btn btn-sm btn-primary" href="@Mail(l)"><i class="bi bi-envelope-fill me-1"></i>Napisz e-mail</a>
+                    }
+                    <a class="btn btn-sm btn-outline-secondary" href="/clients/new?kontakt=@l.Id"><i class="bi bi-person-plus me-1"></i>Dodaj klienta</a>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@_busy" @onclick="() => DoneAsync(l)"><i class="bi bi-check2 me-1"></i>Załatwione</button>
+                    @if (_deleting == l.Id)
+                    {
+                        <button type="button" class="btn btn-sm btn-danger" disabled="@_busy" @onclick="() => DeleteAsync(l)">Usuń na zawsze</button>
+                        <button type="button" class="btn btn-sm btn-link" @onclick="() => _deleting = null">Zostaw</button>
+                    }
+                    else
+                    {
+                        <button type="button" class="btn btn-sm btn-link lead-del" @onclick="() => _deleting = l.Id" aria-label="Usuń kontakt: @l.Name" title="Usuń"><i class="bi bi-trash3"></i></button>
+                    }
+                </div>
+            </article>
+        }
+        @if (!_all && _leads.Count > 3)
+        {
+            <button type="button" class="btn btn-sm btn-link" @onclick="() => _all = true">Pokaż wszystkie (@_leads.Count)</button>
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public string UserId { get; set; } = "";
+    [Parameter] public string Role { get; set; } = "";
+
+    private List<SiteLeadDto> _leads = [];
+    private SiteLeadDto? _undo;
+    private int? _deleting;
+    private bool _busy, _all;
+    private string? _error;
+    private string _owner = "";
+    private bool IsAdmin => Role == Roles.Admin;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _owner = UserId;
+        try
+        {
+            // Asystent widzi kontakty swojego trenera.
+            if (Role == Roles.Subordinate)
+            {
+                await using var db = await DbFactory.CreateDbContextAsync();
+                _owner = await db.Users.Where(u => u.Id == UserId).Select(u => u.SupervisorId).FirstOrDefaultAsync() ?? UserId;
+            }
+            _leads = await Leads.GetOpenAsync(_owner, IsAdmin);
+        }
+        catch (Exception ex) { Log.LogWarning(ex, "Kontakty ze strony niedostępne."); }
+    }
+
+    private Task DoneAsync(SiteLeadDto l) => RunAsync(async () =>
+    {
+        if (await Leads.SetHandledAsync(l.Id, true, _owner, IsAdmin)) _undo = l;
+    });
+
+    private Task UndoAsync() => RunAsync(async () =>
+    {
+        if (_undo is { } l) await Leads.SetHandledAsync(l.Id, false, _owner, IsAdmin);
+        _undo = null;
+    });
+
+    private Task DeleteAsync(SiteLeadDto l) => RunAsync(async () =>
+    {
+        await Leads.DeleteAsync(l.Id, _owner, IsAdmin);
+        _deleting = null;
+        _undo = null;
+    });
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        if (_busy) return;
+        _busy = true;
+        _error = null;
+        try { await action(); _leads = await Leads.GetOpenAsync(_owner, IsAdmin); }
+        catch (Exception ex) { Log.LogError(ex, "Zmiana kontaktu ze strony nie wyszła."); _error = "Nie udało się zapisać. Spróbuj ponownie."; }
+        finally { _busy = false; }
+    }
+
+    private static string Hello(SiteLeadDto l) => $"Cześć {l.Name.Split(' ')[0]}, dziękuję za kontakt przez stronę. Kiedy pasuje Ci krótka rozmowa o treningach?";
+
+    private static string WhatsApp(string tel, SiteLeadDto l) => $"https://wa.me/{tel}?text={Uri.EscapeDataString(Hello(l))}";
+    private static string Mail(SiteLeadDto l) => $"mailto:{l.Email}?subject={Uri.EscapeDataString("Twoje pytanie ze strony")}&body={Uri.EscapeDataString(Hello(l))}";
+
+    private string Ago(DateTime utc)
+    {
+        var at = Clock.ToWallClock(utc);
+        var span = Clock.LocalNow - at;
+        return span.TotalMinutes < 60 ? $"{Math.Max(1, (int)span.TotalMinutes)} min temu"
+            : at.Date == Clock.LocalNow.Date ? $"dziś, {at:HH:mm}"
+            : at.Date == Clock.LocalNow.Date.AddDays(-1) ? $"wczoraj, {at:HH:mm}"
+            : at.ToString("d MMMM, HH:mm", new System.Globalization.CultureInfo("pl-PL"));
+    }
+}

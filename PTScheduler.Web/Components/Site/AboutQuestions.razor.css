@@ -1,0 +1,16 @@
+.abq { border: 1px solid color-mix(in srgb, var(--c-primary, #0284c7) 40%, transparent); border-radius: 14px; margin-bottom: .9rem; background: color-mix(in srgb, var(--c-primary, #0284c7) 6%, transparent); }
+.abq summary { display: flex; align-items: center; gap: .7rem; padding: .75rem .9rem; cursor: pointer; list-style: none; min-height: 48px; }
+.abq summary::-webkit-details-marker { display: none; }
+.abq summary::after { content: "\F282"; font-family: "bootstrap-icons"; margin-left: auto; transition: transform .2s ease; }
+.abq[open] summary::after { transform: rotate(180deg); }
+.abq summary > i { color: var(--c-primary, #0284c7); font-size: 1.2rem; }
+.abq summary b, .abq summary small { display: block; }
+.abq summary small { color: var(--bs-secondary-color); }
+.abq-in { display: grid; gap: .7rem; padding: 0 .9rem .9rem; }
+.abq-in label { font-size: .87rem; font-weight: 600; }
+.abq-in label span { font-weight: 400; color: var(--bs-secondary-color); }
+.abq-in input { margin-top: .25rem; font-weight: 400; }
+.abq-year { max-width: 9rem; }
+.abq-out { padding: .75rem .9rem; border-radius: 10px; background: var(--c-surface, var(--bs-body-bg)); font-size: .9rem; }
+.abq-out p { margin: .35rem 0 0; }
+.abq-in .btn { justify-self: start; }

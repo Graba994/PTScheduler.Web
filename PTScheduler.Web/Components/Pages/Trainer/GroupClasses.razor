@@ -1,0 +1,489 @@
+@page "/zajecia"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin,Trainer,Subordinate")]
+@inject IGroupClassService Classes
+@inject IClientService ClientService
+@inject IPairService PairService
+@inject IAppClock Clock
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+@using Microsoft.AspNetCore.Components.Authorization
+@using PTScheduler.Application.DTOs
+@using PTScheduler.Application.Interfaces
+@using PTScheduler.Application.Scheduling
+@using PTScheduler.Domain.Constants
+@using PTScheduler.Domain.Enums
+@rendermode PTScheduler.Web.RenderModes.Server
+
+<AppTitle Page="Zajęcia grupowe" />
+
+<div class="set-head">
+    <div>
+        <h4 class="set-title"><i class="bi bi-people"></i>Zajęcia grupowe</h4>
+        <p class="set-sub">Stały termin w tygodniu, każda osoba płaci za siebie. Stała grupa dostaje wizyty sama, na otwarte zajęcia klienci zapisują się w aplikacji.</p>
+    </div>
+    <button class="btn btn-primary" @onclick="() => OpenNew()"><i class="bi bi-plus-lg me-1"></i>Nowe zajęcia</button>
+</div>
+
+@if (_message is not null)
+{
+    <div class="alert @(_ok ? "alert-success" : "alert-danger") py-2 small d-flex align-items-center gap-2">
+        <i class="bi @(_ok ? "bi-check-circle-fill" : "bi-exclamation-triangle-fill")"></i>@_message
+    </div>
+}
+
+@if (_loading)
+{
+    <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+}
+else if (_classes.Count == 0)
+{
+    <section class="gc-empty">
+        <div class="gc-empty-art" aria-hidden="true"><i class="bi bi-people-fill"></i><i class="bi bi-person-fill"></i><i class="bi bi-person-fill"></i></div>
+        <h5>Pierwsze zajęcia grupowe</h5>
+        <p>Wybierz, jak działają:</p>
+        <div class="gc-kinds">
+            <button class="gc-kind" @onclick="() => OpenNew(GroupClassKind.Fixed)">
+                <i class="bi bi-people-fill"></i>
+                <b>Stała grupa</b>
+                <span>Ten sam skład co tydzień, np. gimnastyka w środy o 18 dla 4 osób. Para to grupa na 2 osoby.</span>
+            </button>
+            <button class="gc-kind" @onclick="() => OpenNew(GroupClassKind.Open)">
+                <i class="bi bi-door-open-fill"></i>
+                <b>Otwarte z zapisami</b>
+                <span>Limit miejsc, klienci zapisują się sami. Gdy brak miejsc — lista rezerwowa, ktoś się wypisze, następny wskakuje.</span>
+            </button>
+        </div>
+    </section>
+}
+else
+{
+    <section class="av-card">
+        <div class="av-card-head">
+            <h5><i class="bi bi-calendar-week"></i>Najbliższe 7 dni</h5>
+        </div>
+        @if (_week.Count == 0)
+        {
+            <div class="text-muted small">W tym tygodniu nie ma zajęć.</div>
+        }
+        else
+        {
+            <ul class="gc-week">
+                @foreach (var o in _week)
+                {
+                    var pct = o.Capacity == 0 ? 0 : Math.Min(100, o.Booked * 100 / o.Capacity);
+                    <li @key="@($"{o.ClassId}-{o.Start:yyyyMMddHHmm}")">
+                        <a class="gc-occ @(o.Booked >= o.Capacity ? "is-full" : "")" href="@OccUrl(o.ClassId, o.Start)">
+                            <span class="gc-occ-date"><b>@o.Start.ToString("ddd", Pl)</b><span>@o.Start.ToString("d.MM")</span></span>
+                            <span class="gc-occ-main">
+                                <b>@o.Name</b>
+                                <small><i class="bi bi-clock"></i>@o.Start.ToString("HH:mm")–@o.Start.AddMinutes(o.DurationMinutes).ToString("HH:mm")</small>
+                            </span>
+                            <span class="gc-occ-seats">
+                                <b>@o.Booked/@o.Capacity</b>
+                                <span class="gc-bar"><span style="width:@(pct)%"></span></span>
+                                @if (o.Waitlist.Count > 0)
+                                {
+                                    <small class="gc-wait"><i class="bi bi-hourglass-split"></i>@o.Waitlist.Count czeka</small>
+                                }
+                            </span>
+                            <i class="bi bi-chevron-right gc-occ-go"></i>
+                        </a>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+
+    <section class="av-card">
+        <div class="av-card-head">
+            <h5><i class="bi bi-collection"></i>Twoje zajęcia (@_classes.Count)</h5>
+        </div>
+        <div class="gc-list">
+            @foreach (var c in _classes)
+            {
+                <article class="gc-card" @key="c.Id">
+                    <header>
+                        <span class="gc-badge @(c.IsFixed ? "fixed" : "open")">
+                            <i class="bi @(c.IsFixed ? "bi-people-fill" : "bi-door-open-fill")"></i>@(c.IsFixed ? (c.Capacity == 2 ? "Para" : "Stała grupa") : "Otwarte")
+                        </span>
+                        <h6>@c.Name</h6>
+                        <div class="gc-when"><i class="bi bi-arrow-repeat"></i>@GroupSchedule.When(c.Day, c.StartTime) · @c.DurationMinutes min</div>
+                    </header>
+                    <div class="gc-facts">
+                        <span><i class="bi bi-person"></i>@c.Capacity @Places(c.Capacity)</span>
+                        <span><i class="bi bi-cash-coin"></i>@(c.PricePerPerson is { } p ? $"{p:0.##} zł / os." : "bez ceny")</span>
+                        @if (c.PricePerPerson is { } pp)
+                        {
+                            <span class="gc-max" title="Gdy wszyscy przyjdą i zapłacą na miejscu">pełna grupa: @((pp * c.Capacity).ToString("0.##")) zł</span>
+                        }
+                    </div>
+                    @if (c.IsFixed)
+                    {
+                        <div class="gc-members">
+                            @if (c.Members.Count == 0)
+                            {
+                                <span class="text-muted small">Nikogo w składzie — dodaj osoby w edycji.</span>
+                            }
+                            @foreach (var m in c.Members)
+                            {
+                                <span class="gc-person" title="@m.Name"><span class="gc-ava">@Initial(m.Name)</span>@m.Name</span>
+                            }
+                        </div>
+                    }
+                    <footer>
+                        @if (c.NextStart is { } next)
+                        {
+                            <a class="gc-next" href="@OccUrl(c.Id, next)">
+                                <span>Najbliższe: <b>@next.ToString("ddd d.MM", Pl)</b></span>
+                                <span>@c.NextBooked/@c.Capacity@(c.NextWaitlist > 0 ? $" · {c.NextWaitlist} czeka" : "")</span>
+                            </a>
+                        }
+                        <div class="gc-actions">
+                            <button class="btn btn-sm btn-outline-primary" @onclick="() => OpenEdit(c)"><i class="bi bi-pencil me-1"></i>Edytuj</button>
+                            @if (_confirmEnd == c.Id)
+                            {
+                                <button class="btn btn-sm btn-danger" @onclick="() => EndAsync(c)" disabled="@_busy">Tak, zakończ</button>
+                                <button class="btn btn-sm btn-outline-secondary" @onclick="() => _confirmEnd = 0">Nie</button>
+                            }
+                            else
+                            {
+                                <button class="btn btn-sm btn-outline-secondary" @onclick="() => _confirmEnd = c.Id" title="Przyszłe terminy zostaną odwołane, wejścia z karnetów wrócą"><i class="bi bi-stop-circle me-1"></i>Zakończ</button>
+                            }
+                        </div>
+                    </footer>
+                </article>
+            }
+        </div>
+    </section>
+}
+
+<section class="av-card gc-pairs">
+    <div>
+        <b><i class="bi bi-people me-1"></i>Treningi w parach</b>
+        <span>Para, która trenuje zawsze o tej samej porze, to stała grupa na 2 osoby — wizyty tworzą się same, a każda osoba płaci za siebie.</span>
+    </div>
+    <a class="btn btn-sm btn-outline-primary" href="/trainer/pairs">Pary i pakiety dla pary</a>
+</section>
+
+@if (_edit is not null)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background:rgba(0,0,0,.45)" role="dialog" aria-modal="true" aria-labelledby="gc-edit-title">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable modal-fullscreen-sm-down">
+            <div class="modal-content gc-modal">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold" id="gc-edit-title">@(_edit.Id == 0 ? "Nowe zajęcia" : "Edycja zajęć")</h5>
+                    <button type="button" class="btn-close" aria-label="Zamknij" @onclick="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="gc-kinds is-compact">
+                        <button type="button" class="gc-kind @(_edit.Kind == GroupClassKind.Fixed ? "on" : "")" @onclick="() => _edit.Kind = GroupClassKind.Fixed">
+                            <i class="bi bi-people-fill"></i><b>Stała grupa</b><span>Ten sam skład co tydzień</span>
+                        </button>
+                        <button type="button" class="gc-kind @(_edit.Kind == GroupClassKind.Open ? "on" : "")" @onclick="() => _edit.Kind = GroupClassKind.Open">
+                            <i class="bi bi-door-open-fill"></i><b>Otwarte z zapisami</b><span>Klienci zapisują się sami</span>
+                        </button>
+                    </div>
+
+                    <div class="row g-3 mt-1">
+                        <div class="col-md-7">
+                            <label class="form-label small fw-semibold mb-1" for="gc-name">Nazwa</label>
+                            <input id="gc-name" class="form-control" @bind="_edit.Name" @bind:event="oninput" placeholder="np. Gimnastyka, Zdrowy kręgosłup, Trening w parze" maxlength="120" />
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label small fw-semibold mb-1" for="gc-loc">Miejsce <span class="text-muted fw-normal">(opcjonalnie)</span></label>
+                            <input id="gc-loc" class="form-control" @bind="_edit.Location" placeholder="np. sala B" maxlength="200" />
+                        </div>
+
+                        <div class="col-12">
+                            <span class="form-label small fw-semibold mb-1 d-block">Dzień</span>
+                            <div class="gc-days" role="group" aria-label="Dzień tygodnia">
+                                @foreach (var d in Days)
+                                {
+                                    <button type="button" class="gc-day @(_edit.Day == d ? "on" : "")" @onclick="() => _edit.Day = d" aria-pressed="@(_edit.Day == d)">@DayShort(d)</button>
+                                }
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label small fw-semibold mb-1" for="gc-time">Godzina</label>
+                            <input id="gc-time" type="time" class="form-control" @bind="_time" step="300" />
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label small fw-semibold mb-1" for="gc-dur">Czas (min)</label>
+                            <input id="gc-dur" type="number" min="10" max="600" step="5" class="form-control" @bind="_edit.DurationMinutes" />
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label small fw-semibold mb-1" for="gc-cap">Miejsc</label>
+                            <input id="gc-cap" type="number" min="1" max="200" class="form-control" @bind="_edit.Capacity" @bind:event="oninput" />
+                        </div>
+
+                        <div class="col-md-5">
+                            <label class="form-label small fw-semibold mb-1" for="gc-price">Cena za osobę</label>
+                            <div class="input-group">
+                                <input id="gc-price" type="number" min="0" step="1" class="form-control" @bind="_edit.PricePerPerson" @bind:event="oninput" placeholder="np. 50" />
+                                <span class="input-group-text">zł</span>
+                            </div>
+                        </div>
+                        <div class="col-md-7">
+                            <div class="gc-calc">
+                                @if (_edit.PricePerPerson is > 0 and var price)
+                                {
+                                    <span>Pełna grupa: <b>@_edit.Capacity × @price.ToString("0.##") zł = @((price * _edit.Capacity).ToString("0.##")) zł</b></span>
+                                    <small>Płacą tylko obecni: przyjdą 3 osoby — @((price * Math.Min(3, _edit.Capacity)).ToString("0.##")) zł. Kto ma karnet na te zajęcia, wchodzi z karnetu.</small>
+                                }
+                                else
+                                {
+                                    <small>Bez ceny — wejście tylko z karnetu albo zajęcia bez opłat.</small>
+                                }
+                            </div>
+                        </div>
+
+                        @if (_edit.Kind == GroupClassKind.Fixed)
+                        {
+                            <div class="col-12">
+                                <span class="form-label small fw-semibold mb-1 d-block">Skład grupy <span class="text-muted fw-normal">(@_edit.MemberIds.Count z @_edit.Capacity)</span></span>
+                                <div class="gc-picked">
+                                    @foreach (var id in _edit.MemberIds)
+                                    {
+                                        var cl = _clients.FirstOrDefault(x => x.Id == id);
+                                        <span class="gc-person on" @key="id"><span class="gc-ava">@Initial(cl?.FullName)</span>@(cl?.FullName ?? "Klient")
+                                            <button type="button" class="gc-x" aria-label="Usuń ze składu" @onclick="() => _edit.MemberIds.Remove(id)"><i class="bi bi-x"></i></button>
+                                        </span>
+                                    }
+                                    @if (_edit.MemberIds.Count == 0)
+                                    {
+                                        <span class="text-muted small">Dodaj osoby — od najbliższego terminu dostaną wizyty co tydzień.</span>
+                                    }
+                                </div>
+                                <input class="form-control form-control-sm mt-2" placeholder="Szukaj klienta…" @bind="_search" @bind:event="oninput" aria-label="Szukaj klienta" />
+                                <div class="gc-pick">
+                                    @foreach (var cl in Found)
+                                    {
+                                        <button type="button" class="gc-person" @key="cl.Id" @onclick="() => AddMember(cl.Id)" disabled="@(_edit.MemberIds.Count >= _edit.Capacity)">
+                                            <span class="gc-ava">@cl.Initials</span>@cl.FullName<i class="bi bi-plus"></i>
+                                        </button>
+                                    }
+                                </div>
+                            </div>
+                        }
+
+                        <div class="col-12">
+                            <details class="gc-rules" open="@_rulesOpen">
+                                <summary>Zasady zajęć <small>@RulesSummary</small></summary>
+                                <div class="row g-3 pt-2">
+                                    <div class="col-sm-6">
+                                        <label class="form-label small fw-semibold mb-1" for="gc-ch">Bezpłatny wypis do</label>
+                                        <div class="input-group input-group-sm">
+                                            <input id="gc-ch" type="number" min="0" max="168" class="form-control" @bind="_edit.CancelHours" />
+                                            <span class="input-group-text">h przed</span>
+                                        </div>
+                                    </div>
+                                    <div class="col-sm-6 d-flex align-items-end">
+                                        <label class="form-check form-switch mb-1">
+                                            <input type="checkbox" class="form-check-input" @bind="_edit.LateCancelCharged" />
+                                            <span class="form-check-label small">Później wejście przepada (z karnetu)</span>
+                                        </label>
+                                    </div>
+                                    @if (_edit.Kind == GroupClassKind.Open)
+                                    {
+                                        <div class="col-sm-6">
+                                            <label class="form-label small fw-semibold mb-1" for="gc-ahead">Zapisy otwarte na</label>
+                                            <div class="input-group input-group-sm">
+                                                <input id="gc-ahead" type="number" min="1" max="90" class="form-control" @bind="_edit.BookAheadDays" />
+                                                <span class="input-group-text">dni do przodu</span>
+                                            </div>
+                                        </div>
+                                        <div class="col-sm-6 d-flex align-items-end">
+                                            <label class="form-check form-switch mb-1">
+                                                <input type="checkbox" class="form-check-input" @bind="_edit.WaitlistEnabled" />
+                                                <span class="form-check-label small">Lista rezerwowa</span>
+                                            </label>
+                                        </div>
+                                        @if (_edit.WaitlistEnabled)
+                                        {
+                                            <div class="col-12">
+                                                <label class="form-label small fw-semibold mb-1" for="gc-cut">Z listy wskakuje się automatycznie do</label>
+                                                <div class="input-group input-group-sm gc-narrow">
+                                                    <input id="gc-cut" type="number" min="0" max="72" class="form-control" @bind="_edit.WaitlistCutoffHours" />
+                                                    <span class="input-group-text">h przed zajęciami</span>
+                                                </div>
+                                                <div class="form-text">Później czekający dostają tylko wiadomość „zwolniło się miejsce” — wchodzi, kto pierwszy się zapisze.</div>
+                                            </div>
+                                        }
+                                    }
+                                    <div class="col-sm-6">
+                                        <label class="form-label small fw-semibold mb-1" for="gc-start">Od</label>
+                                        <input id="gc-start" type="date" class="form-control form-control-sm" @bind="_edit.StartDate" />
+                                    </div>
+                                    <div class="col-sm-6">
+                                        <label class="form-label small fw-semibold mb-1" for="gc-end">Do <span class="text-muted fw-normal">(puste — bez końca)</span></label>
+                                        <input id="gc-end" type="date" class="form-control form-control-sm" @bind="_edit.EndDate" />
+                                    </div>
+                                    <div class="col-12">
+                                        <label class="form-label small fw-semibold mb-1" for="gc-desc">Opis dla klientów <span class="text-muted fw-normal">(opcjonalnie)</span></label>
+                                        <textarea id="gc-desc" class="form-control form-control-sm" rows="2" maxlength="1000" @bind="_edit.Description" placeholder="np. Weź matę i wodę."></textarea>
+                                    </div>
+                                </div>
+                            </details>
+                        </div>
+                    </div>
+                    @if (_editError is not null)
+                    {
+                        <div class="alert alert-danger py-2 small mt-3 mb-0">@_editError</div>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-outline-secondary" @onclick="Close">Anuluj</button>
+                    <button class="btn btn-primary" @onclick="SaveAsync" disabled="@(_busy || string.IsNullOrWhiteSpace(_edit.Name))">
+                        @if (_busy) { <span class="spinner-border spinner-border-sm me-1"></span> }
+                        @(_edit.Id == 0 ? "Utwórz zajęcia" : "Zapisz")
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private static readonly System.Globalization.CultureInfo Pl = System.Globalization.CultureInfo.GetCultureInfo("pl-PL");
+    private static readonly DayOfWeek[] Days = [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday];
+
+    [SupplyParameterFromQuery(Name = "nowa")] public int? NewFlag { get; set; }
+    [SupplyParameterFromQuery(Name = "klienci")] public string? PrefillClients { get; set; }
+
+    private string _userId = "";
+    private bool _isAdmin, _loading = true, _busy, _ok, _rulesOpen;
+    private string? _message, _editError, _search;
+    private int _confirmEnd;
+    private List<GroupClassDto> _classes = [];
+    private List<GroupOccurrenceDto> _week = [];
+    private List<ClientDto> _clients = [];
+    private GroupClassEditDto? _edit;
+    private TimeOnly _time = new(18, 0);
+
+    private IEnumerable<ClientDto> Found => _edit is null ? [] : _clients
+        .Where(c => !_edit.MemberIds.Contains(c.Id)
+                    && (string.IsNullOrWhiteSpace(_search) || c.FullName.Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase)))
+        .Take(string.IsNullOrWhiteSpace(_search) ? 8 : 20);
+
+    private string RulesSummary => _edit is null ? "" :
+        $"wypis do {_edit.CancelHours} h przed" + (_edit.Kind == GroupClassKind.Open && _edit.WaitlistEnabled ? $" · lista rezerwowa do {_edit.WaitlistCutoffHours} h" : "");
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        _userId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "";
+        _isAdmin = auth.User.IsInRole(Roles.Admin);
+        await LoadAsync();
+        _clients = (await ClientService.GetClientsAsync(_isAdmin ? null : _userId))
+            .Where(c => c.Status == ClientStatus.Active).OrderBy(c => c.FullName, StringComparer.Create(Pl, true)).ToList();
+
+        // „Zamień parę na stałą grupę” — formularz z osobami z pary.
+        if (NewFlag == 1)
+        {
+            OpenNew(GroupClassKind.Fixed);
+            var ids = (PrefillClients ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(x => int.TryParse(x, out var v) ? v : 0).Where(v => _clients.Any(c => c.Id == v)).Distinct().ToList();
+            if (ids.Count > 0 && _edit is not null)
+            {
+                _edit.MemberIds = ids;
+                _edit.Capacity = Math.Max(2, ids.Count);
+                _edit.Name = ids.Count == 2 ? "Trening w parze" : "Stała grupa";
+            }
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        var mine = _isAdmin ? null : _userId;
+        _classes = await Classes.GetClassesAsync(mine);
+        var today = DateOnly.FromDateTime(Clock.LocalNow);
+        _week = await Classes.GetOccurrencesAsync(mine, today, today.AddDays(6));
+        _loading = false;
+    }
+
+    private void OpenNew(GroupClassKind kind = GroupClassKind.Fixed)
+    {
+        _edit = new GroupClassEditDto
+        {
+            Kind = kind,
+            TrainerUserId = _userId,
+            StartDate = DateOnly.FromDateTime(Clock.LocalNow),
+            Capacity = kind == GroupClassKind.Fixed ? 4 : 8,
+            WaitlistEnabled = true
+        };
+        _time = new TimeOnly(18, 0);
+        _editError = null;
+        _search = null;
+        _rulesOpen = false;
+    }
+
+    private void OpenEdit(GroupClassDto c)
+    {
+        _edit = new GroupClassEditDto
+        {
+            Id = c.Id, Name = c.Name, Description = c.Description, Location = c.Location, TrainerUserId = c.TrainerUserId,
+            Kind = c.Kind, Day = c.Day, StartTime = c.StartTime, DurationMinutes = c.DurationMinutes, Capacity = c.Capacity,
+            PricePerPerson = c.PricePerPerson, StartDate = c.StartDate, EndDate = c.EndDate, CancelHours = c.CancelHours,
+            LateCancelCharged = c.LateCancelCharged, WaitlistEnabled = c.WaitlistEnabled || c.IsFixed, WaitlistCutoffHours = c.WaitlistCutoffHours,
+            BookAheadDays = c.BookAheadDays, MemberIds = c.Members.Select(m => m.ClientId).ToList()
+        };
+        _time = c.StartTime;
+        _editError = null;
+        _search = null;
+    }
+
+    private void AddMember(int id)
+    {
+        if (_edit is null || _edit.MemberIds.Contains(id)) return;
+        _edit.MemberIds.Add(id);
+        _search = null;
+    }
+
+    private void Close() { _edit = null; _editError = null; }
+
+    private async Task SaveAsync()
+    {
+        if (_edit is null) return;
+        _busy = true; _editError = null;
+        try
+        {
+            _edit.StartTime = _time;
+            var isNew = _edit.Id == 0;
+            await Classes.SaveClassAsync(_edit);
+            _ok = true;
+            _message = isNew
+                ? (_edit.Kind == GroupClassKind.Fixed ? $"Zajęcia „{_edit.Name.Trim()}” utworzone — skład ma już wizyty na najbliższe tygodnie." : $"Zajęcia „{_edit.Name.Trim()}” utworzone — klienci widzą je w aplikacji i mogą się zapisać.")
+                : "Zapisano zmiany.";
+            _edit = null;
+            await LoadAsync();
+        }
+        catch (InvalidOperationException ex) { _editError = ex.Message; }
+        catch { _editError = "Nie udało się zapisać zajęć."; }
+        finally { _busy = false; }
+    }
+
+    private async Task EndAsync(GroupClassDto c)
+    {
+        _busy = true;
+        try
+        {
+            await Classes.ArchiveClassAsync(c.Id);
+            _ok = true; _message = $"Zakończono „{c.Name}”. Przyszłe terminy odwołane, wejścia z karnetów wróciły.";
+            _confirmEnd = 0;
+            await LoadAsync();
+        }
+        catch (InvalidOperationException ex) { _ok = false; _message = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private static string OccUrl(int classId, DateTime start) => $"/zajecia/{classId}/{start:yyyy-MM-dd}";
+    private static string Initial(string? name) => string.IsNullOrWhiteSpace(name) ? "?" : name.Trim()[..1].ToUpperInvariant();
+    private static string Places(int n) => n == 1 ? "miejsce" : PTScheduler.Web.Services.AssistantTipsService.Plural(n, "miejsce", "miejsca", "miejsc");
+    private static string DayShort(DayOfWeek d) => d switch
+    {
+        DayOfWeek.Monday => "Pn", DayOfWeek.Tuesday => "Wt", DayOfWeek.Wednesday => "Śr", DayOfWeek.Thursday => "Cz",
+        DayOfWeek.Friday => "Pt", DayOfWeek.Saturday => "Sb", _ => "Nd"
+    };
+
+}

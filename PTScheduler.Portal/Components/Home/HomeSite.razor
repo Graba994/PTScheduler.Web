@@ -1,0 +1,31 @@
+@* Strona trenera: cztery prawdziwe szablony, przełączane jednym dotknięciem (bez JS widać pierwszy). *@
+<section class="hs-wrap hp" id="szablony" aria-labelledby="hp-title">
+    <div>
+        <div class="hs-kicker">Strona trenera</div>
+        <h2 id="hp-title">Wybierz styl, a zmieni się cała strona</h2>
+        <p>Dostajesz stronę z ofertą, cennikiem i zapisami. Wybierasz jeden z 18 szablonów, dodajesz swoje zdjęcia i opis. Nowa osoba sama umawia na niej pierwszą wizytę.</p>
+        <div class="hp-styles" role="group" aria-label="Styl strony">
+            @foreach (var s in Styles)
+            {
+                <button type="button" data-hp-style="@s.Key" data-alt="@Alt(s)" aria-pressed="@(s == Styles[0] ? "true" : "false")"><i style="background:@s.Color"></i>@s.Label</button>
+            }
+        </div>
+    </div>
+    <div class="hp-stage">
+        <div class="hp-browser">
+            <div aria-hidden="true"><i></i><i></i><i></i></div>
+            <img data-hp-img="" src="@($"/img/lp/strona-{Styles[0].Key}.webp")" width="1280" height="800" loading="lazy" alt="@Alt(Styles[0])" />
+        </div>
+        <img class="hp-phone" data-hp-img="-tel" src="@($"/img/lp/strona-{Styles[0].Key}-tel.webp")" width="480" height="1039" loading="lazy" alt="" />
+    </div>
+</section>
+
+@code {
+    public static readonly (string Key, string Label, string Color)[] Styles =
+    [
+        ("forma", "Trening personalny", "#4f46e5"), ("spokoj", "Pilates i mobilność", "#0d9488"),
+        ("ring", "Sztuki walki", "#e5202e"), ("sila", "Siła i motoryka", "#f97316")
+    ];
+
+    private static string Alt((string Key, string Label, string Color) s) => $"Przykładowa strona trenera w stylu: {s.Label.ToLowerInvariant()}";
+}

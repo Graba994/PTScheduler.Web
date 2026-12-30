@@ -1,0 +1,51 @@
+@* Pasek promocji na górze hantly.pl (Panel → Promocje → „Pasek na stronie”) albo promocja z linku z reklamy (/promo/KOD).
+   Gdy link prowadzi do promocji, która już się skończyła — uczciwa informacja zamiast ceny, której nie będzie. *@
+@if (_info is { } info)
+{
+    <div class="pb" role="region" aria-label="Promocja">
+        <div class="pts-container pb-inner">
+            <i class="bi bi-tag-fill pb-ic" aria-hidden="true"></i>
+            <span class="pb-text">
+                <b class="pb-long">@PromotionService.BannerText(info)</b>
+                <b class="pb-short">@info.Promotion.Name: @info.Promotion.Label</b>
+                @if (PromotionService.SeatsText(info) is { } seats) { <span class="pb-meta"><span class="pb-dot">·</span> @seats</span> }
+                @if (LeftText(info.Promotion) is { } left) { <span class="pb-meta pb-left">· @left</span> }
+            </span>
+            <a class="pb-cta" href="@CtaUrl(info)"><span class="pb-long">@(_closed ? "Zarezerwuj miejsce" : "Skorzystaj")</span><span class="pb-short">@(_closed ? "Rezerwuję" : "Biorę")</span><i class="bi bi-arrow-right"></i></a>
+        </div>
+    </div>
+}
+else if (_ended is { } ended)
+{
+    <div class="pb pb-ended" role="status">
+        <div class="pts-container pb-inner">
+            <i class="bi bi-hourglass-bottom pb-ic" aria-hidden="true"></i>
+            <span class="pb-text">Promocja „@ended.Name” już się zakończyła — ceny poniżej są aktualne.</span>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public PromotionService.Info? Info { get; set; }
+    /// <summary>Promocja z linku, która już się skończyła.</summary>
+    [Parameter] public PricePromotion? Ended { get; set; }
+    /// <summary>Zapisy trenerów zamknięte — przycisk prowadzi na listę oczekujących.</summary>
+    [Parameter] public bool Closed { get; set; }
+
+    private PromotionService.Info? _info => Info;
+    private PricePromotion? _ended => Ended;
+    private bool _closed => Closed;
+
+    private string CtaUrl(PromotionService.Info info) => _closed ? "/start#zapis" : "/#cennik";
+
+    /// <summary>„do 31 grudnia, 23:59 (jeszcze 20 dni)”, „ostatni dzień”, „kończy się za 5 godz.”.</summary>
+    private static string? LeftText(PricePromotion p)
+    {
+        if (p.EndsAt is not { } end) return null;
+        var left = end - DateTime.UtcNow;
+        if (left <= TimeSpan.Zero) return null;
+        if (left.TotalHours < 24) return $"kończy się za {Math.Max(1, (int)Math.Ceiling(left.TotalHours))} godz.";
+        var days = (int)Math.Ceiling(left.TotalDays);
+        return days == 1 ? "ostatni dzień" : $"{PromotionService.UntilText(p)} (jeszcze {days} dni)";
+    }
+}

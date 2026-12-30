@@ -10,6 +10,14 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- wwwroot/branding to wolumen z plikami trenera (logo, ikony, tło logowania) — serwuje je UseStaticFiles w chwili żądania.
+         Nie może trafić do manifestu MapStaticAssets: ten pamięta rozmiar pliku z czasu budowania i dla podmienionego
+         logo.png / favicon.png zwracał 500 (ArgumentOutOfRangeException w SendFileAsync). -->
+    <Content Remove="wwwroot\branding\**" />
+    <None Include="wwwroot\branding\**" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore" Version="10.0.7" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.7">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

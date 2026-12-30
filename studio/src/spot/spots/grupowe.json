@@ -1,0 +1,128 @@
+{
+  "id": "grupowe",
+  "title": "Najwięcej dźwigasz po zajęciach",
+  "audience": "aplikacja do zajęć grupowych",
+  "scenes": [
+    {
+      "kind": "lift",
+      "frames": 120,
+      "tone": "ink",
+      "headline": "Najwięcej dźwigasz *po zajęciach.*",
+      "messages": [
+        {
+          "name": "Kasia",
+          "time": "21:14",
+          "text": "Jest miejsce w poniedziałek?"
+        },
+        {
+          "name": "Marek",
+          "time": "21:52",
+          "text": "Ile mam jeszcze wejść?"
+        },
+        {
+          "name": "Ola",
+          "time": "22:08",
+          "text": "Jutro mnie nie będzie 😕"
+        },
+        {
+          "name": "Bartek",
+          "time": "22:31",
+          "text": "Wpisz mnie na rezerwową"
+        },
+        {
+          "name": "Iza",
+          "time": "22:47",
+          "text": "Zapłacę przy następnych"
+        },
+        {
+          "name": "Kasia",
+          "time": "22:58",
+          "text": "Halo? 🙂"
+        }
+      ],
+      "hits": [
+        0,
+        15,
+        30,
+        45,
+        60,
+        90
+      ],
+      "launch": 108
+    },
+    {
+      "kind": "reveal",
+      "frames": 75,
+      "tone": "mint",
+      "headline": "Hantly *bierze to na siebie.*",
+      "chips": [
+        "Zapisy",
+        "Obecność",
+        "Karnety",
+        "Płatności",
+        "Grafik"
+      ]
+    },
+    {
+      "kind": "feature",
+      "frames": 75,
+      "tone": "paper",
+      "ask": "Jest miejsce w poniedziałek?",
+      "headline": "Grupa *zapisuje się sama.*",
+      "ui": "group",
+      "taps": [
+        30
+      ]
+    },
+    {
+      "kind": "feature",
+      "frames": 75,
+      "tone": "ink",
+      "ask": "Jutro mnie nie będzie 😕",
+      "headline": "Miejsce dostaje *kolejna osoba.*",
+      "ui": "wait",
+      "taps": [
+        30
+      ]
+    },
+    {
+      "kind": "feature",
+      "frames": 75,
+      "tone": "violet",
+      "ask": "Ile mam jeszcze wejść?",
+      "headline": "Pakiet *liczy się sam.*",
+      "ui": "pack",
+      "taps": [
+        15,
+        30
+      ]
+    },
+    {
+      "kind": "feature",
+      "frames": 60,
+      "tone": "mint",
+      "ask": "Zapłacę przy następnych",
+      "headline": "Od razu widać, *kto zalega.*",
+      "ui": "debt",
+      "taps": [
+        30
+      ]
+    },
+    {
+      "kind": "brand",
+      "frames": 60,
+      "headline": "Twoje logo. *Twoje kolory.*",
+      "note": "własne logo i kolory w planach płatnych"
+    },
+    {
+      "kind": "cta",
+      "frames": 120,
+      "tone": "violet",
+      "headline": "Zobacz, *jak to działa.*",
+      "sub": "Demo bez zakładania konta",
+      "button": "Zobacz demo",
+      "url": "hantly.pl",
+      "note": "Dostępne funkcje zależą od planu."
+    }
+  ]
+}

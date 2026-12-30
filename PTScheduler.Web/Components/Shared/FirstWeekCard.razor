@@ -1,0 +1,51 @@
+@using Microsoft.EntityFrameworkCore
+@using PTScheduler.Web.Components.Layout
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject SetupGuide Guide
+@inject AuthenticationStateProvider AuthState
+@inject PTScheduler.Application.Interfaces.IPermissionService Permission
+@inject IJSRuntime JS
+
+@* Karta „Konfigurator startu” na ekranie Dziś — ta sama lista i ten sam licznik co w Ustawieniach i na Pulpicie
+   (SetupGuide). Kroki odhaczają się same; kartę można schować na stałe. *@
+@if (_steps is { } steps && !_hidden)
+{
+    <StartCard Steps="steps" OnHide="HideForeverAsync" />
+}
+
+@code {
+    [Parameter, EditorRequired] public string UserId { get; set; } = "";
+
+    private List<SetupStep>? _steps;
+    private bool _hidden = true;
+    private const string HideKey = "hantly-first-week-hidden";
+    /// <summary>Znacznik w TrainerConfig.MutedHints — „Nie pokazuj więcej” działa na każdym urządzeniu.</summary>
+    private const string MutedKey = "pierwszy_tydzien";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try { _hidden = await JS.InvokeAsync<string?>("localStorage.getItem", HideKey) == "1"; } catch { _hidden = false; }
+        if (_hidden) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var muted = await db.TrainerConfigs.AsNoTracking().Where(c => c.TrainerUserId == UserId).Select(c => c.MutedHints).FirstOrDefaultAsync();
+        if ((muted ?? "").Split(',', StringSplitOptions.TrimEntries).Contains(MutedKey)) { _hidden = true; return; }
+        var access = await AdminAccess.LoadAsync(AuthState, Permission);
+        _steps = (await Guide.GetAsync(UserId, access)).Steps;
+        _hidden = false;
+        StateHasChanged();
+    }
+
+    private async Task HideForeverAsync()
+    {
+        _hidden = true;
+        try { await JS.InvokeVoidAsync("localStorage.setItem", HideKey, "1"); } catch { }
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var cfg = await db.TrainerConfigs.FirstOrDefaultAsync(c => c.TrainerUserId == UserId);
+        if (cfg is null) db.TrainerConfigs.Add(cfg = new PTScheduler.Domain.Entities.TrainerConfig { TrainerUserId = UserId });
+        var set = (cfg.MutedHints ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet();
+        set.Add(MutedKey);
+        cfg.MutedHints = string.Join(",", set.Order());
+        await db.SaveChangesAsync();
+    }
+}

@@ -1,0 +1,129 @@
+{
+  "id": "online",
+  "title": "Najwięcej dźwigasz między treningami",
+  "audience": "aplikacja dla trenerów online",
+  "scenes": [
+    {
+      "kind": "lift",
+      "frames": 120,
+      "tone": "ink",
+      "headline": "Najwięcej dźwigasz *między treningami.*",
+      "messages": [
+        {
+          "name": "Kasia",
+          "time": "21:14",
+          "text": "Nie otwiera mi się ten PDF"
+        },
+        {
+          "name": "Marek",
+          "time": "21:52",
+          "text": "Ile mi zostało treningów?"
+        },
+        {
+          "name": "Ola",
+          "time": "22:08",
+          "text": "Zrobione! Chyba 4 serie…"
+        },
+        {
+          "name": "Bartek",
+          "time": "22:31",
+          "text": "Wyślesz plan jeszcze raz?"
+        },
+        {
+          "name": "Iza",
+          "time": "22:47",
+          "text": "Zapłacę w przyszłym tygodniu"
+        },
+        {
+          "name": "Kasia",
+          "time": "22:58",
+          "text": "Halo? 🙂"
+        }
+      ],
+      "hits": [
+        0,
+        15,
+        30,
+        45,
+        60,
+        90
+      ],
+      "launch": 108
+    },
+    {
+      "kind": "reveal",
+      "frames": 75,
+      "tone": "mint",
+      "headline": "Hantly *bierze to na siebie.*",
+      "chips": [
+        "Plany",
+        "Wyniki",
+        "Pakiety",
+        "Płatności",
+        "Czat"
+      ]
+    },
+    {
+      "kind": "feature",
+      "frames": 75,
+      "tone": "paper",
+      "ask": "Nie otwiera mi się ten PDF",
+      "headline": "Plan jest *w telefonie klienta.*",
+      "ui": "work",
+      "taps": [
+        15,
+        30
+      ]
+    },
+    {
+      "kind": "feature",
+      "frames": 75,
+      "tone": "ink",
+      "ask": "Zrobione! Chyba 4 serie…",
+      "headline": "Widzisz, *co jest zrobione.*",
+      "ui": "act",
+      "taps": [
+        30
+      ]
+    },
+    {
+      "kind": "feature",
+      "frames": 75,
+      "tone": "violet",
+      "ask": "Ile mi zostało treningów?",
+      "headline": "Pakiet *liczy się sam.*",
+      "ui": "pack",
+      "taps": [
+        15,
+        30
+      ]
+    },
+    {
+      "kind": "feature",
+      "frames": 60,
+      "tone": "mint",
+      "ask": "Zapłacę w przyszłym tygodniu",
+      "headline": "Od razu widać, *kto zalega.*",
+      "ui": "debt",
+      "taps": [
+        30
+      ]
+    },
+    {
+      "kind": "brand",
+      "frames": 60,
+      "headline": "Twoje logo. *Twoje kolory.*",
+      "note": "własne logo i kolory w planach płatnych"
+    },
+    {
+      "kind": "cta",
+      "frames": 120,
+      "tone": "violet",
+      "headline": "Zobacz, *jak to działa.*",
+      "sub": "Demo bez zakładania konta",
+      "button": "Zobacz demo",
+      "url": "hantly.pl",
+      "note": "Dostępne funkcje zależą od planu."
+    }
+  ]
+}

@@ -1,0 +1,98 @@
+@* „Jaki masz cel?”: trzy kliknięcia i gotowa odpowiedź. Wszystkie odpowiedzi są już na stronie (ukryte), a welcome.js
+   tylko odsłania właściwą — nic nie wysyłamy, dopóki ktoś nie zarezerwuje terminu albo nie zostawi kontaktu. *@
+@using PTScheduler.Application.DTOs
+@using PTScheduler.Application.Site
+@using System.Globalization
+
+@{ var goals = GoalPlan.Goals(Block); }
+<div class="sp-quiz wp-reveal" data-quiz data-at="1" data-enhance-nav="false">
+    <div class="sp-q-bar" aria-hidden="true"><i></i><i></i><i></i></div>
+
+    <div class="sp-q-step" data-step="1" role="group" aria-labelledby="@Id("t1")">
+        <h3 id="@Id("t1")" tabindex="-1">Jaki masz cel?</h3>
+        <div class="sp-q-opts">
+            @foreach (var (g, i) in goals.Select((g, i) => (g, i)))
+            {
+                <button type="button" data-pick="cel" data-v="@i"><i class="bi @(Block.Items.First(x => x.Title?.Trim() == g).Icon ?? "bi-bullseye")" aria-hidden="true"></i><span>@g</span></button>
+            }
+        </div>
+    </div>
+    <div class="sp-q-step" data-step="2" role="group" aria-labelledby="@Id("t2")">
+        <h3 id="@Id("t2")" tabindex="-1">Ile razy w tygodniu dasz radę?</h3>
+        <div class="sp-q-opts">
+            @foreach (var p in GoalPlan.Paces) { <button type="button" data-pick="tempo" data-v="@p.Key"><span>@p.Label</span></button> }
+        </div>
+        <button type="button" class="sp-q-back" data-back="1"><i class="bi bi-arrow-left" aria-hidden="true"></i>Wróć</button>
+    </div>
+    <div class="sp-q-step" data-step="3" role="group" aria-labelledby="@Id("t3")">
+        <h3 id="@Id("t3")" tabindex="-1">Kiedy najłatwiej Ci przyjść?</h3>
+        <div class="sp-q-opts">
+            @foreach (var t in GoalPlan.Times) { <button type="button" data-pick="pora" data-v="@t.Key"><span>@t.Label</span>@if (t.Hint is not null) { <small>@t.Hint</small> }</button> }
+        </div>
+        <button type="button" class="sp-q-back" data-back="2"><i class="bi bi-arrow-left" aria-hidden="true"></i>Wróć</button>
+    </div>
+
+    <div class="sp-q-step sp-q-result" data-step="4" role="group" aria-labelledby="@Id("t4")">
+        <h3 id="@Id("t4")" tabindex="-1">Twój plan na początek</h3>
+        <p class="sp-q-sum"><span data-q-sum></span><button type="button" class="sp-q-back" data-back="1">Zmień</button></p>
+        <div class="sp-q-cols">
+            @foreach (var p in GoalPlan.Paces)
+            {
+                @if (GoalPlan.PackageFor(Offers, p.Key) is { } tip)
+                {
+                    <div class="sp-q-card" data-for-tempo="@p.Key">
+                        <small>Pakiet na start</small>
+                        <b class="sp-q-name">@tip.Offer.Name</b>
+                        <span class="sp-q-price">@tip.Offer.Price.ToString("#,0.##", Pl) zł</span>
+                        <p>@tip.Why</p>
+                        <a href="@PackageUrl(tip.Offer.Id)" data-plan class="sp-btn sp-btn-ghost sp-btn-block">Wybieram ten pakiet</a>
+                    </div>
+                }
+            }
+            @if (Slots.Count > 0)
+            {
+                @foreach (var t in GoalPlan.Times)
+                {
+                    var tip = GoalPlan.SlotsFor(Slots, t.Key);
+                    <div class="sp-q-card" data-for-pora="@t.Key">
+                        <small>Pierwsze spotkanie</small>
+                        <p>@(tip.Exact ? "Wybierz godzinę, resztę ustalicie na miejscu." : $"W najbliższych dniach nie ma wolnych godzin: {t.Label.ToLower(Pl)}. Są takie:")</p>
+                        <div class="sp-q-slots">
+                            @foreach (var s in tip.Slots)
+                            {
+                                <a href="@SiteLinks.WithSource(SiteLinks.Slot(s, IsClient), Source)" data-plan><span>@s.ToString("ddd, d MMM", Pl)</span><b>@s.ToString("HH:mm")</b></a>
+                            }
+                        </div>
+                    </div>
+                }
+            }
+            else if (BookingOpen && !IsClient)
+            {
+                <div class="sp-q-card">
+                    <small>Pierwsze spotkanie</small>
+                    <p>Sprawdź wolne terminy i zarezerwuj ten, który Ci pasuje.</p>
+                    <a href="@SiteLinks.WithSource("/book", Source)" data-plan class="sp-btn sp-btn-primary sp-btn-block">Zobacz terminy</a>
+                </div>
+            }
+        </div>
+        @if (LeadVisible)
+        {
+            <p class="sp-q-lead">Wolisz najpierw porozmawiać? <a href="#@SiteLinks.LeadAnchor" data-plan-lead data-enhance-nav="true">Zostaw kontakt</a>, Twoje odpowiedzi dołączymy.</p>
+        }
+    </div>
+    <noscript><p class="sp-center"><a href="@(IsClient ? "/my" : "/book")" class="sp-btn sp-btn-primary">Umów pierwszy trening</a></p></noscript>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public SiteBlock Block { get; set; } = new();
+    [Parameter] public IReadOnlyList<PackageOfferDto> Offers { get; set; } = [];
+    [Parameter] public IReadOnlyList<BookingDayDto> Slots { get; set; } = [];
+    [Parameter] public Func<int, string> PackageUrl { get; set; } = id => SiteLinks.Package(id, false);
+    [Parameter] public bool IsClient { get; set; }
+    [Parameter] public bool BookingOpen { get; set; } = true;
+    [Parameter] public bool LeadVisible { get; set; }
+    [Parameter] public string? Source { get; set; }
+
+    private static readonly CultureInfo Pl = new("pl-PL");
+    private string Id(string part) => $"q-{Block.Id}-{part}";
+}

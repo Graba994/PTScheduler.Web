@@ -1,0 +1,70 @@
+@* Opis „O mnie” z trzech krótkich odpowiedzi. Składa go zwykła reguła (AboutComposer), bez AI: w tekście jest
+   tylko to, co wpisał trener. Używane w edytorze strony i w konfiguratorze startu. *@
+@using Microsoft.AspNetCore.Identity
+@using PTScheduler.Application.DTOs
+@using PTScheduler.Application.Site
+@inject AuthenticationStateProvider AuthState
+@inject UserManager<ApplicationUser> UserManager
+
+<details class="abq" open="@_open">
+    <summary><i class="bi bi-magic" aria-hidden="true"></i><span><b>Ułóż opis z 3 pytań</b><small>Pół minuty. W tekście będzie tylko to, co wpiszesz.</small></span></summary>
+    <div class="abq-in">
+        <label>Komu pomagasz?
+            <input class="form-control form-control-sm" maxlength="200" placeholder="np. osobom po 40., które wracają do ruchu" @bind="_who" @bind:event="oninput" />
+        </label>
+        <label>Na co stawiasz na treningach?
+            <input class="form-control form-control-sm" maxlength="200" placeholder="np. dobrą technikę i spokojne tempo" @bind="_how" @bind:event="oninput" />
+        </label>
+        <label>Od którego roku prowadzisz treningi? <span>(opcjonalnie)</span>
+            <input class="form-control form-control-sm abq-year" type="number" inputmode="numeric" min="1960" max="@DateTime.Now.Year" placeholder="np. 2018" @bind="_since" @bind:event="oninput" />
+        </label>
+        @if (Text is { } text)
+        {
+            <div class="abq-out" aria-live="polite">
+                <b>@AboutComposer.Title(_name)</b>
+                @foreach (var p in text.Split("\n\n")) { <p>@p</p> }
+            </div>
+            <button type="button" class="btn btn-sm btn-primary" @onclick="ApplyAsync"><i class="bi bi-check2 me-1"></i>@(Replaces ? "Zastąp mój opis" : "Wstaw na stronę")</button>
+        }
+    </div>
+</details>
+
+@code {
+    [Parameter, EditorRequired] public SiteBlock Block { get; set; } = new();
+    /// <summary>Po wstawieniu tekstu do bloku (zapis szkicu i podgląd).</summary>
+    [Parameter] public EventCallback OnApplied { get; set; }
+
+    private const string TemplateTitle = "Cześć, jestem Twoim trenerem";
+    private string? _who, _how, _name;
+    private int? _since;
+    private bool _open;
+
+    private string? Text => AboutComposer.Compose(_who, _how, _since, DateTime.Now.Year);
+    private bool Replaces => !SiteWidgets.IsSampleAbout(Block) && !string.IsNullOrWhiteSpace(Block.Text);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _open = !Replaces;
+        try
+        {
+            var me = (await AuthState.GetAuthenticationStateAsync()).User;
+            // Konto techniczne nie jest trenerem — podpisuje się jedyny trener studia, a przy kilku nikt.
+            _name = !me.IsInRole(PTScheduler.Domain.Constants.Roles.Root) ? (await UserManager.GetUserAsync(me))?.FirstName
+                : await UserManager.GetUsersInRoleAsync(PTScheduler.Domain.Constants.Roles.Trainer) is { Count: 1 } one ? one[0].FirstName : null;
+        }
+        catch (InvalidOperationException) { _name = null; }
+    }
+
+    private async Task ApplyAsync()
+    {
+        if (Text is not { } text) return;
+        var sample = SiteWidgets.IsSampleAbout(Block);
+        // Własny tytuł zostaje; przykładowe certyfikaty znikają razem z przykładowym opisem.
+        if (string.IsNullOrWhiteSpace(Block.Title) || Block.Title == TemplateTitle) Block.Title = AboutComposer.Title(_name);
+        if (sample) Block.Items = SiteWidgets.GuestQualifications(Block).Select(q => new SiteBlockItem { Title = q }).ToList();
+        Block.Text = text;
+        Block.Sample = false;
+        _open = false;
+        await OnApplied.InvokeAsync();
+    }
+}

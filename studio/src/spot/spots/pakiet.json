@@ -1,0 +1,63 @@
+{
+  "id": "pakiet",
+  "title": "Ile mi zostało treningów?",
+  "audience": "aplikacja dla trenerów personalnych",
+  "scenes": [
+    {
+      "kind": "problem",
+      "frames": 75,
+      "tone": "violet",
+      "headline": "To samo pytanie. *Czwarty raz.*",
+      "messages": [
+        {
+          "name": "Marek",
+          "time": "pon.",
+          "text": "Ile mi zostało treningów?"
+        },
+        {
+          "name": "Kasia",
+          "time": "wt.",
+          "text": "Hej, ile mi zostało? 🙂"
+        },
+        {
+          "name": "Bartek",
+          "time": "śr.",
+          "text": "Mam jeszcze jakieś treningi?"
+        },
+        {
+          "name": "Iza",
+          "time": "czw.",
+          "text": "Ile zostało z pakietu?"
+        }
+      ],
+      "hits": [
+        0,
+        15,
+        30,
+        45
+      ],
+      "mood": "think"
+    },
+    {
+      "kind": "feature",
+      "frames": 90,
+      "tone": "paper",
+      "headline": "Klient widzi to *w telefonie.*",
+      "ui": "pack",
+      "taps": [
+        30,
+        60
+      ]
+    },
+    {
+      "kind": "cta",
+      "frames": 75,
+      "tone": "ink",
+      "headline": "Zobacz, *jak to działa.*",
+      "sub": "Demo bez zakładania konta",
+      "button": "Zobacz demo",
+      "url": "hantly.pl",
+      "note": "Dostępne funkcje zależą od planu."
+    }
+  ]
+}

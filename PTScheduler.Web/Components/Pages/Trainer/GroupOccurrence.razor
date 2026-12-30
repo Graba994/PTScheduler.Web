@@ -1,0 +1,296 @@
+@page "/zajecia/{ClassId:int}/{Date}"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin,Trainer,Subordinate")]
+@inject IGroupClassService Classes
+@inject IOffPackageService OffPackage
+@inject IClientService ClientService
+@inject IAppClock Clock
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+@using Microsoft.AspNetCore.Components.Authorization
+@using PTScheduler.Application.DTOs
+@using PTScheduler.Application.Interfaces
+@using PTScheduler.Domain.Constants
+@using PTScheduler.Domain.Enums
+@rendermode PTScheduler.Web.RenderModes.Server
+
+<AppTitle Page="@(_occ?.Name ?? "Zajęcia")" />
+
+<a class="gc-back" href="/zajecia"><i class="bi bi-arrow-left"></i>Zajęcia grupowe</a>
+
+@if (_loading)
+{
+    <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+}
+else if (_occ is null)
+{
+    <div class="alert alert-warning">Tego dnia nie ma tych zajęć. <a href="/zajecia">Wróć do listy</a>.</div>
+}
+else
+{
+    var past = _occ.Start <= Clock.LocalNow;
+    <header class="gc-occ-head @(_occ.IsCancelled ? "is-cancelled" : "")">
+        <div class="gc-occ-nav">
+            <a class="btn btn-sm btn-outline-secondary" href="@WeekUrl(-7)" aria-label="Tydzień wcześniej"><i class="bi bi-chevron-left"></i></a>
+            <div>
+                <h4>@_occ.Name</h4>
+                <div class="gc-occ-when">
+                    <span><i class="bi bi-calendar-event"></i>@Cap(_occ.Start.ToString("dddd d MMMM", Pl))</span>
+                    <span><i class="bi bi-clock"></i>@_occ.Start.ToString("HH:mm")–@_occ.Start.AddMinutes(_occ.DurationMinutes).ToString("HH:mm")</span>
+                    @if (!string.IsNullOrEmpty(_occ.Location)) { <span><i class="bi bi-geo-alt"></i>@_occ.Location</span> }
+                </div>
+            </div>
+            <a class="btn btn-sm btn-outline-secondary" href="@WeekUrl(7)" aria-label="Tydzień później"><i class="bi bi-chevron-right"></i></a>
+        </div>
+        @if (_occ.IsCancelled)
+        {
+            <div class="gc-cancelled"><i class="bi bi-x-octagon"></i>Odwołane
+                <button class="btn btn-sm btn-light ms-auto" @onclick="RestoreAsync" disabled="@_busy">Przywróć termin</button>
+            </div>
+        }
+        else
+        {
+            <div class="gc-stats">
+                <div><b>@_occ.Booked/@_occ.Capacity</b><span>zapisanych</span></div>
+                @if (past)
+                {
+                    <div><b>@_occ.Present</b><span>obecnych</span></div>
+                }
+                @if (_occ.PricePerPerson is { } price)
+                {
+                    <div class="gc-money" title="Płacący na miejscu × cena za osobę. Wejścia z karnetu liczą się przy sprzedaży karnetu.">
+                        <b>@Due.ToString("0.##") zł</b>
+                        <span>@(past ? "do rozliczenia" : "gdy wszyscy przyjdą") · @PayingCount × @price.ToString("0.##") zł</span>
+                    </div>
+                    @if (_occ.Collected > 0)
+                    {
+                        <div><b>@_occ.Collected.ToString("0.##") zł</b><span>odebrane</span></div>
+                    }
+                }
+            </div>
+        }
+    </header>
+
+    @if (_message is not null)
+    {
+        <div class="alert @(_ok ? "alert-success" : "alert-danger") py-2 small d-flex align-items-center gap-2">
+            <i class="bi @(_ok ? "bi-check-circle-fill" : "bi-exclamation-triangle-fill")"></i>@_message
+        </div>
+    }
+
+    @if (!_occ.IsCancelled)
+    {
+        <section class="av-card">
+            <div class="av-card-head">
+                <h5><i class="bi bi-person-check"></i>@(past ? "Obecność i płatności" : "Lista osób")</h5>
+                @if (past && _occ.People.Any(p => p.Status == SessionStatus.Scheduled))
+                {
+                    <button class="btn btn-sm btn-success ms-auto" @onclick="AllPresentAsync" disabled="@_busy"><i class="bi bi-check2-all me-1"></i>Wszyscy byli</button>
+                }
+            </div>
+            @if (_occ.People.Count == 0)
+            {
+                <div class="text-muted small">Nikt się jeszcze nie zapisał.</div>
+            }
+            <ul class="gc-people">
+                @foreach (var p in _occ.People)
+                {
+                    var cancelled = p.Status == SessionStatus.Cancelled;
+                    <li class="gc-row @(cancelled ? "is-out" : "") @(p.Status == SessionStatus.NoShow ? "is-absent" : "")" @key="p.SessionId">
+                        <span class="gc-ava lg">@Initial(p.Name)</span>
+                        <div class="gc-row-main">
+                            <a href="@($"/clients/{p.ClientId}")" class="fw-semibold">@p.Name</a>
+                            <div class="gc-row-tags">
+                                @if (cancelled)
+                                {
+                                    <span class="gc-tag muted">@(p.IsLateCancellation ? "wypis po terminie" : "wypis")</span>
+                                }
+                                else if (p.FromPackage)
+                                {
+                                    <span class="gc-tag pkg"><i class="bi bi-box-seam"></i>@(p.PackageName ?? "karnet")</span>
+                                }
+                                else if (p.PaidAt is not null)
+                                {
+                                    <span class="gc-tag paid"><i class="bi bi-check2"></i>zapłacone · @p.PaidVia</span>
+                                }
+                                else if (_occ.PricePerPerson is { } pr)
+                                {
+                                    <span class="gc-tag due">płaci na miejscu · @pr.ToString("0.##") zł</span>
+                                }
+                                @if (p.FromWaitlist) { <span class="gc-tag muted"><i class="bi bi-hourglass-bottom"></i>z listy rezerwowej</span> }
+                            </div>
+                        </div>
+                        @if (!cancelled)
+                        {
+                            <div class="gc-row-actions">
+                                @if (past)
+                                {
+                                    <div class="gc-att" role="group" aria-label="Obecność">
+                                        <button class="@(p.Status == SessionStatus.Completed ? "on yes" : "")" @onclick="() => AttendAsync(p, true)" disabled="@_busy"><i class="bi bi-check-lg"></i>Obecność</button>
+                                        <button class="@(p.Status == SessionStatus.NoShow ? "on no" : "")" @onclick="() => AttendAsync(p, false)" disabled="@_busy"><i class="bi bi-x-lg"></i>Nieobecność</button>
+                                    </div>
+                                    @if (p.Status == SessionStatus.Completed && !p.FromPackage && p.PaidAt is null && _occ.PricePerPerson is > 0)
+                                    {
+                                        <PaidButtons Busy="_busy" OnPaid="c => PayAsync(p, c)" />
+                                    }
+                                }
+                                else if (_confirmOut == p.SessionId)
+                                {
+                                    <button class="btn btn-sm btn-danger" @onclick="() => RemoveAsync(p)" disabled="@_busy">Wypisz</button>
+                                    <button class="btn btn-sm btn-outline-secondary" @onclick="() => _confirmOut = 0">Nie</button>
+                                }
+                                else
+                                {
+                                    <button class="btn btn-sm btn-outline-secondary" @onclick="() => _confirmOut = p.SessionId" title="Wypisz z tego terminu"><i class="bi bi-person-dash"></i></button>
+                                }
+                            </div>
+                        }
+                    </li>
+                }
+            </ul>
+
+            <div class="gc-add">
+                <select class="form-select form-select-sm" @bind="_addId" aria-label="Dopisz osobę">
+                    <option value="0">Dopisz osobę na ten termin…</option>
+                    @foreach (var c in _clients.Where(c => !_occ.People.Any(p => p.ClientId == c.Id && p.Status != SessionStatus.Cancelled)))
+                    {
+                        <option value="@c.Id">@c.FullName</option>
+                    }
+                </select>
+                <button class="btn btn-sm btn-primary" @onclick="AddAsync" disabled="@(_addId == 0 || _busy)"><i class="bi bi-plus-lg me-1"></i>Dopisz</button>
+            </div>
+        </section>
+
+        @if (_occ.Waitlist.Count > 0)
+        {
+            <section class="av-card">
+                <div class="av-card-head"><h5><i class="bi bi-hourglass-split"></i>Lista rezerwowa (@_occ.Waitlist.Count)</h5></div>
+                <ol class="gc-waitlist">
+                    @foreach (var w in _occ.Waitlist)
+                    {
+                        <li @key="w.Id">
+                            <span class="fw-semibold">@w.Name</span>
+                            <small class="text-muted">od @w.CreatedAt.ToLocalTime().ToString("d.MM HH:mm")@(w.NotifiedAt is not null ? " · wysłano wiadomość o wolnym miejscu" : "")</small>
+                            <span class="ms-auto d-flex gap-1">
+                                <button class="btn btn-sm btn-outline-primary" @onclick="() => PromoteAsync(w)" disabled="@_busy" title="Dopisz przed kolejką, gdy jest wolne miejsce"><i class="bi bi-box-arrow-in-right me-1"></i>Wpisz</button>
+                                <button class="btn btn-sm btn-outline-secondary" @onclick="() => DropWaitAsync(w)" disabled="@_busy" aria-label="Usuń z listy"><i class="bi bi-x-lg"></i></button>
+                            </span>
+                        </li>
+                    }
+                </ol>
+            </section>
+        }
+
+        @if (!past)
+        {
+            <section class="av-card gc-danger">
+                @if (_confirmCancel)
+                {
+                    <label class="form-label small fw-semibold mb-1" for="gc-why">Powód (dostaną go zapisani)</label>
+                    <input id="gc-why" class="form-control form-control-sm mb-2" @bind="_why" placeholder="np. choroba trenera" maxlength="200" />
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-sm btn-danger" @onclick="CancelAsync" disabled="@_busy">Odwołaj termin i powiadom</button>
+                        <button class="btn btn-sm btn-outline-secondary" @onclick="() => _confirmCancel = false">Nie</button>
+                    </div>
+                }
+                else
+                {
+                    <button class="btn btn-sm btn-outline-danger" @onclick="() => _confirmCancel = true"><i class="bi bi-x-octagon me-1"></i>Odwołaj ten termin</button>
+                    <small class="text-muted">Np. święto albo choroba — wejścia z karnetów wrócą, zapisani dostaną wiadomość.</small>
+                }
+            </section>
+        }
+    }
+}
+
+@code {
+    private static readonly System.Globalization.CultureInfo Pl = System.Globalization.CultureInfo.GetCultureInfo("pl-PL");
+
+    [Parameter] public int ClassId { get; set; }
+    [Parameter] public string Date { get; set; } = "";
+
+    private string _userId = "";
+    private bool _isAdmin, _loading = true, _busy, _ok, _confirmCancel;
+    private string? _message, _why;
+    private int _confirmOut, _addId;
+    private DateOnly _date;
+    private GroupOccurrenceDto? _occ;
+    private List<ClientDto> _clients = [];
+
+    private int PayingCount => _occ is null ? 0 : _occ.Start <= Clock.LocalNow
+        ? _occ.People.Count(p => p.Status == SessionStatus.Completed && !p.FromPackage)
+        : _occ.People.Count(p => p.Status != SessionStatus.Cancelled && !p.FromPackage);
+    private decimal Due => PayingCount * (_occ?.PricePerPerson ?? 0);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        _userId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "";
+        _isAdmin = auth.User.IsInRole(Roles.Admin);
+        _clients = (await ClientService.GetClientsAsync(_isAdmin ? null : _userId))
+            .Where(c => c.Status == ClientStatus.Active).OrderBy(c => c.FullName, StringComparer.Create(Pl, true)).ToList();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _message = null; _confirmCancel = false; _confirmOut = 0;
+        _date = DateOnly.TryParseExact(Date, "yyyy-MM-dd", out var d) ? d : DateOnly.FromDateTime(Clock.LocalNow);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _occ = await Classes.GetOccurrenceAsync(ClassId, _date);
+        _loading = false;
+    }
+
+    private string WeekUrl(int days) => $"/zajecia/{ClassId}/{_date.AddDays(days):yyyy-MM-dd}";
+
+    private async Task RunAsync(Func<Task> action, string? done = null)
+    {
+        _busy = true; _message = null;
+        try
+        {
+            await action();
+            if (done is not null) { _ok = true; _message = done; }
+            await LoadAsync();
+        }
+        catch (InvalidOperationException ex) { _ok = false; _message = ex.Message; }
+        catch { _ok = false; _message = "Nie udało się zapisać zmiany."; }
+        finally { _busy = false; }
+    }
+
+    private Task AttendAsync(GroupSeatDto p, bool present) => RunAsync(() => Classes.SetAttendanceAsync(p.SessionId, present));
+    private Task AllPresentAsync() => RunAsync(() => Classes.SetAllPresentAsync(ClassId, _date), "Wszyscy oznaczeni jako obecni.");
+    private Task PayAsync(GroupSeatDto p, PaidButtons.Choice c) =>
+        RunAsync(() => OffPackage.MarkPaidAsync(p.SessionId, _userId, c.Via, c.Hidden), $"{p.Name}: zapłacone ({c.Via}), {c.Where}.");
+
+    private Task RemoveAsync(GroupSeatDto p) => RunAsync(async () =>
+    {
+        await Classes.LeaveAsync(ClassId, _date, p.ClientId, byTrainer: true);
+        _confirmOut = 0;
+    }, $"Wypisano: {p.Name}.");
+
+    private Task AddAsync() => RunAsync(async () =>
+    {
+        var r = await Classes.EnrollAsync(ClassId, _date, _addId, byTrainer: true);
+        _addId = 0;
+        if (r.Outcome == GroupEnrollOutcome.Waitlisted) throw new InvalidOperationException($"Brak miejsc — dopisano na listę rezerwową (miejsce {r.Position}).");
+        if (r.Outcome is GroupEnrollOutcome.Full or GroupEnrollOutcome.Closed) throw new InvalidOperationException("Brak miejsc na ten termin. Zwiększ limit w edycji zajęć.");
+    }, "Dopisano.");
+
+    private Task PromoteAsync(GroupWaitDto w) => RunAsync(async () =>
+    {
+        // Trener decyduje: dopisuje osobę przed kolejką, jeśli jest wolne miejsce.
+        var r = await Classes.EnrollAsync(ClassId, _date, w.ClientId, byTrainer: true);
+        if (r.Outcome != GroupEnrollOutcome.Enrolled && r.Outcome != GroupEnrollOutcome.Already)
+            throw new InvalidOperationException("Brak wolnych miejsc. Zwiększ limit w edycji zajęć albo wypisz kogoś z listy.");
+        await Classes.LeaveWaitlistAsync(ClassId, _date, w.ClientId);
+    }, $"Dopisano na zajęcia: {w.Name}.");
+
+    private Task DropWaitAsync(GroupWaitDto w) => RunAsync(() => Classes.LeaveWaitlistAsync(ClassId, _date, w.ClientId), $"Usunięto z listy rezerwowej: {w.Name}.");
+    private Task CancelAsync() => RunAsync(async () => { await Classes.CancelOccurrenceAsync(ClassId, _date, _why); _confirmCancel = false; }, "Termin odwołany, zapisani dostali wiadomość.");
+    private Task RestoreAsync() => RunAsync(() => Classes.RestoreOccurrenceAsync(ClassId, _date), "Termin przywrócony.");
+
+    private static string Initial(string? name) => string.IsNullOrWhiteSpace(name) ? "?" : name.Trim()[..1].ToUpperInvariant();
+    private static string Cap(string s) => s.Length == 0 ? s : char.ToUpper(s[0]) + s[1..];
+}

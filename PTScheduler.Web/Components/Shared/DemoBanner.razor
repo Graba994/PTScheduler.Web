@@ -1,0 +1,59 @@
+@using PTScheduler.Domain.Rules
+@inject PTScheduler.Web.Services.PublicDemoService Demo
+@inject NavigationManager Nav
+
+@* Publiczne demo: na ekranie startowym (Dziś, aplikacja klienta) duży baner z zaproszeniem, na pozostałych stronach jeden wąski pasek.
+   Duży baner można zwinąć do takiego samego paska (js/demo-src.js) — wybór trwa do zamknięcia karty przeglądarki.
+   Przed startem zapisów zaprasza na listę, po starcie — do zbudowania własnej aplikacji (DemoInviteRules, stan przysyła Portal).
+   Przełączenie trener/klient idzie przez hantly.pl/demo (nowy jednorazowy token z Portalu).
+   Kod reklamy (?src=) dopisujemy do linków powrotnych; na kolejnych stronach pilnuje go js/demo-src.js. *@
+@if (Demo.IsOn)
+{
+    var v = DemoInviteRules.For(Demo.Launch, DateTime.UtcNow);
+    var cta = PublicDemoRules.WithSource(Demo.BaseUrl + v.Path, Source);
+    if (OnStartScreen)
+    {
+        <section class="demo-bar demo-hero" aria-labelledby="demo-hero-t">
+            <div class="demo-hero-top">
+                <span class="demo-bar-k"><i class="bi bi-eye" aria-hidden="true"></i>Wersja demo</span>
+                @Switch
+                <button type="button" class="demo-bar-fold" data-demo-fold="1" aria-label="Zwiń baner" title="Zwiń baner"><i class="bi bi-chevron-up" aria-hidden="true"></i></button>
+            </div>
+            <div class="demo-hero-main">
+                <div class="demo-hero-copy">
+                    <h2 id="demo-hero-t">@v.Title</h2>
+                    <p>@v.Text</p>
+                    @if (v.When is { } when) { <span class="demo-hero-when"><i class="bi bi-calendar-event" aria-hidden="true"></i>@when</span> }
+                    @if (v.Offer is { Length: > 0 } offer) { <span class="demo-hero-offer"><i class="bi bi-tag-fill" aria-hidden="true"></i>@offer</span> }
+                </div>
+                <a class="demo-bar-cta" href="@cta" target="_top">@v.Button<i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+            </div>
+            <p class="demo-hero-note">Klikaj śmiało: e-maile, SMS-y i płatności są tu wyłączone, a dane wracają do początku co noc.</p>
+        </section>
+    }
+    <div class="demo-bar demo-slim @(OnStartScreen ? "demo-mini" : null)" role="note">
+        <span class="demo-bar-k"><i class="bi bi-eye" aria-hidden="true"></i>Demo</span>
+        <span class="demo-slim-t">@(v.When ?? "Klikaj śmiało, dane wracają do początku co noc")</span>
+        @Switch
+        <a class="demo-bar-cta" href="@cta" target="_top">@v.Button<i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+        @if (OnStartScreen)
+        {
+            <button type="button" class="demo-bar-fold" data-demo-fold="0" aria-label="Rozwiń baner" title="Rozwiń baner"><i class="bi bi-chevron-down" aria-hidden="true"></i></button>
+        }
+    </div>
+}
+
+@code {
+    /// <summary>Ekrany, na które gość trafia z reklamy: „Dziś” trenera i start aplikacji klienta.</summary>
+    private bool OnStartScreen => "/" + Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].TrimEnd('/') is "/" or "/dzis" or "/app";
+
+    private RenderFragment Switch => @<AuthorizeView Roles="Client">
+        <Authorized><a class="demo-bar-sw" href="@DemoUrl("trener")">Zobacz jako trener</a></Authorized>
+        <NotAuthorized><a class="demo-bar-sw" href="@DemoUrl("klient")">Zobacz jako klient</a></NotAuthorized>
+    </AuthorizeView>;
+
+    private string DemoUrl(string jako) => PublicDemoRules.WithSource($"{Demo.BaseUrl}/demo?jako={jako}", Source);
+
+    private string? Source =>
+        Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Nav.Uri).Query).TryGetValue("src", out var v) ? PublicDemoRules.SourceCode(v.ToString()) : null;
+}

@@ -1,0 +1,81 @@
+@using PTScheduler.Portal.Services.Marketing
+@inject LeadService Leads
+
+@* „Wyślij na maila” przy darmowych narzędziach: wynik albo link do wzoru od razu, a z osobną zgodą — seria 5 maili przez 2 tygodnie.
+   Zwykły formularz (działa bez JS); przy kalkulatorze rate-calc.js dokłada liczby z kalkulatora przed wysłaniem. *@
+
+<section class="seo-sec lead-sec td-noprint" id="na-maila">
+    <div class="pts-container">
+        <div class="lead-box">
+            <div class="lead-text">
+                <h2>@Title</h2>
+                <p>@Text</p>
+            </div>
+            @if (Mail is "ok" or "seria")
+            {
+                <p class="lead-ok" role="status"><i class="bi bi-envelope-check"></i>@(Mail == "seria"
+                    ? "Wysłane! Sprawdź skrzynkę (także zakładkę Oferty). Pierwszy mail z porad przyjdzie jutro."
+                    : "Wysłane! Sprawdź skrzynkę — także zakładkę Oferty albo Spam.")</p>
+            }
+            else
+            {
+                <form class="lead-form" method="post" action="/wyslij-na-maila" data-enhance="false" data-lead-form>
+                    <AntiforgeryToken />
+                    <input type="hidden" name="narzedzie" value="@Tool" />
+                    <input type="hidden" name="src" value="@Src" />
+                    @if (Tool == LeadService.Calculator)
+                    {
+                        @foreach (var f in CalcFields) { <input type="hidden" name="@f" value="@Query(f)" /> }
+                    }
+                    <div class="lead-hp" aria-hidden="true"><label>Strona <input name="strona" tabindex="-1" autocomplete="off" /></label></div>
+                    <label class="visually-hidden" for="lead-email-@Tool">Twój e-mail</label>
+                    <div class="lead-row">
+                        <input id="lead-email-@Tool" type="email" name="email" required maxlength="160" autocomplete="email" inputmode="email" placeholder="Twój e-mail" />
+                        <button type="submit" class="pts-btn pts-btn-primary"><i class="bi bi-send"></i>@Button</button>
+                    </div>
+                    @if (_series)
+                    {
+                        <label class="lead-consent">
+                            <input type="checkbox" name="zgoda" value="tak" />
+                            <span>Chcę też dostać od Hantly 5 maili z poradami i ofertą przez 2 tygodnie. Wypisanie jednym kliknięciem usuwa adres; szczegóły w <a href="/polityka-prywatnosci" target="_blank" rel="noopener">polityce prywatności</a>.</span>
+                        </label>
+                    }
+                    <p class="lead-note">Bez zgody wyślemy tylko to, o co prosisz, i nie zapiszemy adresu.</p>
+                    @if (Mail is "blad" or "adres")
+                    {
+                        <p class="lead-err" role="alert">@(Mail == "adres" ? "Sprawdź adres e-mail — wygląda na niepoprawny." : "Nie udało się wysłać — spróbuj za chwilę.")</p>
+                    }
+                </form>
+            }
+        </div>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Tool { get; set; } = LeadService.Calculator;
+    [Parameter] public string Title { get; set; } = "Wyślij na maila";
+    [Parameter] public string Text { get; set; } = "";
+    [Parameter] public string Button { get; set; } = "Wyślij";
+
+    [SupplyParameterFromQuery(Name = "mail")] public string? Mail { get; set; }
+    [SupplyParameterFromQuery(Name = "src")] public string? Src { get; set; }
+    [SupplyParameterFromQuery(Name = "cel")] public string? Cel { get; set; }
+    [SupplyParameterFromQuery(Name = "koszty")] public string? Koszty { get; set; }
+    [SupplyParameterFromQuery(Name = "podatek")] public string? Podatek { get; set; }
+    [SupplyParameterFromQuery(Name = "treningi")] public string? Treningi { get; set; }
+    [SupplyParameterFromQuery(Name = "tygodnie")] public string? Tygodnie { get; set; }
+    [SupplyParameterFromQuery(Name = "odwolania")] public string? Odwolania { get; set; }
+    [SupplyParameterFromQuery(Name = "poza")] public string? Poza { get; set; }
+
+    private static readonly string[] CalcFields = ["cel", "koszty", "podatek", "treningi", "tygodnie", "odwolania", "poza"];
+    private bool _series = true;
+
+    protected override async Task OnInitializedAsync() => _series = await Leads.SeriesOnAsync();
+
+    /// <summary>Domyślne liczby kalkulatora (bez JS) albo te z adresu — skrypt i tak podmieni je na bieżące przed wysłaniem.</summary>
+    private string Query(string f) => f switch
+    {
+        "cel" => Cel ?? "8000", "koszty" => Koszty ?? "2500", "podatek" => Podatek ?? "12", "treningi" => Treningi ?? "20",
+        "tygodnie" => Tygodnie ?? "46", "odwolania" => Odwolania ?? "10", _ => Poza ?? "6"
+    };
+}
