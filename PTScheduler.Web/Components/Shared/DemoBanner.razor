@@ -3,6 +3,7 @@
 @inject NavigationManager Nav
 
 @* Publiczne demo: na ekranie startowym (Dziś, aplikacja klienta) duży baner z zaproszeniem, na pozostałych stronach jeden wąski pasek.
+   Duży baner można zwinąć do takiego samego paska (js/demo-src.js) — wybór trwa do zamknięcia karty przeglądarki.
    Przed startem zapisów zaprasza na listę, po starcie — do zbudowania własnej aplikacji (DemoInviteRules, stan przysyła Portal).
    Przełączenie trener/klient idzie przez hantly.pl/demo (nowy jednorazowy token z Portalu).
    Kod reklamy (?src=) dopisujemy do linków powrotnych; na kolejnych stronach pilnuje go js/demo-src.js. *@
@@ -16,6 +17,7 @@
             <div class="demo-hero-top">
                 <span class="demo-bar-k"><i class="bi bi-eye" aria-hidden="true"></i>Wersja demo</span>
                 @Switch
+                <button type="button" class="demo-bar-fold" data-demo-fold="1" aria-label="Zwiń baner" title="Zwiń baner"><i class="bi bi-chevron-up" aria-hidden="true"></i></button>
             </div>
             <div class="demo-hero-main">
                 <div class="demo-hero-copy">
@@ -29,15 +31,16 @@
             <p class="demo-hero-note">Klikaj śmiało: e-maile, SMS-y i płatności są tu wyłączone, a dane wracają do początku co noc.</p>
         </section>
     }
-    else
-    {
-        <div class="demo-bar demo-slim" role="note">
-            <span class="demo-bar-k"><i class="bi bi-eye" aria-hidden="true"></i>Demo</span>
-            <span class="demo-slim-t">@(v.When ?? "Klikaj śmiało, dane wracają do początku co noc")</span>
-            @Switch
-            <a class="demo-bar-cta" href="@cta" target="_top">@v.Button<i class="bi bi-arrow-right" aria-hidden="true"></i></a>
-        </div>
-    }
+    <div class="demo-bar demo-slim @(OnStartScreen ? "demo-mini" : null)" role="note">
+        <span class="demo-bar-k"><i class="bi bi-eye" aria-hidden="true"></i>Demo</span>
+        <span class="demo-slim-t">@(v.When ?? "Klikaj śmiało, dane wracają do początku co noc")</span>
+        @Switch
+        <a class="demo-bar-cta" href="@cta" target="_top">@v.Button<i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+        @if (OnStartScreen)
+        {
+            <button type="button" class="demo-bar-fold" data-demo-fold="0" aria-label="Rozwiń baner" title="Rozwiń baner"><i class="bi bi-chevron-down" aria-hidden="true"></i></button>
+        }
+    </div>
 }
 
 @code {
