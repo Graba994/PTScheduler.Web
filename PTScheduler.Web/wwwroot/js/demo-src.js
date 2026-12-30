@@ -1,3 +1,21 @@
+// Publiczne demo: zwijanie i rozwijanie dużego banera. Wybór trwa do zamknięcia karty (sessionStorage, sama jedynka, bez identyfikatora).
+(function () {
+    var root = document.documentElement, folded = root.hasAttribute('data-demo-fold');
+    function apply() { if (root.hasAttribute('data-demo-fold') !== folded) root.toggleAttribute('data-demo-fold', folded); }
+    document.addEventListener('click', function (e) {
+        var b = e.target.closest && e.target.closest('button[data-demo-fold]');
+        if (!b) return;
+        folded = b.getAttribute('data-demo-fold') === '1';
+        apply();
+        try { if (folded) sessionStorage.setItem('demo-fold', '1'); else sessionStorage.removeItem('demo-fold'); } catch (err) { }
+        // Kliknięty przycisk właśnie zniknął — klawiatura i czytnik ekranu trafiają na jego odpowiednik.
+        var other = document.querySelector('button[data-demo-fold="' + (folded ? '0' : '1') + '"]');
+        if (other) other.focus({ preventScroll: true });
+    });
+    // Przejście między stronami bez przeładowania przywraca atrybuty <html> z serwera — ustawiamy swój od nowa.
+    new MutationObserver(apply).observe(root, { attributes: true, attributeFilter: ['data-demo-fold'] });
+})();
+
 // Publiczne demo: gość z reklamy ma w adresie ?src=kod. Pierwsza strona dopisuje kod do linków w pasku demo, a my pilnujemy,
 // żeby został tam po przejściu dalej — dzięki temu zapis po obejrzeniu demo liczy się właściwej reklamie.
 // Kod trzymamy tylko w zmiennej otwartej strony: bez cookie i bez pamięci przeglądarki.

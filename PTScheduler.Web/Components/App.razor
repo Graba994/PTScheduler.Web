@@ -11,6 +11,8 @@
     <script>
         // Edytor strony otwarty w oknie konfiguratora (?osadzony=1): bez menu, zakładek i banerów aplikacji.
         if (/[?&]osadzony=1/.test(location.search)) document.documentElement.classList.add('pt-embed');
+        // Zwinięty baner publicznego demo — ustawiamy przed rysowaniem strony, żeby nie mignął rozwinięty.
+        try { if (sessionStorage.getItem('demo-fold') === '1') document.documentElement.setAttribute('data-demo-fold', ''); } catch (e) { }
     </script>
     <!-- Theme init: runs synchronously before paint to avoid flash -->
     <script>
