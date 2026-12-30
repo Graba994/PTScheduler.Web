@@ -7,7 +7,9 @@
     function apply() {
         document.querySelectorAll('.demo-bar a[href]').forEach(function (a) {
             var href = a.getAttribute('href');
-            if (!/[?&]src=/.test(href)) a.setAttribute('href', href + (href.indexOf('?') >= 0 ? '&' : '?') + 'src=' + code);
+            if (/[?&]src=/.test(href)) return;
+            var at = href.indexOf('#'), path = at < 0 ? href : href.slice(0, at), place = at < 0 ? '' : href.slice(at);
+            a.setAttribute('href', path + (path.indexOf('?') >= 0 ? '&' : '?') + 'src=' + code + place);
         });
     }
     var tries = 0;

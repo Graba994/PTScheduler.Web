@@ -1,3 +1,4 @@
+@inject DemoLaunchSync LaunchSync
 @inject PublicDemoService PublicDemo
 @inject TenantDemoService TenantDemo
 @inject NavigationManager Nav
@@ -150,7 +151,9 @@
     private Task ToggleAsync(bool on) => RunAsync(on ? "Włączam demo i wczytuję dane — przy pełnym scenariuszu to może potrwać kilka minut…" : "Wyłączam demo…", async () =>
     {
         await PublicDemo.SaveAsync(_tenantId, _scenario, _hour == "off" ? null : int.Parse(_hour));
-        return await PublicDemo.SetEnabledAsync(on, Nav.BaseUri + "register");
+        var result = await PublicDemo.SetEnabledAsync(on, Nav.BaseUri + "register");
+        if (on && result.Ok) await LaunchSync.SendAsync();
+        return result;
     });
 
     private Task ResetAsync() => RunAsync("Przywracam dane demo — to może potrwać kilka minut…", PublicDemo.ResetAsync);

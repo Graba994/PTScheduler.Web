@@ -6324,16 +6324,34 @@ a.pl-group-name:hover { color: var(--c-primary); }
 /* ============================================================
    PUBLICZNE DEMO — pasek u góry i strona „tego nie pokażemy w demo”
    ============================================================ */
-.demo-bar { display: flex; align-items: center; gap: .6rem 1rem; flex-wrap: wrap; margin: 0 0 1rem; padding: .6rem .9rem; border-radius: .9rem; font-size: .86rem;
-    background: linear-gradient(90deg, color-mix(in srgb, #7c3aed 12%, var(--bs-body-bg)), color-mix(in srgb, #06d6a0 12%, var(--bs-body-bg)));
-    border: 1px solid color-mix(in srgb, #7c3aed 25%, transparent); }
-.demo-bar-k { display: inline-flex; gap: .35rem; align-items: center; font-weight: 800; font-size: .72rem; letter-spacing: .07em; text-transform: uppercase; color: #6d28d9; background: color-mix(in srgb, #7c3aed 14%, var(--bs-body-bg)); padding: .2rem .55rem; border-radius: 999px; }
-.demo-bar-t { flex: 1 1 260px; color: var(--bs-body-color); }
-.demo-bar-links { display: inline-flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
-.demo-bar-links a { font-weight: 600; text-decoration: none; }
-.demo-bar-cta { display: inline-flex; gap: .35rem; align-items: center; color: #fff !important; background: #7c3aed; padding: .35rem .8rem; border-radius: 999px; }
-.demo-bar-cta:hover { background: #6d28d9; }
-[data-theme$="-dark"] .demo-bar-k { color: #c4b5fd; }
+.demo-bar { --demo-ink: #17132b; --demo-cta: #ff7a45; margin: 0 0 1rem; color: #fff; background: radial-gradient(120% 160% at 100% 0, #4c1d95 0, transparent 60%), var(--demo-ink); }
+.demo-bar-k { display: inline-flex; gap: .35rem; align-items: center; font-weight: 700; font-size: .78rem; color: #ddd6fe; white-space: nowrap; }
+.demo-bar a.demo-bar-sw { font-size: .84rem; font-weight: 600; color: #ddd6fe; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.demo-bar a.demo-bar-sw:hover { color: #fff; }
+.demo-bar a.demo-bar-cta { display: inline-flex; gap: .45rem; align-items: center; justify-content: center; font-weight: 700; text-decoration: none; white-space: nowrap; color: var(--demo-ink); background: var(--demo-cta); }
+.demo-bar a.demo-bar-cta:hover { background: #ff9266; }
+.demo-bar a:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.demo-hero { display: grid; gap: .8rem; padding: 1rem 1.25rem 1rem; border-radius: 1.1rem; }
+.demo-hero-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.demo-hero-main { display: flex; align-items: center; justify-content: space-between; gap: 1rem 2rem; }
+.demo-hero-copy { min-width: 0; }
+.demo-hero h2 { margin: 0 0 .25rem; font-size: 1.4rem; font-weight: 800; line-height: 1.2; color: #fff; text-wrap: balance; }
+.demo-hero-copy p { margin: 0 0 .55rem; color: #e9e5fb; }
+.demo-hero-when, .demo-hero-offer { display: inline-flex; gap: .45rem; align-items: baseline; margin-right: 1.2rem; font-size: .9rem; font-weight: 600; color: #fff; }
+.demo-hero-when .bi, .demo-hero-offer .bi { color: var(--demo-cta); }
+.demo-hero .demo-bar-cta { flex: none; padding: .75rem 1.3rem; border-radius: .8rem; font-size: 1rem; }
+.demo-hero-note { margin: 0; font-size: .8rem; color: #b9b2d9; }
+.demo-slim { display: flex; align-items: center; gap: .5rem 1rem; padding: .5rem .55rem .5rem .9rem; border-radius: .9rem; }
+.demo-slim-t { flex: 1 1 auto; min-width: 0; font-size: .86rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.demo-slim .demo-bar-cta { padding: .45rem .9rem; border-radius: .6rem; font-size: .86rem; }
+@media (max-width: 767.98px) {
+    .demo-hero { padding: .9rem 1rem 1rem; }
+    .demo-hero-main { flex-direction: column; align-items: stretch; }
+    .demo-hero h2 { font-size: 1.3rem; }
+    .demo-hero-when, .demo-hero-offer { display: flex; margin: 0 0 .25rem; }
+    .demo-slim .demo-bar-sw, .demo-slim-t { display: none; }
+    .demo-slim { justify-content: space-between; }
+}
 .demo-blocked { max-width: 460px; margin: 3rem auto; text-align: center; display: flex; flex-direction: column; align-items: center; gap: .6rem; }
 .demo-blocked-ic { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-size: 1.6rem; color: #7c3aed; background: color-mix(in srgb, #7c3aed 12%, var(--bs-body-bg)); }
 .demo-blocked h2 { font-size: 1.35rem; font-weight: 800; margin: .3rem 0 0; }

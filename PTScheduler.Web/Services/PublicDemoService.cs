@@ -1,5 +1,6 @@
 using System.Text.Json;
 using PTScheduler.Application.Interfaces;
+using PTScheduler.Domain.Rules;
 using PTScheduler.Infrastructure.Services;
 
 namespace PTScheduler.Web.Services;
@@ -17,6 +18,7 @@ public sealed class PublicDemoService(IWebRootPathProvider webRoot, ILogger<Publ
         public bool Enabled { get; set; }
         public string? RegisterUrl { get; set; }
         public DateTime? ChangedAt { get; set; }
+        public DemoLaunch? Launch { get; set; }
     }
 
     private readonly object _lock = new();
@@ -40,19 +42,41 @@ public sealed class PublicDemoService(IWebRootPathProvider webRoot, ILogger<Publ
     /// <summary>Dokąd prowadzi „Zbuduj swoją aplikację” z banera (kreator na hantly.pl).</summary>
     public string RegisterUrl => Read().RegisterUrl is { Length: > 0 } u ? u : "https://hantly.pl/register";
 
+    /// <summary>Adres Portalu bez ukośnika na końcu, np. „https://hantly.pl”.</summary>
+    public string BaseUrl => RegisterUrl is var u && u.EndsWith("/register", StringComparison.OrdinalIgnoreCase) ? u[..^"/register".Length] : "https://hantly.pl";
+
+    /// <summary>Stan zapisów na hantly.pl; null — Portal jeszcze go nie przysłał (baner zaprasza wtedy do kreatora, a Portal i tak pokaże odliczanie).</summary>
+    public DemoLaunch? Launch => Read().Launch;
+
+    /// <summary>Portal przysyła stan co kilka minut — plik zapisujemy tylko, gdy coś się zmieniło.</summary>
+    public void SetLaunch(DemoLaunch launch)
+    {
+        lock (_lock)
+        {
+            var s = Read();
+            if (s.Launch == launch) return;
+            Save(new Settings { Enabled = s.Enabled, RegisterUrl = s.RegisterUrl, ChangedAt = s.ChangedAt, Launch = launch });
+        }
+    }
+
+    private void Save(Settings s)
+    {
+        Directory.CreateDirectory(PrivateStorage.Root(webRoot));
+        File.WriteAllText(FilePath, JsonSerializer.Serialize(s));
+        _cache = s;
+    }
+
     public void Set(bool on, string? registerUrl)
     {
         lock (_lock)
         {
-            var s = new Settings
+            Save(new Settings
             {
                 Enabled = on,
                 RegisterUrl = registerUrl is { Length: > 0 } u && Uri.TryCreate(u, UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http" ? u : Read().RegisterUrl,
-                ChangedAt = DateTime.UtcNow
-            };
-            Directory.CreateDirectory(PrivateStorage.Root(webRoot));
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(s));
-            _cache = s;
+                ChangedAt = DateTime.UtcNow,
+                Launch = Read().Launch
+            });
         }
         logger.LogInformation("Publiczne demo {Stan}.", on ? "włączone" : "wyłączone");
     }

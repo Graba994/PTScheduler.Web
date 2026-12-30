@@ -1,3 +1,4 @@
+@inject DemoLaunchSync LaunchSync
 @inject RegistrationLockService Lock
 
 @* Panel → Strona publiczna: zamknięte zapisy trenerów (np. kampania przed startem) — od kiedy, do kiedy, teksty strony /start
@@ -224,6 +225,7 @@
         _busy = true;
         await Lock.SaveAsync(_enabled, fromUtc, openUtc, _title, _text, _invites, _waitlist);
         await Lock.SetAutoNotifyAsync(_autoNotify);
+        await LaunchSync.SendAsync();
         await LoadAsync();
         _busy = false;
         _ok = true;

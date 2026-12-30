@@ -173,7 +173,7 @@ public class PublicDemoService(
     }
 }
 
-/// <summary>Co 10 minut: czy pora na nocny reset publicznego demo.</summary>
+/// <summary>Co 10 minut: czy pora na nocny reset publicznego demo i świeży stan zapisów dla banera w demo.</summary>
 public class PublicDemoResetJob(IServiceScopeFactory scopes, ILogger<PublicDemoResetJob> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken ct)
@@ -192,6 +192,7 @@ public class PublicDemoResetJob(IServiceScopeFactory scopes, ILogger<PublicDemoR
                     var (ok, msg) = await svc.ResetAsync();
                     logger.LogInformation("Nocny reset publicznego demo: {Wynik}", ok ? "gotowe" : msg);
                 }
+                await scope.ServiceProvider.GetRequiredService<DemoLaunchSync>().SendAsync(ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

@@ -102,6 +102,7 @@ builder.Services.AddScoped<ImageHubService>();
 builder.Services.AddScoped<CommunityExerciseService>();
 builder.Services.AddScoped<TenantDemoService>();
 builder.Services.AddScoped<PublicDemoService>();
+builder.Services.AddScoped<DemoLaunchSync>();
 builder.Services.AddHostedService<PublicDemoResetJob>();
 builder.Services.AddScoped<GoogleOAuthBroker>();
 builder.Services.AddScoped<TenantMailRelay>();
